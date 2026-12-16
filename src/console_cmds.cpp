@@ -47,6 +47,10 @@
 #include "company_cmd.h"
 #include "misc_cmd.h"
 #include "station_cmd.h"
+#include "airport.h"
+#include "station_base.h"
+#include "vehicle_cmd.h"
+#include "order_cmd.h"
 #include "core/backup_type.hpp"
 #include "terraform_cmd.h"
 #include "landscape_cmd.h"
@@ -455,6 +459,89 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 	} else {
 		IConsolePrint(CC_ERROR, "Failed: {}", GetString(ret.GetErrorMessage()));
 	}
+	return true;
+}
+
+/**
+ * Airports fork debugging aid: build a classic airport, buy aircraft there and send them
+ * between it and a player-built airport.
+ * Usage: 'dbg_air_test <x> <y> <modular_x> <modular_y> <count>'.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+static bool ConDbgAirTest(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: build a classic airport at x,y, buy <count> planes and send them to the player-built airport at modular_x,modular_y and back.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_air_test <x> <y> <modular_x> <modular_y> <count>'.");
+		return true;
+	}
+	if (argv.size() != 6) return false;
+	auto x = ParseInteger(argv[1], 0);
+	auto y = ParseInteger(argv[2], 0);
+	auto mx = ParseInteger(argv[3], 0);
+	auto my = ParseInteger(argv[4], 0);
+	auto count = ParseInteger(argv[5], 0);
+	if (!x.has_value() || !y.has_value() || !mx.has_value() || !my.has_value() || !count.has_value()) return false;
+
+	TileIndex modular_tile = TileXY(*mx, *my);
+	if (!IsTileType(modular_tile, TileType::Station) || !Station::GetByTile(modular_tile)->airport.modular) {
+		IConsolePrint(CC_ERROR, "No player-built airport at that tile.");
+		return true;
+	}
+	StationID modular_st = GetStationIndex(modular_tile);
+
+	Backup<CompanyID> cur_company(_current_company, Station::Get(modular_st)->owner);
+	TileIndex tile = TileXY(*x, *y);
+	Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, TileAddXY(tile, 5, 5), tile, false, LevelMode::Level);
+	CommandCost ret = Command<Commands::BuildAirport>::Do(DoCommandFlag::Execute, tile, AT_LARGE, 0, StationID::Invalid(), false);
+	if (ret.Failed()) {
+		cur_company.Restore();
+		IConsolePrint(CC_ERROR, "Classic airport failed: {}", GetString(ret.GetErrorMessage()));
+		return true;
+	}
+	Station *classic = Station::GetByTile(tile);
+	TileIndex hangar = classic->airport.GetHangarTile(0);
+
+	/* Pick the fastest buildable plane. */
+	EngineID best = EngineID::Invalid();
+	uint best_speed = 0;
+	for (const Engine *e : Engine::IterateType(VehicleType::Aircraft)) {
+		if (!IsEngineBuildable(e->index, VehicleType::Aircraft, _current_company)) continue;
+		if (!(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL)) continue;
+		if (e->GetDisplayMaxSpeed() > best_speed) {
+			best_speed = e->GetDisplayMaxSpeed();
+			best = e->index;
+		}
+	}
+	if (best == EngineID::Invalid()) {
+		cur_company.Restore();
+		IConsolePrint(CC_ERROR, "No plane available.");
+		return true;
+	}
+
+	for (uint i = 0; i < *count; i++) {
+		auto [r, veh, refit_capacity, refit_mail, cargo_capacities] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, hangar, best, true, INVALID_CARGO, ClientID::Invalid);
+		if (r.Failed()) {
+			IConsolePrint(CC_ERROR, "Buying failed: {}", GetString(r.GetErrorMessage()));
+			break;
+		}
+		Order to_modular;
+		to_modular.MakeGoToStation(modular_st);
+		to_modular.SetNonStopType({});
+		to_modular.SetStopLocation(OrderStopLocation::FarEnd);
+		CommandCost oret = Command<Commands::InsertOrder>::Do(DoCommandFlag::Execute, veh, 0, to_modular);
+		if (oret.Failed()) IConsolePrint(CC_ERROR, "Order to player-built airport failed.");
+		Order to_classic;
+		to_classic.MakeGoToStation(classic->index);
+		to_classic.SetNonStopType({});
+		to_classic.SetStopLocation(OrderStopLocation::FarEnd);
+		oret = Command<Commands::InsertOrder>::Do(DoCommandFlag::Execute, veh, 1, to_classic);
+		if (oret.Failed()) IConsolePrint(CC_ERROR, "Order to classic airport failed.");
+		Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, veh, false);
+		IConsolePrint(CC_DEFAULT, "Bought plane {} (max speed {} km/h).", veh, best_speed);
+	}
+	cur_company.Restore();
 	return true;
 }
 
@@ -3083,6 +3170,7 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("zoomto",                  ConZoomToLevel);
 	IConsole::CmdRegister("scrollto",                ConScrollToTile);
 	IConsole::CmdRegister("dbg_airport_piece",       ConDbgAirportPiece);
+	IConsole::CmdRegister("dbg_air_test",            ConDbgAirTest);
 	IConsole::CmdRegister("alias",                   ConAlias);
 	IConsole::CmdRegister("load",                    ConLoad);
 	IConsole::CmdRegister("load_save",               ConLoad);

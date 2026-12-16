@@ -9,6 +9,10 @@
 
 #include "../stdafx.h"
 #include "../gfx_func.h"
+#include "../aircraft.h"
+#include "../openttd.h"
+#include "../timer/timer_game_calendar.h"
+#include "../screenshot.h"
 #include "../blitter/factory.hpp"
 #include "../saveload/saveload_func.h"
 #include "../window_func.h"
@@ -31,6 +35,7 @@ std::optional<std::string_view> VideoDriver_Null::Start(const StringList &parm)
 	this->UpdateAutoResolution();
 
 	this->ticks = GetDriverParamInt(parm, "ticks", 1000);
+	this->shot_every = GetDriverParamInt(parm, "shotevery", 0);
 	_screen.width  = _screen.pitch = _cur_resolution.width;
 	_screen.height = _cur_resolution.height;
 	_screen.dst_ptr = nullptr;
@@ -38,7 +43,9 @@ std::optional<std::string_view> VideoDriver_Null::Start(const StringList &parm)
 
 	/* Airports fork: 'null:render' keeps a real blitter so console screenshots work in headless test runs. */
 	if (GetDriverParamBool(parm, "render")) {
+		this->render = true;
 		BlitterFactory::SelectBlitter("8bpp-optimized");
+		this->AfterBlitterChange();
 		return std::nullopt;
 	}
 
@@ -46,6 +53,21 @@ std::optional<std::string_view> VideoDriver_Null::Start(const StringList &parm)
 	Debug(Facility::Misc, Severity::Error, "Forcing blitter 'null'...");
 	BlitterFactory::SelectBlitter("null");
 	return std::nullopt;
+}
+
+/**
+ * Airports fork: with 'render', give the game a real (invisible) screen buffer to draw windows into.
+ * @return Always true.
+ */
+bool VideoDriver_Null::AfterBlitterChange()
+{
+	if (!this->render) return true;
+	Blitter *blitter = BlitterFactory::GetCurrentBlitter();
+	this->screen_buffer.assign(static_cast<size_t>(_screen.width) * _screen.height * std::max(1, blitter->GetScreenDepth() / 8), 0);
+	_screen.pitch = _screen.width;
+	_screen.dst_ptr = this->screen_buffer.data();
+	blitter->PostResize();
+	return true;
 }
 
 void VideoDriver_Null::Stop() { }
@@ -60,6 +82,15 @@ void VideoDriver_Null::MainLoop()
 		::GameLoop();
 		::InputLoop();
 		::UpdateWindows();
+		/* Airports fork: periodic whole-map screenshots for headless test runs. */
+		if (this->shot_every != 0 && i != 0 && i % this->shot_every == 0) {
+			Debug(Facility::Misc, Severity::Error, "[null] tick {} date {} paused {}", i, TimerGameCalendar::date.base(), _pause_mode.Any());
+			for (const Aircraft *a : Aircraft::Iterate()) {
+				if (!a->IsNormalAircraft()) continue;
+				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()));
+			}
+			MakeScreenshot(SC_WORLD, fmt::format("shot_{:06}", i));
+		}
 		this->DrainCommandQueue(); // Airports fork: lets console screenshots work in headless test runs.
 	}
 

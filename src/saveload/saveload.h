@@ -425,6 +425,7 @@ enum class SaveLoadVersion : uint16_t {
 	DoubleEndedShips, ///< Saveload version: 368, GitHub pull request: 16002\n Double-ended (NewGRF-only) ships can reverse without turning.
 	EngineRenewsOwnership, ///< Saveload version: 369, GitHub pull request: 16186\n Engine renews are now owned by company or group instead of a pool.
 	ModularAirports, ///< Saveload version: 370, airports fork: player-built (modular) airports.
+	ModularAirportAircraft, ///< Saveload version: 371, airports fork: aircraft movement at player-built airports.
 
 	MaxVersion, ///< Highest possible saveload version.
 };

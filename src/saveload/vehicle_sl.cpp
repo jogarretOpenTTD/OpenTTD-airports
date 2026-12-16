@@ -977,6 +977,12 @@ public:
 
 		SaveLoad::Variable<VarFileType::U8>("turn_counter", SLE_OBJECT_ADDRESS(Aircraft, turn_counter), SaveLoadVersion::SplitLoadWaitCounters),
 		SaveLoad::Variable<VarFileType::U8>("flags", SLE_OBJECT_ADDRESS(Aircraft, flags), SaveLoadVersion::NewGRFAircraftRange),
+		SaveLoad::Variable<VarFileType::U8>("modular_phase", SLE_OBJECT_ADDRESS(Aircraft, modular_phase), SaveLoadVersion::ModularAirportAircraft),
+		SaveLoad::Variable<VarFileType::U32>("modular_runway", SLE_OBJECT_ADDRESS(Aircraft, modular_runway), SaveLoadVersion::ModularAirportAircraft),
+		SaveLoad::Variable<VarFileType::U8>("modular_runway_dir", SLE_OBJECT_ADDRESS(Aircraft, modular_runway_dir), SaveLoadVersion::ModularAirportAircraft),
+		SaveLoad::Variable<VarFileType::U32>("modular_target", SLE_OBJECT_ADDRESS(Aircraft, modular_target), SaveLoadVersion::ModularAirportAircraft),
+		SaveLoad::Variable<VarFileType::U32>("modular_next", SLE_OBJECT_ADDRESS(Aircraft, modular_next), SaveLoadVersion::ModularAirportAircraft),
+		SaveLoad::Variable<VarFileType::U8>("modular_hold", SLE_OBJECT_ADDRESS(Aircraft, modular_hold), SaveLoadVersion::ModularAirportAircraft),
 	};
 	static inline const SaveLoadCompatTable compat_description = _vehicle_aircraft_sl_compat;
 

@@ -3133,6 +3133,8 @@ bool CanVehicleUseStation(EngineID engine_type, const Station *st)
 			return st->facilities.Test(StationFacility::Dock);
 
 		case VehicleType::Aircraft:
+			/* Player-built airports have no helipads yet. */
+			if (st->airport.modular && !(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL)) return false;
 			return st->facilities.Test(StationFacility::Airport) &&
 					st->airport.GetFTA()->flags.Test(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL ? AirportFTAClass::Flag::Airplanes : AirportFTAClass::Flag::Helicopters);
 

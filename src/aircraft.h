@@ -81,6 +81,14 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	Direction last_direction = Direction::Invalid;
 	uint8_t number_consecutive_turns = 0; ///< Protection to prevent the aircraft of making a lot of turns in order to reach a specific point.
 	uint8_t turn_counter = 0; ///< Ticks between each turn to prevent > 45 degree turns.
+
+	/* Player-built (modular) airports, see modular_airport.h. */
+	uint8_t modular_phase = 0; ///< What the aircraft is doing at a modular airport (#ModularPhase).
+	TileIndex modular_runway = INVALID_TILE; ///< Threshold tile of the runway used to land or take off.
+	DiagDirection modular_runway_dir = DiagDirection::Invalid; ///< Direction of travel along that runway.
+	TileIndex modular_target = INVALID_TILE; ///< Gate the aircraft is assigned to, or the runway exit while rolling out.
+	TileIndex modular_next = INVALID_TILE; ///< Tile the aircraft is moving onto; it is reserved for this aircraft.
+	uint8_t modular_hold = 0; ///< Holding pattern leg while waiting to land.
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 
 	AircraftCache acache{};

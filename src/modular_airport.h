@@ -12,6 +12,7 @@
 
 #include "station_map.h"
 #include "tile_cmd.h"
+#include "map_func.h"
 
 /** The kinds of piece a modular airport is built from. Stored in the map, do not renumber. */
 enum class AirportPiece : uint8_t {
@@ -20,6 +21,19 @@ enum class AirportPiece : uint8_t {
 	Taxiway = 2, ///< Taxiway / apron; connects to all neighbouring pieces.
 	Gate    = 3, ///< Gate (aircraft stand) where aircraft load and unload.
 	End,         ///< End marker.
+};
+
+/** What an aircraft is doing at a modular airport. Saved, do not renumber. */
+enum class ModularPhase : uint8_t {
+	None        = 0, ///< Not (yet) using a modular airport.
+	Approach    = 1, ///< Flying to the final approach fix, or holding.
+	Final       = 2, ///< Descending towards the runway threshold.
+	Rollout     = 3, ///< Braking along the runway towards an exit.
+	TaxiIn      = 4, ///< Taxiing to a gate.
+	AtGate      = 5, ///< Parked at a gate (loading/unloading).
+	TaxiOut     = 6, ///< Taxiing to the departure runway.
+	TakeoffRoll = 7, ///< Accelerating along the runway.
+	Climb       = 8, ///< Airborne, climbing away from the runway.
 };
 
 /** Type of gate; decides which aircraft may use it. Stored in the map, do not renumber. */
@@ -34,6 +48,7 @@ enum class GateType : uint8_t {
  *  bits 0..2 : AirportPiece
  *  bit  3    : runway axis (Axis::X / Axis::Y)
  *  bit  4    : gate type (GateType)
+ *  bit  5    : runway crossing: this runway tile belongs to runways along both axes
  */
 
 /**
@@ -68,6 +83,43 @@ inline Axis GetRunwayAxis(Tile t)
 {
 	assert(IsModularAirportTile(t));
 	return static_cast<Axis>(GB(t.m4(), 3, 1));
+}
+
+/**
+ * Is this runway tile a crossing of two runways?
+ * @param t Tile to query.
+ * @pre IsModularAirportTile(t)
+ * @return \c true iff runways along both axes share this tile.
+ */
+inline bool IsRunwayCrossing(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	return GetAirportPiece(t) == AirportPiece::Runway && HasBit(t.m4(), 5);
+}
+
+/**
+ * Turn a runway tile into a crossing of runways along both axes.
+ * @param t Tile to change.
+ * @pre IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Runway
+ */
+inline void MakeRunwayCrossing(Tile t)
+{
+	assert(IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Runway);
+	SetBit(t.m4(), 5);
+}
+
+/**
+ * Is \a t a runway tile, running along \a axis, of station \a sid?
+ * @param t Tile to check.
+ * @param sid Station.
+ * @param axis Axis the runway must run along (crossings run along both).
+ * @return \c true iff it is.
+ */
+inline bool IsRunwayAlong(TileIndex t, StationID sid, Axis axis)
+{
+	if (!IsValidTile(t) || !IsModularAirportTile(t) || GetStationIndex(t) != sid) return false;
+	if (GetAirportPiece(t) != AirportPiece::Runway) return false;
+	return GetRunwayAxis(t) == axis || IsRunwayCrossing(t);
 }
 
 /**
@@ -110,6 +162,36 @@ inline bool IsModularAirportTileOf(TileIndex t, StationID sid)
 {
 	return IsValidTile(t) && IsModularAirportTile(t) && GetStationIndex(t) == sid;
 }
+
+/** A runway of a modular airport: a straight line of runway tiles. */
+struct ModularRunway {
+	TileIndex start; ///< End with the lowest coordinate.
+	Axis axis;       ///< Axis along which the runway runs.
+	uint length;     ///< Length in tiles.
+
+	/**
+	 * Get a tile of the runway.
+	 * @param i Index counted from #start.
+	 * @return The tile.
+	 */
+	TileIndex GetTile(uint i) const { return this->start + static_cast<int>(i) * TileOffsByAxis(this->axis); }
+
+	/**
+	 * Does the runway contain \a t?
+	 * @param t Tile to check.
+	 * @return \c true iff \a t is one of the runway's tiles.
+	 */
+	bool Contains(TileIndex t) const
+	{
+		if (this->axis == Axis::X) {
+			return TileY(t) == TileY(this->start) && TileX(t) >= TileX(this->start) && TileX(t) < TileX(this->start) + this->length;
+		}
+		return TileX(t) == TileX(this->start) && TileY(t) >= TileY(this->start) && TileY(t) < TileY(this->start) + this->length;
+	}
+};
+
+std::vector<ModularRunway> FindModularRunways(const struct Station *st);
+std::optional<ModularRunway> FindModularRunwayAt(TileIndex tile, Axis axis);
 
 void DrawModularAirportTile(TileInfo *ti);
 

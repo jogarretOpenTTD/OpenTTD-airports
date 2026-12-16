@@ -11,6 +11,7 @@
 #include "modular_airport.h"
 #include "landscape.h"
 #include "viewport_func.h"
+#include "station_base.h"
 #include "table/sprites.h"
 
 #include "safeguards.h"
@@ -24,8 +25,51 @@
  */
 static bool HasRunwayNeighbour(TileIndex tile, DiagDirection dir, Axis axis)
 {
-	TileIndex t = TileAddByDiagDir(tile, dir);
-	return IsModularAirportTileOf(t, GetStationIndex(tile)) && GetAirportPiece(t) == AirportPiece::Runway && GetRunwayAxis(t) == axis;
+	return IsRunwayAlong(TileAddByDiagDir(tile, dir), GetStationIndex(tile), axis);
+}
+
+/**
+ * Find the runway along \a axis through \a tile.
+ * @param tile A runway tile.
+ * @param axis The axis of the runway (a crossing tile belongs to two runways).
+ * @return The runway, if \a tile is a runway tile along that axis.
+ */
+std::optional<ModularRunway> FindModularRunwayAt(TileIndex tile, Axis axis)
+{
+	if (!IsValidTile(tile) || !IsModularAirportTile(tile)) return std::nullopt;
+	StationID sid = GetStationIndex(tile);
+	if (!IsRunwayAlong(tile, sid, axis)) return std::nullopt;
+
+	TileIndexDiff delta = TileOffsByAxis(axis);
+	TileIndex start = tile;
+	while (IsRunwayAlong(start - delta, sid, axis) && DistanceManhattan(start - delta, start) == 1) start -= delta;
+	uint length = 1;
+	while (IsRunwayAlong(start + static_cast<int>(length) * delta, sid, axis) && DistanceManhattan(start + static_cast<int>(length) * delta, start) == length) length++;
+	return ModularRunway{start, axis, length};
+}
+
+/**
+ * Find all runways of a modular airport. Runways of a single tile are ignored.
+ * @param st The station.
+ * @return The runways.
+ */
+std::vector<ModularRunway> FindModularRunways(const Station *st)
+{
+	std::vector<ModularRunway> result;
+	if (st->airport.IsEmpty() || !st->airport.modular) return result;
+
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Runway) continue;
+		for (Axis axis : {Axis::X, Axis::Y}) {
+			if (!IsRunwayAlong(t, st->index, axis)) continue;
+			/* Only count each runway from its start tile. */
+			TileIndex prev = t - TileOffsByAxis(axis);
+			if (IsRunwayAlong(prev, st->index, axis) && DistanceManhattan(prev, t) == 1) continue;
+			std::optional<ModularRunway> rwy = FindModularRunwayAt(t, axis);
+			if (rwy.has_value() && rwy->length >= 2) result.push_back(*rwy);
+		}
+	}
+	return result;
 }
 
 /**
@@ -37,7 +81,8 @@ static SpriteID GetModularAirportGroundSprite(TileIndex tile)
 {
 	switch (GetAirportPiece(tile)) {
 		case AirportPiece::Runway: {
-			Axis axis = GetRunwayAxis(tile);
+			/* A crossing shows the runway along X running through. */
+			Axis axis = IsRunwayCrossing(tile) ? Axis::X : GetRunwayAxis(tile);
 			DiagDirection fwd = AxisToDiagDir(axis);
 			bool is_end = !HasRunwayNeighbour(tile, fwd, axis) || !HasRunwayNeighbour(tile, ReverseDiagDir(fwd), axis);
 			if (axis == Axis::X) return is_end ? SPR_AIRPORT_RUNWAY_END : SPR_AIRPORT_RUNWAY_EXIT_B;

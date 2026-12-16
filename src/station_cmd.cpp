@@ -2810,12 +2810,19 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 
 	CommandCost cost(ExpensesType::Construction);
 	std::vector<TileIndex> to_build;
+	std::vector<TileIndex> to_cross;
 	for (TileIndex t : area) {
 		/* Re-building over an existing piece of the same airport replaces it. */
 		if (st != nullptr && st->TileBelongsToAirport(t) && IsModularAirportTile(t)) {
 			ret = EnsureNoVehicleOnGround(t);
 			if (ret.Failed()) return ret;
-			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis)) continue;
+			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t))) continue;
+			if (kind == AirportPiece::Runway && GetAirportPiece(t) == AirportPiece::Runway) {
+				/* A runway across another runway: the tile becomes a crossing of both. */
+				to_cross.push_back(t);
+				cost.AddCost(_price[Price::BuildStationAirport]);
+				continue;
+			}
 			if (GetTileMaxZ(t) != allowed_z && allowed_z != -1) return CommandCost(STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT);
 			to_build.push_back(t);
 			cost.AddCost(_price[Price::BuildStationAirport]);
@@ -2838,7 +2845,7 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 		cost.AddCost(_price[Price::BuildStationAirport]);
 	}
 
-	if (to_build.empty()) return cost;
+	if (to_build.empty() && to_cross.empty()) return cost;
 
 	if (st == nullptr) {
 		if (!Station::CanAllocateItem()) return CommandCost(STR_ERROR_TOO_MANY_STATIONS_LOADING);
@@ -2863,6 +2870,8 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 			st->airport.modular = true;
 			Company::Get(st->owner)->infrastructure.airport++;
 		}
+
+		for (TileIndex t : to_cross) MakeRunwayCrossing(t);
 
 		for (TileIndex t : to_build) {
 			MakeModularAirportTile(t, st->owner, st->index, kind, axis);

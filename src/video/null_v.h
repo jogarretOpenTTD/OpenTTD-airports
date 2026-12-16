@@ -16,11 +16,16 @@
 class VideoDriver_Null : public VideoDriver {
 private:
 	uint ticks = 0; ///< Amount of ticks to run.
+	bool render = false; ///< Airports fork: draw into an invisible buffer.
+	std::vector<uint8_t> screen_buffer; ///< Airports fork: the invisible buffer.
+	uint shot_every = 0; ///< Airports fork: take a whole-map screenshot every this many ticks (0 = never).
 
 public:
 	std::optional<std::string_view> Start(const StringList &param) override;
 
 	void Stop() override;
+
+	bool AfterBlitterChange() override;
 
 	void MakeDirty(int left, int top, int width, int height) override;
 

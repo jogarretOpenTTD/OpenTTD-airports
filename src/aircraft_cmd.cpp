@@ -2236,6 +2236,21 @@ static uint GetModularHeaviness(const Aircraft *v)
 	return std::min<uint>(256, (cap - 40) * 256 / 360);
 }
 
+/** Units of the turnaround countdown (Aircraft::modular_hold while parked), in ticks. */
+static constexpr uint MODULAR_TURNAROUND_UNIT = 8;
+
+/**
+ * How long does an aircraft stay at its gate to be serviced, unloaded and boarded, at least?
+ * About a day for a small plane, up to four days for the biggest jets.
+ * @param v The aircraft.
+ * @return The turnaround time in units of MODULAR_TURNAROUND_UNIT ticks.
+ */
+static uint8_t GetModularTurnaround(const Aircraft *v)
+{
+	uint ticks = Ticks::DAY_TICKS + 3 * Ticks::DAY_TICKS * GetModularHeaviness(v) / 256;
+	return static_cast<uint8_t>(std::min<uint>(255, ticks / MODULAR_TURNAROUND_UNIT));
+}
+
 /**
  * How many tiles of a runway of length \a len does this aircraft roll before lifting off?
  * Heavy jets use most of the runway (about 85% for the largest); light aircraft much less.
@@ -2482,8 +2497,8 @@ static bool IsModularRunwayTile(TileIndex t);
 static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, const ModularRunway &rwy, bool strict);
 
 /**
- * May \a v start its final approach to its runway? Like real approach control, a landing may follow
- * one that is still rolling out, or another aircraft on final, as long as they are far enough ahead.
+ * May \a v start its final approach to its runway? Only one aircraft uses a runway at a time: nobody
+ * else may be on final, rolling out or taking off, and the aircraft before must have turned off.
  * @param st The airport.
  * @param rwy The runway.
  * @param v The aircraft at the final approach fix.
@@ -2496,23 +2511,8 @@ static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunwa
 	for (const auto &[other, id] : tr.runway_users) {
 		if (id == v->index || !RunwaysOverlap(other, rwy)) continue;
 		const Aircraft *a = Aircraft::Get(id);
-		switch (GetModularPhase(a)) {
-			case ModularPhase::Final:
-				/* In trail: the one ahead must be close to touchdown, on the same runway and direction. */
-				if (a->modular_runway != threshold) { Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: final other runway by {}", v->unitnumber, a->unitnumber); return false; }
-				if (abs(a->x_pos - TileCentreX(threshold)) + abs(a->y_pos - TileCentreY(threshold)) > 4 * static_cast<int>(TILE_SIZE)) { Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: final too close {}", v->unitnumber, a->unitnumber); return false; }
-				break;
-			case ModularPhase::Rollout:
-				/* Must be rolling away from the threshold, clear of the touchdown zone, and nearly at its exit. */
-				/* ...and not heading for the far end because every exit is busy. */
-				if (std::optional<ModularRunway> r = GetAircraftRunway(a); r.has_value() && (a->modular_target == r->GetTile(0) || a->modular_target == r->GetTile(r->length - 1))) { Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: rollout to far end {}", v->unitnumber, a->unitnumber); return false; }
-				if (a->modular_runway != threshold) { Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: rollout other dir {}", v->unitnumber, a->unitnumber); return false; }
-				if (DistanceManhattan(TileVirtXY(a->x_pos, a->y_pos), threshold) < 3) { Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: rollout near {}", v->unitnumber, a->unitnumber); return false; }
-				break;
-			default:
-				Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: takeoff {} phase {}", v->unitnumber, a->unitnumber, a->modular_phase);
-				return false; // Taking off.
-		}
+		Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: runway in use by {} phase {}", v->unitnumber, a->unitnumber, a->modular_phase);
+		return false;
 	}
 	/* There must be a free exit to turn off at. */
 	if (ChooseModularRunwayExit(v, st, rwy, true) == INVALID_TILE) {
@@ -2525,7 +2525,6 @@ static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunwa
 		auto it = tr.taken.find(rwy.GetTile(i).base());
 		if (it == tr.taken.end() || it->second == v->index) continue;
 		const Aircraft *a = Aircraft::Get(it->second);
-		if (GetModularPhase(a) == ModularPhase::Rollout && a->modular_runway == threshold) continue;
 		if (GetModularPhase(a) == ModularPhase::TaxiIn && a->modular_runway == threshold && !a->modular_path.empty() && !IsModularRunwayTile(a->modular_path.front())) continue;
 		Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: tile {}x{} taken by {} phase {}", v->unitnumber, TileX(rwy.GetTile(i)), TileY(rwy.GetTile(i)), a->unitnumber, a->modular_phase);
 		return false;
@@ -3324,8 +3323,30 @@ static void ChooseModularGroundTask(Aircraft *v, const Station *st)
  * @param v The aircraft.
  * @param st Its target airport, which is modular.
  */
+/** Chance per day that the wind at a player-built airport shifts, so the runways are used the other way: 1 in this many. */
+static constexpr uint MODULAR_WIND_CHANGE_DAYS = 60;
+
+/**
+ * Once a day, maybe shift the wind at a player-built airport. Aircraft on final or rolling keep going;
+ * everyone else switches to the new direction (see the approach and taxi-out phases).
+ * @param st The airport.
+ */
+static void UpdateModularWind(Station *st)
+{
+	if (TimerGameTick::counter % Ticks::DAY_TICKS != 0 || st->airport.modular_wind_checked == TimerGameTick::counter) return;
+	st->airport.modular_wind_checked = TimerGameTick::counter;
+	if (!Chance16(1, MODULAR_WIND_CHANGE_DAYS)) return;
+	static const Direction winds[] = {Direction::N, Direction::E, Direction::S, Direction::W};
+	Direction old_wind = st->airport.modular_wind;
+	do {
+		st->airport.modular_wind = winds[GB(Random(), 0, 2)];
+	} while (st->airport.modular_wind == old_wind);
+	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} wind change at station {}: {} -> {}", TimerGameTick::counter, st->index, old_wind, st->airport.modular_wind);
+}
+
 static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 {
+	UpdateModularWind(st);
 	switch (GetModularPhase(v)) {
 		case ModularPhase::None:
 			if (v->state == HANGAR) {
@@ -3369,7 +3390,9 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				if (!ChooseModularLandingRunway(v, st)) SetModularPhase(v, ModularPhase::None);
 				break;
 			}
-			if (!CanVehicleUseStation(v, st) || st->airport.blocks.Test(AirportBlock::AirportClosed) || !IsModularRunwayClearForLanding(st, *rwy, v)) {
+			/* The wind changed: fly a holding leg and line up for the runway the other way. */
+			bool wrong_way = GetRunwayFlowDir(st, rwy->axis) != v->modular_runway_dir;
+			if (wrong_way || !CanVehicleUseStation(v, st) || st->airport.blocks.Test(AirportBlock::AirportClosed) || !IsModularRunwayClearForLanding(st, *rwy, v)) {
 				v->modular_hold = 1;
 				break;
 			}
@@ -3459,12 +3482,14 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			}
 			if (ModularTaxiTowards(v, st, v->modular_target, Direction::Invalid)) {
 				SetModularPhase(v, ModularPhase::AtGate);
+				v->modular_hold = GetModularTurnaround(v); // Servicing, deplaning and boarding take a while.
 				AircraftEntersTerminal(v);
 			}
 			break;
 		}
 
 		case ModularPhase::AtGate:
+			if (v->modular_hold != 0) return; // Turnaround not finished yet.
 			switch (v->current_order.GetType()) {
 				case OT_GOTO_STATION:
 				case OT_GOTO_DEPOT:
@@ -3481,6 +3506,14 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			break;
 
 		case ModularPhase::TaxiOut: {
+			/* The wind changed: head for the other end of a runway instead. Keep only the tile we're driving onto. */
+			if (std::optional<ModularRunway> r = GetAircraftRunway(v); r.has_value() && GetRunwayFlowDir(st, r->axis) != v->modular_runway_dir) {
+				v->modular_runway = INVALID_TILE;
+				if (v->modular_path.size() > 1) {
+					v->modular_path.resize(1);
+					GetModularTraffic(st).tick = UINT64_MAX; // Rebuild the snapshot.
+				}
+			}
 			/* Watchdog: stuck for a while on the way to this runway? Try another one. */
 			if (v->modular_path.empty() && v->modular_wait > 0 && v->modular_wait % MODULAR_WAIT_REROUTE == 0 && GetAircraftRunway(v).has_value()) {
 				TileIndex current = v->modular_runway;
@@ -3644,6 +3677,9 @@ static bool AircraftEventHandler(Aircraft *v, int loop)
 	HandleAircraftSmoke(v, loop != 0);
 	ProcessOrders(v);
 	v->HandleLoading(loop != 0);
+
+	/* Count down the turnaround at a gate of a player-built airport, also while loading. */
+	if (loop == 0 && v->modular_phase == to_underlying(ModularPhase::AtGate) && v->modular_hold != 0 && TimerGameTick::counter % MODULAR_TURNAROUND_UNIT == 0) v->modular_hold--;
 
 	if (v->current_order.IsType(OT_LOADING) || v->current_order.IsType(OT_LEAVESTATION)) return true;
 

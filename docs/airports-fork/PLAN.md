@@ -122,3 +122,14 @@ people mover, then real passenger transfers between concourses; service vehicles
 - Measured on the big_hub scenario (20,000 ticks): v3 logic 40 landings / 44 take-offs, v4 50 / 66.
 - Known rough edge: the busy west side of the showcase hub and the single-taxiway regional airport
   still knot up; the watchdog untangles them, so aircraft occasionally drive through each other.
+
+## v5: one plane per runway, turnarounds, town passengers, wind shifts
+
+- A runway takes one aircraft at a time: no landing until the one before has turned off and nobody
+  is taking off.
+- Turnaround at gates: about a day for small aircraft up to four days for the biggest (saved in
+  `modular_hold` while parked; counts down during loading too).
+- Player-built airports draw passengers (population / 300 a day) and mail (a quarter of that) from
+  their town wherever the houses are; buses, trains and cargodist transfers add to that.
+- Wind shifts about every 60 days; aircraft on final or rolling keep going, others switch ends.
+- New hangar building from Fake Airport Objects (Quast65, GPL v2+). Credits in `CREDITS-airports.md`.

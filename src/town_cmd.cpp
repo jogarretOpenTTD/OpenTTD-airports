@@ -4186,6 +4186,38 @@ Town::AcceptedHistory SumHistory(std::span<const Town::AcceptedHistory> history)
 	return {.accepted = ClampTo<uint32_t>(accepted / count)};
 }
 
+/** A player-built airport draws this many people of its town per passenger per day (before cargo scaling). */
+static constexpr uint MODULAR_AIRPORT_TOWN_SHARE = 300;
+
+/**
+ * Daily: player-built airports draw passengers and mail from their town, wherever the houses are,
+ * like a real airport serves its whole city. Feeders (buses, trains) bring more on top of this.
+ */
+static const IntervalTimer<TimerGameEconomy> _economy_modular_airports_daily({TimerGameEconomy::Trigger::Day, TimerGameEconomy::Priority::ModularAirport}, [](auto)
+{
+	for (Station *st : Station::Iterate()) {
+		if (!st->facilities.Test(StationFacility::Airport) || !st->airport.modular || st->town == nullptr) continue;
+		Town *t = st->town;
+		StationList stations{st};
+		for (TownProductionEffect tpe : {TownProductionEffect::Passengers, TownProductionEffect::Mail}) {
+			uint divisor = (tpe == TownProductionEffect::Passengers) ? MODULAR_AIRPORT_TOWN_SHARE : MODULAR_AIRPORT_TOWN_SHARE * 4;
+			for (const CargoSpec *cs : CargoSpec::town_production_cargoes[tpe]) {
+				/* Whole units, plus a random chance for the remainder. */
+				uint amount = t->cache.population / divisor;
+				if (RandomRange(divisor) < t->cache.population % divisor) amount++;
+				amount = amount * cs->town_production_multiplier / TOWN_PRODUCTION_DIVISOR;
+				if (amount == 0) continue;
+				if (EconomyIsInRecession()) amount = (amount + 1) >> 1;
+				amount = ScaleByCargoScale(amount, true);
+				if (amount == 0) continue;
+				auto &supplied = t->GetOrCreateCargoSupplied(cs->Index());
+				supplied.history[THIS_MONTH].production += amount;
+				supplied.history[THIS_MONTH].transported += MoveGoodsToStation(cs->Index(), amount, {t->index, SourceType::Town}, stations);
+			}
+		}
+	}
+});
+
 /** Economy monthly timer for towns. */
 static const IntervalTimer<TimerGameEconomy> _economy_towns_monthly({TimerGameEconomy::Trigger::Month, TimerGameEconomy::Priority::Town}, [](auto)
 {

@@ -9,16 +9,19 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   18-21 control tower, 4 views               (OpenGFX+ Airports as Objects, GPL v2)
   22-37 concourse building, + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW)
   38    cargo stand markings
+  39-42 hangar (Fake Airport Objects), door facing SE, SW, NW, NE
 
-Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf>
+Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
+(fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
 """
 import pickle
 import re
 import struct
 import sys
 
-aao_path, pal_path, out_path = sys.argv[1:4]
+aao_path, pal_path, out_path, fao_path = sys.argv[1:5]
 aao = pickle.load(open(aao_path, 'rb'))
+fao = {e[0]: e[1:] for e in pickle.load(open(fao_path, 'rb'))}
 pal_src = open(pal_path).read()
 start = pal_src.index('static const Palette _palette')
 pal = [(0, 0, 0)] + [tuple(map(int, m)) for m in re.findall(r'M\(\s*(\d+),\s*(\d+),\s*(\d+)\)', pal_src[start:])][:255]
@@ -159,6 +162,10 @@ for k in range(5, 12, 2):
     line(b, k, 5, 5, k, ORANGE, 1)
     line(b, 11, 16 - k, 16 - k, 11, ORANGE, 1)
 sprites.append((W, H, XO, YO, bytes(b)))
+
+# 39-42 hangar from Fake Airport Objects (GPL v2+, by Quast65), door facing SE, SW, NW, NE.
+for idx in [3852, 3853, 3854, 3855]:
+    sprites.append(fao[idx])
 
 
 def compress(data):

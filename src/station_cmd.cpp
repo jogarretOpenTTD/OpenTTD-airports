@@ -3600,14 +3600,19 @@ static void DrawTile_Station(TileInfo *ti)
 		std::span<const DrawTileSeqStruct> seq;
 		DrawTileSeqStruct concourse_seq[1];
 		switch (GetAirportPiece(ti->tile)) {
-			case AirportPiece::Hangar:
+			case AirportPiece::Hangar: {
+				/* Modern hangar (Fake Airport Objects), with its door towards the taxiway. */
+				uint view;
 				switch (GetAirportPieceDirection(ti->tile)) {
-					case DiagDirection::SE: seq = _station_display_hangar_se; break;
-					case DiagDirection::SW: seq = _station_display_hangar_sw; break;
-					case DiagDirection::NW: seq = _station_display_hangar_nw; break;
-					default:                seq = _station_display_hangar_ne; break;
+					case DiagDirection::SE: view = 0; break;
+					case DiagDirection::SW: view = 1; break;
+					case DiagDirection::NW: view = 2; break;
+					default:                view = 3; break;
 				}
+				concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{SPR_MODAIRPORT_HANGAR + view, PAL_NONE});
+				seq = concourse_seq;
 				break;
+			}
 			case AirportPiece::Terminal: {
 				/* Face the apron: the side with a gate, else any piece aircraft use. */
 				DiagDirection front = DiagDirection::SE;

@@ -406,7 +406,7 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate).");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal).");
 		return true;
 	}
 	if (argv.size() != 6) return false;
@@ -449,6 +449,10 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 	if (*piece == 0) {
 		/* Piece 0: demolish the area. */
 		ret = std::get<0>(Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false));
+	} else if (*piece == 9) {
+		/* Piece 9: only clear and level the area. */
+		Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false);
+		ret = std::get<0>(Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level));
 	} else {
 		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level);
 		ret = Command<Commands::BuildAirportPiece>::Do(DoCommandFlag::Execute, end, start, static_cast<uint8_t>(*piece), StationID::Invalid(), false);
@@ -493,14 +497,20 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 
 	Backup<CompanyID> cur_company(_current_company, Station::Get(modular_st)->owner);
 	TileIndex tile = TileXY(*x, *y);
-	Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, TileAddXY(tile, 5, 5), tile, false, LevelMode::Level);
-	CommandCost ret = Command<Commands::BuildAirport>::Do(DoCommandFlag::Execute, tile, AT_LARGE, 0, StationID::Invalid(), false);
-	if (ret.Failed()) {
-		cur_company.Restore();
-		IConsolePrint(CC_ERROR, "Classic airport failed: {}", GetString(ret.GetErrorMessage()));
-		return true;
+	Station *classic;
+	if (IsTileType(tile, TileType::Station) && Station::GetByTile(tile)->airport.HasHangar()) {
+		/* Use an existing airport (e.g. another player-built one with a hangar). */
+		classic = Station::GetByTile(tile);
+	} else {
+		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, TileAddXY(tile, 5, 5), tile, false, LevelMode::Level);
+		CommandCost ret = Command<Commands::BuildAirport>::Do(DoCommandFlag::Execute, tile, AT_LARGE, 0, StationID::Invalid(), false);
+		if (ret.Failed()) {
+			cur_company.Restore();
+			IConsolePrint(CC_ERROR, "Classic airport failed: {}", GetString(ret.GetErrorMessage()));
+			return true;
+		}
+		classic = Station::GetByTile(tile);
 	}
-	Station *classic = Station::GetByTile(tile);
 	TileIndex hangar = classic->airport.GetHangarTile(0);
 
 	/* Pick the fastest buildable plane. */

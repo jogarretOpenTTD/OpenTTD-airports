@@ -115,6 +115,8 @@ static AirportPiece GetPieceForWidget(WidgetID widget)
 		case WID_AT_RUNWAY:  return AirportPiece::Runway;
 		case WID_AT_TAXIWAY: return AirportPiece::Taxiway;
 		case WID_AT_GATE:    return AirportPiece::Gate;
+		case WID_AT_HANGAR:  return AirportPiece::Hangar;
+		case WID_AT_TERMINAL: return AirportPiece::Terminal;
 		default:             return AirportPiece::None;
 	}
 }
@@ -148,7 +150,7 @@ struct BuildAirToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Aircraft);
 		this->SetWidgetDisabledState(WID_AT_AIRPORT, !can_build);
-		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_GATE);
+		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_GATE, WID_AT_HANGAR, WID_AT_TERMINAL);
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildStation, TransportType::Air);
 
@@ -172,6 +174,8 @@ struct BuildAirToolbarWindow : Window {
 			case WID_AT_RUNWAY:
 			case WID_AT_TAXIWAY:
 			case WID_AT_GATE:
+			case WID_AT_HANGAR:
+			case WID_AT_TERMINAL:
 				if (HandlePlacePushButton(this, widget, SPR_CURSOR_AIRPORT, HT_RECT)) {
 					this->last_user_action = widget;
 				}
@@ -200,6 +204,8 @@ struct BuildAirToolbarWindow : Window {
 
 			case WID_AT_TAXIWAY:
 			case WID_AT_GATE:
+			case WID_AT_HANGAR:
+			case WID_AT_TERMINAL:
 				VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_BUILD_STATION);
 				break;
 
@@ -261,6 +267,8 @@ struct BuildAirToolbarWindow : Window {
 		Hotkey('3', "runway", WID_AT_RUNWAY),
 		Hotkey('4', "taxiway", WID_AT_TAXIWAY),
 		Hotkey('5', "gate", WID_AT_GATE),
+		Hotkey('6', "hangar", WID_AT_HANGAR),
+		Hotkey('7', "terminal", WID_AT_TERMINAL),
 	}, AirportToolbarGlobalHotkeys};
 };
 
@@ -275,6 +283,8 @@ static constexpr std::initializer_list<NWidgetPart> _nested_air_toolbar_widgets 
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_RUNWAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY, STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_TAXIWAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY, STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_GATE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_GATE, STR_TOOLBAR_AIRCRAFT_BUILD_GATE_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HANGAR), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR, STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_TERMINAL), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_TERMINAL, STR_TOOLBAR_AIRCRAFT_BUILD_TERMINAL_TOOLTIP),
 		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), SetFill(1, 1), EndContainer(),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_AT_DEMOLISH), SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DYNAMITE, STR_TOOLTIP_DEMOLISH_BUILDINGS_ETC),
 	EndContainer(),

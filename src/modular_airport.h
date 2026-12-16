@@ -20,6 +20,8 @@ enum class AirportPiece : uint8_t {
 	Runway  = 1, ///< Runway; has an axis.
 	Taxiway = 2, ///< Taxiway / apron; connects to all neighbouring pieces.
 	Gate    = 3, ///< Gate (aircraft stand) where aircraft load and unload.
+	Hangar  = 4, ///< Hangar; aircraft are bought, serviced and stored here. Has an entrance side.
+	Terminal = 5, ///< Terminal building; not passable. Gates next to it get a jet bridge.
 	End,         ///< End marker.
 };
 
@@ -34,6 +36,8 @@ enum class ModularPhase : uint8_t {
 	TaxiOut     = 6, ///< Taxiing to the departure runway.
 	TakeoffRoll = 7, ///< Accelerating along the runway.
 	Climb       = 8, ///< Airborne, climbing away from the runway.
+	InHangar    = 9, ///< Inside a hangar.
+	TaxiToHangar = 10, ///< Taxiing to a hangar.
 };
 
 /** Type of gate; decides which aircraft may use it. Stored in the map, do not renumber. */
@@ -48,6 +52,7 @@ enum class GateType : uint8_t {
  *  bits 0..2 : AirportPiece
  *  bit  3    : runway axis (Axis::X / Axis::Y)
  *  bit  4    : gate type (GateType)
+ *  bits 3..4 : hangar / terminal: direction of the entrance / front (DiagDirection)
  *  bit  5    : runway crossing: this runway tile belongs to runways along both axes
  */
 
@@ -135,6 +140,18 @@ inline GateType GetGateType(Tile t)
 }
 
 /**
+ * Get the side a hangar's entrance (or a terminal's front) faces.
+ * @param t Tile to query.
+ * @pre IsModularAirportTile(t) && (GetAirportPiece(t) == AirportPiece::Hangar || GetAirportPiece(t) == AirportPiece::Terminal)
+ * @return The direction from the tile towards its entrance side.
+ */
+inline DiagDirection GetAirportPieceDirection(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	return static_cast<DiagDirection>(GB(t.m4(), 3, 2));
+}
+
+/**
  * Make a tile a modular airport piece.
  * @param t Tile to change.
  * @param o Owner.
@@ -142,14 +159,28 @@ inline GateType GetGateType(Tile t)
  * @param piece The kind of piece.
  * @param axis Axis of a runway (ignored for other pieces).
  */
-inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece piece, Axis axis)
+inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece piece, Axis axis, DiagDirection dir = DiagDirection::NE)
 {
 	MakeAirport(t, o, sid, 0, WaterClass::Invalid); // gfx 0 = APT_APRON, a harmless plain tile for code that looks at it.
 	t.m4() = 0;
 	SetBit(t.m4(), 7);
 	SB(t.m4(), 0, 3, to_underlying(piece));
-	SB(t.m4(), 3, 1, to_underlying(axis));
-	SB(t.m4(), 4, 1, to_underlying(GateType::Passenger));
+	if (piece == AirportPiece::Hangar || piece == AirportPiece::Terminal) {
+		SB(t.m4(), 3, 2, to_underlying(dir));
+	} else {
+		SB(t.m4(), 3, 1, to_underlying(axis));
+		SB(t.m4(), 4, 1, to_underlying(GateType::Passenger));
+	}
+}
+
+/**
+ * Can aircraft drive onto this piece at all?
+ * @param piece The piece.
+ * @return \c true for runways, taxiways, gates and hangars.
+ */
+inline bool IsTaxiablePiece(AirportPiece piece)
+{
+	return piece != AirportPiece::Terminal && piece != AirportPiece::None;
 }
 
 /**
@@ -191,6 +222,7 @@ struct ModularRunway {
 };
 
 std::vector<ModularRunway> FindModularRunways(const struct Station *st);
+void UpdateModularAirportHangars(struct Station *st);
 std::optional<ModularRunway> FindModularRunwayAt(TileIndex tile, Axis axis);
 
 void DrawModularAirportTile(TileInfo *ti);

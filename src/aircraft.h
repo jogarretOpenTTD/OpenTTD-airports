@@ -87,7 +87,8 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	TileIndex modular_runway = INVALID_TILE; ///< Threshold tile of the runway used to land or take off.
 	DiagDirection modular_runway_dir = DiagDirection::Invalid; ///< Direction of travel along that runway.
 	TileIndex modular_target = INVALID_TILE; ///< Gate the aircraft is assigned to, or the runway exit while rolling out.
-	TileIndex modular_next = INVALID_TILE; ///< Tile the aircraft is moving onto; it is reserved for this aircraft.
+	TileIndex modular_next = INVALID_TILE; ///< Unused since savegame version 372; kept for loading older saves.
+	std::vector<TileIndex> modular_path; ///< Reserved taxi route still to drive; the first entry is the tile being moved onto.
 	uint8_t modular_hold = 0; ///< Holding pattern leg while waiting to land.
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 

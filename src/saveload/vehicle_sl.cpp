@@ -981,7 +981,8 @@ public:
 		SaveLoad::Variable<VarFileType::U32>("modular_runway", SLE_OBJECT_ADDRESS(Aircraft, modular_runway), SaveLoadVersion::ModularAirportAircraft),
 		SaveLoad::Variable<VarFileType::U8>("modular_runway_dir", SLE_OBJECT_ADDRESS(Aircraft, modular_runway_dir), SaveLoadVersion::ModularAirportAircraft),
 		SaveLoad::Variable<VarFileType::U32>("modular_target", SLE_OBJECT_ADDRESS(Aircraft, modular_target), SaveLoadVersion::ModularAirportAircraft),
-		SaveLoad::Variable<VarFileType::U32>("modular_next", SLE_OBJECT_ADDRESS(Aircraft, modular_next), SaveLoadVersion::ModularAirportAircraft),
+		SaveLoad::Variable<VarFileType::U32>("modular_next", SLE_OBJECT_ADDRESS(Aircraft, modular_next), SaveLoadVersion::ModularAirportAircraft, SaveLoadVersion::ModularAirportsV2),
+		SaveLoad::Vector<VarFileType::U32>("modular_path", SLE_OBJECT_ADDRESS(Aircraft, modular_path), SaveLoadVersion::ModularAirportsV2),
 		SaveLoad::Variable<VarFileType::U8>("modular_hold", SLE_OBJECT_ADDRESS(Aircraft, modular_hold), SaveLoadVersion::ModularAirportAircraft),
 	};
 	static inline const SaveLoadCompatTable compat_description = _vehicle_aircraft_sl_compat;

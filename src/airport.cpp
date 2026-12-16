@@ -199,6 +199,7 @@ const AirportFTAClass *GetAirport(const uint8_t airport_type)
 uint8_t GetVehiclePosOnBuild(TileIndex hangar_tile)
 {
 	const Station *st = Station::GetByTile(hangar_tile);
+	if (st->airport.modular) return 0; // Player-built airports don't use positions.
 	const AirportFTAClass *apc = st->airport.GetFTA();
 	/* When we click on hangar we know the tile it is on. By that we know
 	 * its position in the array of depots the airport has.....we can search

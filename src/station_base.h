@@ -437,6 +437,8 @@ struct Airport : public TileArea {
 	uint8_t layout = 0; ///< Airport layout number.
 	Direction rotation = Direction::Invalid; ///< How this airport is rotated.
 	bool modular = false; ///< Is this a player-built (modular) airport, built piece by piece?
+	Direction modular_wind = Direction::N; ///< Player-built airports: direction aircraft land and take off towards (N, E, S or W).
+	std::vector<TileIndex> modular_hangars; ///< NOSAVE: Player-built airports: the hangar tiles, rebuilt from the map.
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.
 
@@ -469,6 +471,7 @@ struct Airport : public TileArea {
 	 */
 	inline bool HasHangar() const
 	{
+		if (this->modular) return !this->modular_hangars.empty();
 		return !this->GetSpec()->depots.empty();
 	}
 
@@ -504,6 +507,7 @@ struct Airport : public TileArea {
 	 */
 	inline TileIndex GetHangarTile(uint hangar_num) const
 	{
+		if (this->modular) return this->modular_hangars.at(hangar_num);
 		for (const auto &depot : this->GetSpec()->depots) {
 			if (depot.hangar_num == hangar_num) {
 				return this->GetRotatedTileFromOffset(depot.ti);
@@ -520,6 +524,7 @@ struct Airport : public TileArea {
 	 */
 	inline Direction GetHangarExitDirection(TileIndex tile) const
 	{
+		if (this->modular) return DiagDirToDir(static_cast<DiagDirection>(GB(Tile(tile).m4(), 3, 2)));
 		const AirportSpec *as = this->GetSpec();
 		const HangarTileTable *htt = GetHangarDataByTile(tile);
 		return ChangeDir(htt->dir, DirDifference(this->rotation, as->layouts[0].rotation));
@@ -533,6 +538,11 @@ struct Airport : public TileArea {
 	 */
 	inline uint GetHangarNum(TileIndex tile) const
 	{
+		if (this->modular) {
+			auto it = std::ranges::find(this->modular_hangars, tile);
+			assert(it != this->modular_hangars.end());
+			return static_cast<uint>(std::distance(this->modular_hangars.begin(), it));
+		}
 		const HangarTileTable *htt = GetHangarDataByTile(tile);
 		return htt->hangar_num;
 	}
@@ -543,6 +553,7 @@ struct Airport : public TileArea {
 	 */
 	inline uint GetNumHangars() const
 	{
+		if (this->modular) return static_cast<uint>(this->modular_hangars.size());
 		uint num = 0;
 		uint counted = 0;
 		for (const auto &depot : this->GetSpec()->depots) {

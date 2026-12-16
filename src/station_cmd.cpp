@@ -98,6 +98,21 @@
  * @pre IsTileType(t, TileType::Station)
  * @return true if and only if the tile is a hangar.
  */
+/* Airports fork: building layouts for player-built airport terminals and jet bridges (sprites from airports_fork.grf). */
+static const DrawTileSeqStruct _modular_terminal_ne[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 0 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_terminal_se[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 1 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_terminal_sw[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 2 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_terminal_nw[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 3 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+/** Terminal building, indexed by the DiagDirection its front faces. */
+static const std::span<const DrawTileSeqStruct> _modular_terminal_views[] = {_modular_terminal_ne, _modular_terminal_se, _modular_terminal_sw, _modular_terminal_nw};
+
+static const DrawTileSeqStruct _modular_jetway_ne[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 0 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_jetway_se[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 1 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_jetway_sw[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 2 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_jetway_nw[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 3 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+/** Jet bridge on a gate, indexed by the DiagDirection of the terminal it comes from. */
+static const std::span<const DrawTileSeqStruct> _modular_jetways[] = {_modular_jetway_ne, _modular_jetway_se, _modular_jetway_sw, _modular_jetway_nw};
+
 bool IsHangar(Tile t)
 {
 	assert(IsTileType(t, TileType::Station));
@@ -106,6 +121,7 @@ bool IsHangar(Tile t)
 	if (!IsAirport(t)) return false;
 
 	const Station *st = Station::GetByTile(t);
+	if (st->airport.modular) return std::ranges::find(st->airport.modular_hangars, TileIndex(t)) != st->airport.modular_hangars.end();
 	const AirportSpec *as = st->airport.GetSpec();
 
 	for (const auto &depot : as->depots) {
@@ -2868,17 +2884,32 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 			st->airport.blocks = {};
 			st->airport.rotation = Direction::N;
 			st->airport.modular = true;
+			/* Pick the prevailing wind; aircraft land and take off into it. */
+			static const Direction winds[] = {Direction::N, Direction::E, Direction::S, Direction::W};
+			st->airport.modular_wind = winds[GB(Random(), 0, 2)];
 			Company::Get(st->owner)->infrastructure.airport++;
 		}
 
 		for (TileIndex t : to_cross) MakeRunwayCrossing(t);
 
 		for (TileIndex t : to_build) {
-			MakeModularAirportTile(t, st->owner, st->index, kind, axis);
+			/* Hangars face a neighbouring piece aircraft can drive on, so they can be entered. */
+			DiagDirection dir = DiagDirection::SE;
+			if (kind == AirportPiece::Hangar) {
+				for (DiagDirection d : {DiagDirection::SE, DiagDirection::SW, DiagDirection::NW, DiagDirection::NE}) {
+					TileIndex n = TileAddByDiagDir(t, d);
+					if (IsModularAirportTileOf(n, st->index) && IsTaxiablePiece(GetAirportPiece(n)) && GetAirportPiece(n) != AirportPiece::Hangar) {
+						dir = d;
+						break;
+					}
+				}
+			}
+			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir);
 			SetStationTileRandomBits(t, GB(Random(), 0, 4));
 			st->airport.Add(t);
 			st->spread.Add(TileArea(t, 1, 1));
 		}
+		UpdateModularAirportHangars(st);
 
 		/* Neighbouring pieces may need a different sprite now (runway ends, taxiway lines). */
 		TileArea redraw = area;
@@ -2926,6 +2957,10 @@ static CommandCost RemoveModularAirportPiece(TileIndex tile, DoCommandFlags flag
 	}
 
 	if (flags.Test(DoCommandFlag::Execute)) {
+		if (GetAirportPiece(tile) == AirportPiece::Hangar) {
+			OrderBackup::Reset(tile, false);
+			CloseWindowById(WindowClass::VehicleDepot, tile);
+		}
 		DoClearSquare(tile);
 
 		if (pieces == 1) {
@@ -2945,6 +2980,8 @@ static CommandCost RemoveModularAirportPiece(TileIndex tile, DoCommandFlags flag
 			static_cast<TileArea &>(st->airport) = new_area;
 			MakeStationSpreadAreaSmaller(st);
 		}
+
+		UpdateModularAirportHangars(st);
 
 		TileArea redraw(tile, 1, 1);
 		redraw.Expand(1);
@@ -3523,6 +3560,53 @@ static void DrawTile_Station(TileInfo *ti)
 
 	if (IsModularAirportTile(ti->tile)) {
 		DrawModularAirportTile(ti);
+
+		/* Buildings on top of the ground. */
+		std::span<const DrawTileSeqStruct> seq;
+		switch (GetAirportPiece(ti->tile)) {
+			case AirportPiece::Hangar:
+				switch (GetAirportPieceDirection(ti->tile)) {
+					case DiagDirection::SE: seq = _station_display_hangar_se; break;
+					case DiagDirection::SW: seq = _station_display_hangar_sw; break;
+					case DiagDirection::NW: seq = _station_display_hangar_nw; break;
+					default:                seq = _station_display_hangar_ne; break;
+				}
+				break;
+			case AirportPiece::Terminal: {
+				/* Face the apron: the side with a gate, else any piece aircraft use. */
+				DiagDirection front = DiagDirection::SE;
+				bool found_gate = false;
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(ti->tile, d);
+					if (!IsModularAirportTileOf(n, GetStationIndex(ti->tile))) continue;
+					if (GetAirportPiece(n) == AirportPiece::Gate) {
+						front = d;
+						found_gate = true;
+						break;
+					}
+					if (!found_gate && IsTaxiablePiece(GetAirportPiece(n))) front = d;
+				}
+				seq = _modular_terminal_views[to_underlying(front)];
+				break;
+			}
+			case AirportPiece::Gate:
+				/* Jet bridge from a neighbouring terminal. */
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(ti->tile, d);
+					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && GetAirportPiece(n) == AirportPiece::Terminal) {
+						seq = _modular_jetways[to_underlying(d)];
+						break;
+					}
+				}
+				break;
+			default:
+				break;
+		}
+		if (!seq.empty()) {
+			DrawTileSpriteSpan dts(PalSpriteID{0, PAL_NONE}, seq);
+			DrawRailTileSeq(ti, &dts, TransparencyOption::Buildings, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)));
+		}
+		DrawBridgeMiddle(ti, {});
 		return;
 	}
 

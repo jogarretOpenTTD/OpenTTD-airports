@@ -342,6 +342,7 @@ CommandCost CmdBuildAircraft(DoCommandFlags flags, TileIndex tile, const Engine 
 		v->state = HANGAR;
 		v->previous_pos = v->pos;
 		v->targetairport = GetStationIndex(tile);
+		if (st->airport.modular) v->modular_phase = to_underlying(ModularPhase::InHangar);
 		v->SetNext(u);
 
 		v->SetServiceInterval(Company::Get(_current_company)->settings.vehicle.servint_aircraft);
@@ -2128,9 +2129,10 @@ static void AircraftHandleDestTooFar(Aircraft *v, bool too_far)
 ////////////////////////////////////////////////////////////////////////////////
 
 static constexpr uint MODULAR_APPROACH_TILES = 8; ///< Distance of the final approach fix before the threshold.
-static constexpr uint MODULAR_CLIMB_TILES = 10;   ///< Distance past the takeoff point where the aircraft leaves the airport.
+static constexpr uint MODULAR_CLIMB_TILES = 10;   ///< Distance past the lift-off point where the aircraft leaves the airport.
 static constexpr uint MODULAR_HOLD_TILES = 7;     ///< Size of the holding pattern.
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
+static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 
 /**
  * Forget everything about using a modular airport.
@@ -2144,6 +2146,7 @@ void ResetModularAirportState(Aircraft *v)
 	v->modular_target = INVALID_TILE;
 	v->modular_next = INVALID_TILE;
 	v->modular_hold = 0;
+	v->modular_path.clear();
 }
 
 /**
@@ -2164,7 +2167,7 @@ static inline ModularPhase GetModularPhase(const Aircraft *v)
  */
 static void SetModularPhase(Aircraft *v, ModularPhase phase)
 {
-	Debug(Facility::Misc, Severity::Debug1, "[modapt] aircraft {} phase {} -> {} at tile {}x{} z {} speed {} order {}:{} target {} gate {}", v->unitnumber, v->modular_phase, to_underlying(phase), v->x_pos / TILE_SIZE, v->y_pos / TILE_SIZE, v->z_pos, v->cur_speed, to_underlying(v->current_order.GetType()), v->current_order.GetDestination().ToStationID().base(), v->targetairport.base(), v->modular_target.base());
+	Debug(Facility::Misc, Severity::Debug1, "[modapt] aircraft {} phase {} -> {} at tile {}x{} z {} speed {} order {}:{}", v->unitnumber, v->modular_phase, to_underlying(phase), v->x_pos / TILE_SIZE, v->y_pos / TILE_SIZE, v->z_pos, v->cur_speed, to_underlying(v->current_order.GetType()), v->current_order.GetDestination().ToStationID().base());
 	v->modular_phase = to_underlying(phase);
 	switch (phase) {
 		case ModularPhase::None:
@@ -2173,16 +2176,19 @@ static void SetModularPhase(Aircraft *v, ModularPhase phase)
 		case ModularPhase::Rollout:     v->state = ENDLANDING; break;
 		case ModularPhase::TaxiIn:
 		case ModularPhase::AtGate:
-		case ModularPhase::TaxiOut:     v->state = TERM1; break;
+		case ModularPhase::TaxiOut:
+		case ModularPhase::TaxiToHangar: v->state = TERM1; break;
 		case ModularPhase::TakeoffRoll: v->state = STARTTAKEOFF; break;
 		case ModularPhase::Climb:       v->state = ENDTAKEOFF; break;
+		case ModularPhase::InHangar:    v->state = HANGAR; break;
 	}
 }
 
 /**
- * Is the aircraft on the ground at its modular airport?
+ * Is the aircraft on the ground at its modular airport, taking up the tile it is on?
+ * Aircraft inside a hangar don't take up the hangar tile.
  * @param v The aircraft.
- * @return \c true iff it is in a ground phase.
+ * @return \c true iff it is in a ground phase outside a hangar.
  */
 static bool IsModularGroundPhase(const Aircraft *v)
 {
@@ -2192,6 +2198,7 @@ static bool IsModularGroundPhase(const Aircraft *v)
 		case ModularPhase::AtGate:
 		case ModularPhase::TaxiOut:
 		case ModularPhase::TakeoffRoll:
+		case ModularPhase::TaxiToHangar:
 			return true;
 		default:
 			return false;
@@ -2199,14 +2206,54 @@ static bool IsModularGroundPhase(const Aircraft *v)
 }
 
 /**
- * How many runway tiles does this aircraft need to take off (and to stop after landing)?
- * Faster aircraft need longer runways.
+ * How many runway tiles does this aircraft need at least, to take off or to stop after landing?
+ * Faster aircraft need longer runways: about 5 tiles for a jumbo jet, 9 for a supersonic one.
+ * The runway itself must be one tile longer.
  * @param v The aircraft.
  * @return Number of tiles.
  */
 static uint GetModularRunwayNeed(const Aircraft *v)
 {
-	return Clamp<uint>(v->vcache.cached_max_speed / 160, 2, 12);
+	return Clamp<uint>(v->vcache.cached_max_speed / 160, 2, 9);
+}
+
+/**
+ * How heavy is the aircraft, from 0 (small) to 256 (the largest jets)? Based on its capacity.
+ * @param v The aircraft.
+ * @return Heaviness, 0..256.
+ */
+static uint GetModularHeaviness(const Aircraft *v)
+{
+	uint cap = v->cargo_cap + (v->Next() != nullptr ? v->Next()->cargo_cap : 0);
+	if (cap <= 40) return 0;
+	return std::min<uint>(256, (cap - 40) * 256 / 360);
+}
+
+/**
+ * How many tiles of a runway of length \a len does this aircraft roll before lifting off?
+ * Heavy jets use most of the runway (about 85% for the largest); light aircraft much less.
+ * @param v The aircraft.
+ * @param len Runway length.
+ * @return Tiles to roll.
+ */
+static uint GetModularTakeoffRoll(const Aircraft *v, uint len)
+{
+	uint frac = 77 + GetModularHeaviness(v) * 141 / 256; // 30% .. 85%, in 1/256ths.
+	uint roll = std::max(GetModularRunwayNeed(v), len * frac / 256);
+	return std::min(roll, len - 1);
+}
+
+/**
+ * How many tiles past the threshold does this aircraft roll before it can turn off after landing?
+ * @param v The aircraft.
+ * @param len Runway length.
+ * @return Tiles to roll.
+ */
+static uint GetModularLandingRoll(const Aircraft *v, uint len)
+{
+	uint frac = 51 + GetModularHeaviness(v) * 77 / 256; // 20% .. 50%, in 1/256ths.
+	uint roll = std::max(GetModularRunwayNeed(v), len * frac / 256);
+	return std::min(roll, len - 1);
 }
 
 /**
@@ -2231,6 +2278,44 @@ static int TileCentreX(TileIndex t) { return TileX(t) * TILE_SIZE + TILE_SIZE / 
 static int TileCentreY(TileIndex t) { return TileY(t) * TILE_SIZE + TILE_SIZE / 2; }
 
 /**
+ * The direction aircraft use a runway in, following the airport's wind: everyone lands and takes off the same way.
+ * @param st The airport.
+ * @param axis The runway's axis.
+ * @return Direction of travel along the runway.
+ */
+static DiagDirection GetRunwayFlowDir(const Station *st, Axis axis)
+{
+	TileIndexDiffC w = TileIndexDiffCByDir(st->airport.modular_wind);
+	if (axis == Axis::X) return w.x > 0 ? DiagDirection::SW : DiagDirection::NE;
+	return w.y > 0 ? DiagDirection::SE : DiagDirection::NW;
+}
+
+/**
+ * The threshold (start) of a runway when used in direction \a dir.
+ * @param rwy The runway.
+ * @param dir Direction of travel.
+ * @return The first tile of the runway in that direction.
+ */
+static TileIndex GetRunwayThreshold(const ModularRunway &rwy, DiagDirection dir)
+{
+	return dir == AxisToDiagDir(rwy.axis) ? rwy.GetTile(0) : rwy.GetTile(rwy.length - 1);
+}
+
+/**
+ * The airport's arrival runway: its longest runway. Other runways are used for departures when they are long enough.
+ * @param runways All runways of the airport.
+ * @return Index into \a runways, or -1 if there are none.
+ */
+static int GetArrivalRunwayIndex(const std::vector<ModularRunway> &runways)
+{
+	int best = -1;
+	for (int i = 0; i < static_cast<int>(runways.size()); i++) {
+		if (best < 0 || runways[i].length > runways[best].length) best = i;
+	}
+	return best;
+}
+
+/**
  * The runway an aircraft is using, rebuilt from its threshold and direction.
  * @param v The aircraft.
  * @return The runway, if it still exists.
@@ -2242,7 +2327,39 @@ static std::optional<ModularRunway> GetAircraftRunway(const Aircraft *v)
 }
 
 /**
- * Is a runway in use by another aircraft (landing, rolling out, taking off, or standing/taxiing on it)?
+ * Do two runways share a tile (the same runway, or a crossing)?
+ * @param a First runway.
+ * @param b Second runway.
+ * @return \c true iff they share a tile.
+ */
+static bool RunwaysOverlap(const ModularRunway &a, const ModularRunway &b)
+{
+	for (uint i = 0; i < a.length; i++) {
+		if (b.Contains(a.GetTile(i))) return true;
+	}
+	return false;
+}
+
+/**
+ * Iterate over the aircraft using (or heading for) a modular airport, other than \a self.
+ * @param st The airport.
+ * @param self Aircraft to skip.
+ * @param func Called for every other aircraft; return \c true to stop.
+ * @return \c true iff \a func stopped the iteration.
+ */
+template <typename F>
+static bool AnyOtherAircraftAt(const Station *st, const Aircraft *self, F func)
+{
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a == self || !a->IsNormalAircraft() || a->targetairport != st->index) continue;
+		if (func(a)) return true;
+	}
+	return false;
+}
+
+/**
+ * Is a runway in use by another aircraft: landing, rolling out, taking off,
+ * standing on it, or with a reserved taxi route over it?
  * @param st The airport.
  * @param rwy The runway.
  * @param self The aircraft asking; it is ignored.
@@ -2250,35 +2367,28 @@ static std::optional<ModularRunway> GetAircraftRunway(const Aircraft *v)
  */
 static bool IsModularRunwayBusy(const Station *st, const ModularRunway &rwy, const Aircraft *self)
 {
-	for (const Aircraft *a : Aircraft::Iterate()) {
-		if (a == self || !a->IsNormalAircraft() || a->targetairport != st->index) continue;
+	return AnyOtherAircraftAt(st, self, [&](const Aircraft *a) {
 		switch (GetModularPhase(a)) {
 			case ModularPhase::Final:
 			case ModularPhase::Rollout:
 			case ModularPhase::TakeoffRoll: {
 				std::optional<ModularRunway> other = GetAircraftRunway(a);
-				if (other.has_value()) {
-					/* Same runway, or a crossing runway whose shared tile is in use. */
-					if (other->start == rwy.start && other->axis == rwy.axis) return true;
-					for (uint i = 0; i < other->length; i++) {
-						if (rwy.Contains(other->GetTile(i))) return true;
-					}
-				}
+				if (other.has_value() && RunwaysOverlap(*other, rwy)) return true;
 				break;
 			}
 			default:
 				break;
 		}
-		if (IsModularGroundPhase(a)) {
-			if (rwy.Contains(TileVirtXY(a->x_pos, a->y_pos))) return true;
-			if (IsValidTile(a->modular_next) && rwy.Contains(a->modular_next)) return true;
+		if (IsModularGroundPhase(a) && rwy.Contains(TileVirtXY(a->x_pos, a->y_pos))) return true;
+		for (TileIndex t : a->modular_path) {
+			if (rwy.Contains(t)) return true;
 		}
-	}
-	return false;
+		return false;
+	});
 }
 
 /**
- * Is a ground tile taken by another aircraft (standing on it, or about to move onto it)?
+ * Is a ground tile taken by another aircraft: standing on it, or with it in its reserved route?
  * @param st The airport.
  * @param t The tile.
  * @param self The aircraft asking; it is ignored.
@@ -2286,12 +2396,10 @@ static bool IsModularRunwayBusy(const Station *st, const ModularRunway &rwy, con
  */
 static bool IsModularTileTaken(const Station *st, TileIndex t, const Aircraft *self)
 {
-	for (const Aircraft *a : Aircraft::Iterate()) {
-		if (a == self || !a->IsNormalAircraft() || a->targetairport != st->index) continue;
-		if (!IsModularGroundPhase(a)) continue;
-		if (TileVirtXY(a->x_pos, a->y_pos) == t || a->modular_next == t) return true;
-	}
-	return false;
+	return AnyOtherAircraftAt(st, self, [&](const Aircraft *a) {
+		if (IsModularGroundPhase(a) && TileVirtXY(a->x_pos, a->y_pos) == t) return true;
+		return std::ranges::find(a->modular_path, t) != a->modular_path.end();
+	});
 }
 
 /**
@@ -2303,26 +2411,52 @@ static bool IsModularTileTaken(const Station *st, TileIndex t, const Aircraft *s
  */
 static bool IsModularGateFree(const Station *st, TileIndex gate, const Aircraft *self)
 {
-	for (const Aircraft *a : Aircraft::Iterate()) {
-		if (a == self || !a->IsNormalAircraft() || a->targetairport != st->index) continue;
+	return !AnyOtherAircraftAt(st, self, [&](const Aircraft *a) {
 		switch (GetModularPhase(a)) {
 			case ModularPhase::Rollout:
 			case ModularPhase::TaxiIn:
 			case ModularPhase::AtGate:
-				if (a->modular_target == gate) return false;
+				if (a->modular_target == gate) return true;
 				break;
 			default:
 				break;
 		}
-		if (IsModularGroundPhase(a) && TileVirtXY(a->x_pos, a->y_pos) == gate) return false;
-	}
+		return IsModularGroundPhase(a) && TileVirtXY(a->x_pos, a->y_pos) == gate;
+	});
+}
+
+/**
+ * Can an aircraft taxi directly between two neighbouring tiles?
+ * Hangars can only be entered and left through their entrance.
+ * @param st The airport.
+ * @param a One tile.
+ * @param b Its neighbour.
+ * @return \c true iff the move is allowed.
+ */
+static bool CanModularTaxiBetween(const Station *st, TileIndex a, TileIndex b)
+{
+	if (!IsModularAirportTileOf(a, st->index) || !IsModularAirportTileOf(b, st->index)) return false;
+	if (!IsTaxiablePiece(GetAirportPiece(a)) || !IsTaxiablePiece(GetAirportPiece(b))) return false;
+	if (GetAirportPiece(a) == AirportPiece::Hangar && TileAddByDiagDir(a, GetAirportPieceDirection(a)) != b) return false;
+	if (GetAirportPiece(b) == AirportPiece::Hangar && TileAddByDiagDir(b, GetAirportPieceDirection(b)) != a) return false;
 	return true;
+}
+
+/**
+ * Is this a tile aircraft may only start or end a route on (gates and hangars)?
+ * @param t The tile.
+ * @return \c true for gates and hangars.
+ */
+static bool IsModularEndpointOnly(TileIndex t)
+{
+	AirportPiece p = GetAirportPiece(t);
+	return p == AirportPiece::Gate || p == AirportPiece::Hangar;
 }
 
 /**
  * Compute taxi distances from every tile of a modular airport to \a goal.
  * Aircraft taxi over taxiways and runways (runways are avoided where possible);
- * gates can only be the start or end of a route, never passed through.
+ * gates and hangars can only be the start or end of a route, never passed through.
  * @param st The airport.
  * @param goal The destination tile.
  * @return Map from tile to distance to \a goal.
@@ -2340,14 +2474,12 @@ static std::unordered_map<uint32_t, uint> ModularTaxiDistances(const Station *st
 		queue.pop();
 		TileIndex t{tb};
 		if (dist[tb] < d) continue;
-		/* Routes may not pass through gates (other than the goal). */
-		if (t != goal && GetAirportPiece(t) == AirportPiece::Gate) continue;
+		if (t != goal && IsModularEndpointOnly(t)) continue;
 
 		for (DiagDirection dir : EnumRange(DiagDirection::End)) {
 			TileIndex n = TileAddByDiagDir(t, dir);
-			if (!IsModularAirportTileOf(n, st->index)) continue;
-			uint cost = (GetAirportPiece(n) == AirportPiece::Runway) ? MODULAR_RUNWAY_TILE_COST : 1;
-			uint nd = d + cost;
+			if (!CanModularTaxiBetween(st, t, n)) continue;
+			uint nd = d + ((GetAirportPiece(n) == AirportPiece::Runway) ? MODULAR_RUNWAY_TILE_COST : 1);
 			auto it = dist.find(n.base());
 			if (it == dist.end() || nd < it->second) {
 				dist[n.base()] = nd;
@@ -2359,34 +2491,138 @@ static std::unordered_map<uint32_t, uint> ModularTaxiDistances(const Station *st
 }
 
 /**
- * Find the next tile to taxi to on the way to \a goal.
+ * Plan a taxi route.
  * @param st The airport.
- * @param from Current tile.
+ * @param from Start tile.
  * @param goal Destination.
- * @return The neighbouring tile to move to, or INVALID_TILE when there is no route.
+ * @return The tiles to drive over, excluding \a from and including \a goal; empty if there is no route.
  */
-static TileIndex ModularNextTaxiTile(const Station *st, TileIndex from, TileIndex goal)
+static std::vector<TileIndex> PlanModularRoute(const Station *st, TileIndex from, TileIndex goal)
 {
+	std::vector<TileIndex> route;
+	if (from == goal) return route;
 	std::unordered_map<uint32_t, uint> dist = ModularTaxiDistances(st, goal);
-	TileIndex best = INVALID_TILE;
-	uint best_dist = UINT_MAX;
-	for (DiagDirection dir : EnumRange(DiagDirection::End)) {
-		TileIndex n = TileAddByDiagDir(from, dir);
-		auto it = dist.find(n.base());
-		if (it == dist.end()) continue;
-		/* A gate that isn't the goal can't be entered. */
-		if (n != goal && GetAirportPiece(n) == AirportPiece::Gate) continue;
-		if (it->second < best_dist) {
-			best_dist = it->second;
-			best = n;
+	TileIndex cur = from;
+	while (cur != goal && route.size() < MODULAR_MAX_ROUTE) {
+		TileIndex best = INVALID_TILE;
+		uint best_dist = UINT_MAX;
+		for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+			TileIndex n = TileAddByDiagDir(cur, dir);
+			if (!CanModularTaxiBetween(st, cur, n)) continue;
+			if (n != goal && IsModularEndpointOnly(n)) continue;
+			auto it = dist.find(n.base());
+			if (it != dist.end() && it->second < best_dist) {
+				best_dist = it->second;
+				best = n;
+			}
 		}
+		if (best == INVALID_TILE) return {};
+		route.push_back(best);
+		cur = best;
 	}
-	return best;
+	if (cur != goal) return {};
+	return route;
 }
 
 /**
- * Choose a runway and direction to land on: a runway long enough for the aircraft,
- * entered from the end nearest to the aircraft.
+ * Is \a t a runway tile?
+ * @param t The tile, a modular airport tile.
+ * @return \c true iff it is a runway piece.
+ */
+static bool IsModularRunwayTile(TileIndex t)
+{
+	return GetAirportPiece(t) == AirportPiece::Runway;
+}
+
+/**
+ * Try to reserve the next stretch of a taxi route towards \a goal: up to the point just before the
+ * route next enters a runway, or all the way to \a goal. When the aircraft is waiting just before a
+ * runway, the stretch includes the runway tiles, but only if nobody uses that runway.
+ * @param v The aircraft.
+ * @param st The airport.
+ * @param goal Where to go.
+ * @return \c true iff a stretch was reserved (stored in the aircraft's path).
+ */
+static bool ReserveModularRoute(Aircraft *v, const Station *st, TileIndex goal)
+{
+	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+	std::vector<TileIndex> route = PlanModularRoute(st, here, goal);
+	if (route.empty()) return false;
+
+	/* Find the end of the stretch. */
+	size_t end = route.size();
+	for (size_t i = 0; i < route.size(); i++) {
+		TileIndex prev = (i == 0) ? here : route[i - 1];
+		bool enters_runway = IsModularRunwayTile(route[i]) && !IsModularRunwayTile(prev);
+		if (enters_runway && i > 0) {
+			end = i;
+			break;
+		}
+	}
+
+	/* Runways on the stretch must be free. */
+	for (size_t i = 0; i < end; i++) {
+		if (!IsModularRunwayTile(route[i])) continue;
+		for (Axis axis : {Axis::X, Axis::Y}) {
+			std::optional<ModularRunway> rwy = FindModularRunwayAt(route[i], axis);
+			if (!rwy.has_value() || rwy->length < 2 || rwy->Contains(here)) continue;
+			if (IsModularRunwayBusy(st, *rwy, v)) return false;
+		}
+	}
+
+	/* All tiles on the stretch must be free. */
+	bool free = true;
+	for (size_t i = 0; i < end && free; i++) {
+		if (IsModularTileTaken(st, route[i], v)) free = false;
+	}
+	if (!free) {
+		/* Don't block a runway while waiting: at least step off it if possible. */
+		if (IsModularRunwayTile(here) && !IsModularRunwayTile(route[0]) && !IsModularTileTaken(st, route[0], v)) {
+			v->modular_path = {route[0]};
+			return true;
+		}
+		return false;
+	}
+
+	v->modular_path.assign(route.begin(), route.begin() + end);
+	return true;
+}
+
+/**
+ * Move one step on the ground towards \a goal along a reserved route, waiting while the way isn't free.
+ * @param v The aircraft.
+ * @param st The airport.
+ * @param goal Where to go.
+ * @param final_dir Direction to face when arriving at \a goal, or Direction::Invalid for any.
+ * @return \c true iff the aircraft has arrived at \a goal.
+ */
+static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, Direction final_dir)
+{
+	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+
+	if (v->modular_path.empty()) {
+		if (here == goal) {
+			/* Line up exactly on the goal. */
+			AirportMovingData amd = MakeModularTarget(st, TileCentreX(goal), TileCentreY(goal), {AirportMovingDataFlag::ExactPosition}, final_dir != Direction::Invalid ? final_dir : v->direction);
+			return AircraftController(v, &amd);
+		}
+		if (!ReserveModularRoute(v, st, goal)) return false;
+	}
+
+	TileIndex next = v->modular_path.front();
+	bool last = (v->modular_path.size() == 1 && next == goal);
+	AirportMovingDataFlags flags{};
+	if (last) flags.Set(AirportMovingDataFlag::ExactPosition);
+	AirportMovingData amd = MakeModularTarget(st, TileCentreX(next), TileCentreY(next), flags, (last && final_dir != Direction::Invalid) ? final_dir : v->direction);
+	if (!AircraftController(v, &amd)) return false;
+
+	v->modular_path.erase(v->modular_path.begin());
+	return last;
+}
+
+/**
+ * Choose a runway to land on. Everyone lands in the wind direction on the airport's arrival
+ * runway (its longest); if that is too short for this aircraft, on the longest one that will do.
  * @param v The aircraft.
  * @param st The airport.
  * @return \c true iff a runway was chosen.
@@ -2394,33 +2630,28 @@ static TileIndex ModularNextTaxiTile(const Station *st, TileIndex from, TileInde
 static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 {
 	uint need = GetModularRunwayNeed(v) + 1;
-	uint best = UINT_MAX;
-	bool found = false;
-	for (const ModularRunway &rwy : FindModularRunways(st)) {
-		if (rwy.length < need) continue;
-		for (bool from_start : {true, false}) {
-			TileIndex threshold = from_start ? rwy.GetTile(0) : rwy.GetTile(rwy.length - 1);
-			DiagDirection dir = AxisToDiagDir(rwy.axis);
-			if (!from_start) dir = ReverseDiagDir(dir);
-			/* Distance from the aircraft to the final approach fix. */
-			TileIndexDiffC back = TileIndexDiffCByDiagDir(ReverseDiagDir(dir));
-			int fx = TileCentreX(threshold) + back.x * static_cast<int>(MODULAR_APPROACH_TILES * TILE_SIZE);
-			int fy = TileCentreY(threshold) + back.y * static_cast<int>(MODULAR_APPROACH_TILES * TILE_SIZE);
-			uint d = abs(fx - v->x_pos) + abs(fy - v->y_pos);
-			if (d < best) {
-				best = d;
-				v->modular_runway = threshold;
-				v->modular_runway_dir = dir;
-				found = true;
-			}
+	std::vector<ModularRunway> runways = FindModularRunways(st);
+	int arrival = GetArrivalRunwayIndex(runways);
+	if (arrival < 0) return false;
+
+	const ModularRunway *chosen = nullptr;
+	if (runways[arrival].length >= need) {
+		chosen = &runways[arrival];
+	} else {
+		for (const ModularRunway &rwy : runways) {
+			if (rwy.length >= need && (chosen == nullptr || rwy.length > chosen->length)) chosen = &rwy;
 		}
 	}
-	return found;
+	if (chosen == nullptr) return false;
+
+	v->modular_runway_dir = GetRunwayFlowDir(st, chosen->axis);
+	v->modular_runway = GetRunwayThreshold(*chosen, v->modular_runway_dir);
+	return true;
 }
 
 /**
- * Choose a runway and direction to take off from: one long enough for the aircraft,
- * with the shortest taxi route to its threshold.
+ * Choose a runway to take off from: in the wind direction, preferring departure runways
+ * (anything but the arrival runway) that are long enough, with the shortest taxi route.
  * @param v The aircraft.
  * @param st The airport.
  * @return \c true iff a runway was chosen.
@@ -2428,40 +2659,44 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st)
 {
 	uint need = GetModularRunwayNeed(v) + 1;
+	std::vector<ModularRunway> runways = FindModularRunways(st);
+	int arrival = GetArrivalRunwayIndex(runways);
 	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+
+	bool have_departure_runway = false;
+	for (int i = 0; i < static_cast<int>(runways.size()); i++) {
+		if (i != arrival && runways[i].length >= need) have_departure_runway = true;
+	}
+
 	uint best = UINT_MAX;
 	bool found = false;
-	for (const ModularRunway &rwy : FindModularRunways(st)) {
+	for (int i = 0; i < static_cast<int>(runways.size()); i++) {
+		const ModularRunway &rwy = runways[i];
 		if (rwy.length < need) continue;
-		for (bool from_start : {true, false}) {
-			TileIndex threshold = from_start ? rwy.GetTile(0) : rwy.GetTile(rwy.length - 1);
-			DiagDirection dir = AxisToDiagDir(rwy.axis);
-			if (!from_start) dir = ReverseDiagDir(dir);
-			std::unordered_map<uint32_t, uint> dist = ModularTaxiDistances(st, threshold);
-			uint d = UINT_MAX;
-			if (here == threshold) {
-				d = 0;
-			} else {
-				for (DiagDirection nd : EnumRange(DiagDirection::End)) {
-					auto it = dist.find(TileAddByDiagDir(here, nd).base());
-					if (it != dist.end()) d = std::min(d, it->second + 1);
-				}
-			}
-			if (d < best) {
-				best = d;
-				v->modular_runway = threshold;
-				v->modular_runway_dir = dir;
-				found = true;
-			}
+		if (have_departure_runway && i == arrival) continue;
+		DiagDirection dir = GetRunwayFlowDir(st, rwy.axis);
+		TileIndex threshold = GetRunwayThreshold(rwy, dir);
+		uint d;
+		if (here == threshold) {
+			d = 0;
+		} else {
+			std::vector<TileIndex> route = PlanModularRoute(st, here, threshold);
+			if (route.empty()) continue;
+			d = static_cast<uint>(route.size());
+		}
+		if (d < best) {
+			best = d;
+			v->modular_runway = threshold;
+			v->modular_runway_dir = dir;
+			found = true;
 		}
 	}
 	return found;
 }
 
 /**
- * Choose where to leave the runway after landing: the first runway tile, far enough
- * from the threshold for the aircraft to slow down, next to a taxiway or gate.
- * If there is none, the far end of the runway.
+ * Choose where to leave the runway after landing: the first runway tile, far enough from the
+ * threshold for the aircraft to slow down, next to a taxiway or gate. If there is none, the far end.
  * @param v The aircraft.
  * @param st The airport.
  * @param rwy The runway landed on.
@@ -2470,21 +2705,20 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st)
 static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, const ModularRunway &rwy)
 {
 	bool forward = v->modular_runway_dir == AxisToDiagDir(rwy.axis);
-	uint need = GetModularRunwayNeed(v);
 	DiagDirection side1 = ChangeDiagDir(v->modular_runway_dir, DiagDirDiff::Right90);
 	DiagDirection side2 = ReverseDiagDir(side1);
-	for (uint i = need; i < rwy.length; i++) {
+	for (uint i = GetModularLandingRoll(v, rwy.length); i < rwy.length; i++) {
 		TileIndex t = rwy.GetTile(forward ? i : rwy.length - 1 - i);
 		for (DiagDirection side : {side1, side2}) {
 			TileIndex n = TileAddByDiagDir(t, side);
-			if (IsModularAirportTileOf(n, st->index) && GetAirportPiece(n) != AirportPiece::Runway) return t;
+			if (IsModularAirportTileOf(n, st->index) && GetAirportPiece(n) != AirportPiece::Runway && IsTaxiablePiece(GetAirportPiece(n))) return t;
 		}
 	}
 	return rwy.GetTile(forward ? rwy.length - 1 : 0);
 }
 
 /**
- * Choose a free gate for a landed aircraft: the reachable free gate with the shortest taxi route.
+ * Choose a free gate: the reachable free gate with the shortest taxi route from where the aircraft is.
  * @param v The aircraft.
  * @param st The airport.
  * @return The gate, or INVALID_TILE if none is free.
@@ -2508,48 +2742,56 @@ static TileIndex ChooseModularGate(const Aircraft *v, const Station *st)
 }
 
 /**
- * Move one step on the ground towards \a goal, tile by tile, waiting for tiles and runways that are in use.
+ * Choose the reachable hangar with the shortest taxi route.
  * @param v The aircraft.
  * @param st The airport.
- * @param goal Where to go.
- * @param final_dir Direction to face when arriving at \a goal, or Direction::Invalid for any.
- * @return \c true iff the aircraft has arrived at \a goal.
+ * @return The hangar, or INVALID_TILE if there is none.
  */
-static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, Direction final_dir)
+static TileIndex ChooseModularHangar(const Aircraft *v, const Station *st)
 {
 	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
-
-	if (v->modular_next == INVALID_TILE) {
-		if (here == goal) {
-			/* Line up exactly on the goal. */
-			v->modular_next = goal;
-		} else {
-			TileIndex next = ModularNextTaxiTile(st, here, goal);
-			if (next == INVALID_TILE) return false; // No route (yet); wait.
-			if (IsModularTileTaken(st, next, v)) return false;
-			/* Only enter a runway when nobody is using it. */
-			if (GetAirportPiece(next) == AirportPiece::Runway) {
-				for (Axis axis : {Axis::X, Axis::Y}) {
-					std::optional<ModularRunway> rwy = FindModularRunwayAt(next, axis);
-					if (rwy.has_value() && rwy->length >= 2 && !rwy->Contains(here) && IsModularRunwayBusy(st, *rwy, v)) return false;
-				}
-			}
-			v->modular_next = next;
+	TileIndex best = INVALID_TILE;
+	uint best_dist = UINT_MAX;
+	for (TileIndex h : st->airport.modular_hangars) {
+		uint d = (h == here) ? 0 : static_cast<uint>(PlanModularRoute(st, here, h).size());
+		if (h != here && d == 0) continue;
+		if (d < best_dist) {
+			best_dist = d;
+			best = h;
 		}
 	}
+	return best;
+}
 
-	bool at_goal = (v->modular_next == goal);
-	AirportMovingDataFlags flags{};
-	Direction dir = Direction::N;
-	if (at_goal) {
-		flags.Set(AirportMovingDataFlag::ExactPosition);
-		if (final_dir != Direction::Invalid) dir = final_dir;
+/**
+ * Does the aircraft want to go into a hangar of this airport?
+ * @param v The aircraft.
+ * @param st The airport.
+ * @return \c true iff its order is to go to a hangar here and the airport has one.
+ */
+static bool WantsModularHangar(const Aircraft *v, const Station *st)
+{
+	return v->current_order.IsType(OT_GOTO_DEPOT) && v->current_order.GetDestination() == st->index && st->airport.HasHangar();
+}
+
+/**
+ * After landing (or leaving a gate), pick what to do next on the ground.
+ * @param v The aircraft.
+ * @param st The airport.
+ */
+static void ChooseModularGroundTask(Aircraft *v, const Station *st)
+{
+	v->modular_path.clear();
+	v->modular_target = INVALID_TILE;
+	if (WantsModularHangar(v, st)) {
+		SetModularPhase(v, ModularPhase::TaxiToHangar);
+	} else if (v->current_order.IsType(OT_GOTO_STATION) && v->current_order.GetDestination() == st->index) {
+		SetModularPhase(v, ModularPhase::TaxiIn);
+		v->modular_target = ChooseModularGate(v, st);
+	} else {
+		SetModularPhase(v, ModularPhase::TaxiOut);
+		v->modular_runway = INVALID_TILE;
 	}
-	AirportMovingData amd = MakeModularTarget(st, TileCentreX(v->modular_next), TileCentreY(v->modular_next), flags, at_goal && final_dir == Direction::Invalid ? v->direction : dir);
-	if (!AircraftController(v, &amd)) return false;
-
-	v->modular_next = INVALID_TILE;
-	return at_goal;
 }
 
 /**
@@ -2561,8 +2803,13 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 {
 	switch (GetModularPhase(v)) {
 		case ModularPhase::None:
-			v->modular_hold = 0;
+			if (v->state == HANGAR) {
+				/* Bought or stored in one of our hangars. */
+				SetModularPhase(v, ModularPhase::InHangar);
+				break;
+			}
 			if (ChooseModularLandingRunway(v, st)) {
+				v->modular_hold = 0;
 				SetModularPhase(v, ModularPhase::Approach);
 			} else {
 				/* No usable runway: circle over the airport. */
@@ -2593,6 +2840,8 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 
 			if (v->modular_hold != 0) {
 				v->modular_hold = 0;
+				/* The runway in use may have changed (wind, construction) while holding. */
+				if (!ChooseModularLandingRunway(v, st)) SetModularPhase(v, ModularPhase::None);
 				break;
 			}
 			if (!CanVehicleUseStation(v, st) || st->airport.blocks.Test(AirportBlock::AirportClosed) || IsModularRunwayBusy(st, *rwy, v)) {
@@ -2629,34 +2878,39 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			TileIndex exit = v->modular_target;
 			AirportMovingData amd = MakeModularTarget(st, TileCentreX(exit), TileCentreY(exit), {AirportMovingDataFlag::Brake}, DiagDirToDir(v->modular_runway_dir));
 			if (!AircraftController(v, &amd)) break;
-
-			SetModularPhase(v, ModularPhase::TaxiIn);
-			v->modular_target = v->current_order.IsType(OT_GOTO_STATION) ? ChooseModularGate(v, st) : INVALID_TILE;
+			ChooseModularGroundTask(v, st);
 			break;
 		}
 
 		case ModularPhase::TaxiIn: {
-			if (v->modular_target == INVALID_TILE || !IsModularAirportTileOf(v->modular_target, st->index)) {
-				/* No gate (yet). Not going to load here at all? Then leave again. */
-				if (!v->current_order.IsType(OT_GOTO_STATION) || v->current_order.GetDestination() != st->index) {
-					SetModularPhase(v, ModularPhase::TaxiOut);
-					v->modular_runway = INVALID_TILE;
+			if (WantsModularHangar(v, st) && v->modular_path.empty()) {
+				ChooseModularGroundTask(v, st);
+				break;
+			}
+			if (v->modular_target == INVALID_TILE || !IsModularAirportTileOf(v->modular_target, st->index) || GetAirportPiece(v->modular_target) != AirportPiece::Gate) {
+				if (!v->modular_path.empty()) {
+					/* Finish the step we reserved (getting off the runway). */
+					TileIndex next = v->modular_path.front();
+					AirportMovingData amd = MakeModularTarget(st, TileCentreX(next), TileCentreY(next), {});
+					if (AircraftController(v, &amd)) v->modular_path.erase(v->modular_path.begin());
 					break;
 				}
-				/* Get off the runway while waiting for a gate. */
-				TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
-				if (v->modular_next != INVALID_TILE) {
-					AirportMovingData amd = MakeModularTarget(st, TileCentreX(v->modular_next), TileCentreY(v->modular_next), {});
-					if (AircraftController(v, &amd)) v->modular_next = INVALID_TILE;
+				/* Not loading here after all? Then leave again. */
+				if (!v->current_order.IsType(OT_GOTO_STATION) || v->current_order.GetDestination() != st->index) {
+					ChooseModularGroundTask(v, st);
 					break;
 				}
 				v->modular_target = ChooseModularGate(v, st);
-				if (v->modular_target == INVALID_TILE && IsModularAirportTileOf(here, st->index) && GetAirportPiece(here) == AirportPiece::Runway) {
-					for (DiagDirection dir : EnumRange(DiagDirection::End)) {
-						TileIndex n = TileAddByDiagDir(here, dir);
-						if (IsModularAirportTileOf(n, st->index) && GetAirportPiece(n) == AirportPiece::Taxiway && !IsModularTileTaken(st, n, v)) {
-							v->modular_next = n;
-							break;
+				if (v->modular_target == INVALID_TILE) {
+					/* All gates busy: at least get off the runway and wait. */
+					TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+					if (IsModularAirportTileOf(here, st->index) && IsModularRunwayTile(here)) {
+						for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+							TileIndex n = TileAddByDiagDir(here, dir);
+							if (CanModularTaxiBetween(st, here, n) && !IsModularRunwayTile(n) && !IsModularEndpointOnly(n) && !IsModularTileTaken(st, n, v)) {
+								v->modular_path = {n};
+								break;
+							}
 						}
 					}
 				}
@@ -2682,22 +2936,22 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 					v->current_order.Free();
 					return;
 			}
-			SetModularPhase(v, ModularPhase::TaxiOut);
-			v->modular_runway = INVALID_TILE;
-			[[fallthrough]];
+			ChooseModularGroundTask(v, st);
+			break;
 
 		case ModularPhase::TaxiOut: {
-			if (!GetAircraftRunway(v).has_value() && !ChooseModularTakeoffRunway(v, st)) break; // No runway: wait.
-			if (ModularTaxiTowards(v, st, v->modular_runway, DiagDirToDir(v->modular_runway_dir))) {
-				std::optional<ModularRunway> rwy = GetAircraftRunway(v);
-				if (!rwy.has_value()) {
-					v->modular_runway = INVALID_TILE;
-					break;
+			if (!v->modular_path.empty() || GetAircraftRunway(v).has_value() || ChooseModularTakeoffRunway(v, st)) {
+				if (ModularTaxiTowards(v, st, v->modular_runway, DiagDirToDir(v->modular_runway_dir))) {
+					std::optional<ModularRunway> rwy = GetAircraftRunway(v);
+					if (!rwy.has_value()) {
+						v->modular_runway = INVALID_TILE;
+						break;
+					}
+					if (IsModularRunwayBusy(st, *rwy, v)) break; // Hold on the threshold.
+					v->modular_target = INVALID_TILE;
+					SetModularPhase(v, ModularPhase::TakeoffRoll);
+					PlayAircraftSound(v);
 				}
-				if (IsModularRunwayBusy(st, *rwy, v)) break; // Hold short on the threshold.
-				v->modular_target = INVALID_TILE;
-				SetModularPhase(v, ModularPhase::TakeoffRoll);
-				PlayAircraftSound(v);
 			}
 			break;
 		}
@@ -2714,7 +2968,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			bool at_end = AircraftController(v, &amd);
 			/* Lift off once the aircraft has used the runway length it needs. */
 			uint rolled = DistanceManhattan(TileVirtXY(v->x_pos, v->y_pos), v->modular_runway);
-			if (at_end || rolled >= GetModularRunwayNeed(v)) {
+			if (at_end || rolled >= GetModularTakeoffRoll(v, rwy->length)) {
 				SetModularPhase(v, ModularPhase::Climb);
 				v->modular_target = TileVirtXY(v->x_pos, v->y_pos);
 				v->UpdateDeltaXY();
@@ -2724,16 +2978,69 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 
 		case ModularPhase::Climb: {
 			TileIndex from = IsValidTile(v->modular_target) ? v->modular_target : TileVirtXY(v->x_pos, v->y_pos);
-			/* Climb at full speed, like the classic airports' takeoff positions. */
 			TileIndexDiffC fwd = TileIndexDiffCByDiagDir(v->modular_runway_dir == DiagDirection::Invalid ? DiagDirection::NE : v->modular_runway_dir);
 			int tx = TileCentreX(from) + fwd.x * static_cast<int>(MODULAR_CLIMB_TILES * TILE_SIZE);
 			int ty = TileCentreY(from) + fwd.y * static_cast<int>(MODULAR_CLIMB_TILES * TILE_SIZE);
+			/* Climb at full speed, like the classic airports' takeoff positions. */
 			AirportMovingData amd = MakeModularTarget(st, tx, ty, {AirportMovingDataFlag::Takeoff, AirportMovingDataFlag::NoSpeedClamp});
 			if (!AircraftController(v, &amd)) break;
 
 			/* Airborne and clear of the airport: off to the next destination. */
 			v->state = FLYING;
 			AircraftNextAirportPos_and_Order(v);
+			break;
+		}
+
+		case ModularPhase::TaxiToHangar: {
+			if (!WantsModularHangar(v, st) && v->modular_path.empty()) {
+				/* Orders changed. */
+				ChooseModularGroundTask(v, st);
+				break;
+			}
+			if (v->modular_target == INVALID_TILE || !IsModularAirportTileOf(v->modular_target, st->index) || GetAirportPiece(v->modular_target) != AirportPiece::Hangar) {
+				v->modular_path.clear();
+				v->modular_target = ChooseModularHangar(v, st);
+				if (v->modular_target == INVALID_TILE) break; // No reachable hangar; wait.
+			}
+			Direction into = DiagDirToDir(ReverseDiagDir(GetAirportPieceDirection(v->modular_target)));
+			if (ModularTaxiTowards(v, st, v->modular_target, into)) {
+				v->modular_target = INVALID_TILE;
+				SetModularPhase(v, ModularPhase::InHangar);
+				v->cur_speed = 0;
+				VehicleEnterDepot(v);
+			}
+			break;
+		}
+
+		case ModularPhase::InHangar: {
+			/* Stay inside when stopped, waiting to unbunch, or without orders. */
+			if (v->vehstatus.Test(VehState::Stopped)) break;
+			if (v->IsWaitingForUnbunching()) break;
+			if (!v->current_order.IsType(OT_GOTO_STATION) && !v->current_order.IsType(OT_GOTO_DEPOT)) break;
+			if (v->current_order.IsType(OT_GOTO_DEPOT) && v->current_order.GetDestination() == st->index) {
+				VehicleEnterDepot(v);
+				break;
+			}
+
+			/* Leave only once the way out is reserved. */
+			TileIndex goal;
+			bool to_gate = v->current_order.IsType(OT_GOTO_STATION) && v->current_order.GetDestination() == st->index;
+			if (to_gate) {
+				goal = ChooseModularGate(v, st);
+				if (goal == INVALID_TILE) break;
+			} else {
+				if (!ChooseModularTakeoffRunway(v, st)) break;
+				goal = v->modular_runway;
+			}
+			if (!ReserveModularRoute(v, st, goal)) break;
+
+			AircraftLeaveHangar(v, st->airport.GetHangarExitDirection(TileVirtXY(v->x_pos, v->y_pos)));
+			if (to_gate) {
+				v->modular_target = goal;
+				SetModularPhase(v, ModularPhase::TaxiIn);
+			} else {
+				SetModularPhase(v, ModularPhase::TaxiOut);
+			}
 			break;
 		}
 	}

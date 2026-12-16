@@ -426,6 +426,7 @@ enum class SaveLoadVersion : uint16_t {
 	EngineRenewsOwnership, ///< Saveload version: 369, GitHub pull request: 16186\n Engine renews are now owned by company or group instead of a pool.
 	ModularAirports, ///< Saveload version: 370, airports fork: player-built (modular) airports.
 	ModularAirportAircraft, ///< Saveload version: 371, airports fork: aircraft movement at player-built airports.
+	ModularAirportsV2, ///< Saveload version: 372, airports fork: reserved taxi routes, wind, hangars.
 
 	MaxVersion, ///< Highest possible saveload version.
 };

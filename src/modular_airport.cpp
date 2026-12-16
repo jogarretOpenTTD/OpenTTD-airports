@@ -73,6 +73,19 @@ std::vector<ModularRunway> FindModularRunways(const Station *st)
 }
 
 /**
+ * Rebuild the list of hangar tiles of a modular airport from the map.
+ * @param st The station.
+ */
+void UpdateModularAirportHangars(Station *st)
+{
+	st->airport.modular_hangars.clear();
+	if (st->airport.IsEmpty() || !st->airport.modular) return;
+	for (TileIndex t : st->airport) {
+		if (IsModularAirportTileOf(t, st->index) && GetAirportPiece(t) == AirportPiece::Hangar) st->airport.modular_hangars.push_back(t);
+	}
+}
+
+/**
  * Choose the ground sprite of a modular airport piece.
  * @param tile The tile.
  * @return Sprite to draw.
@@ -97,6 +110,10 @@ static SpriteID GetModularAirportGroundSprite(TileIndex tile)
 		case AirportPiece::Gate:
 			return SPR_AIRPORT_AIRCRAFT_STAND;
 
+		case AirportPiece::Hangar:
+		case AirportPiece::Terminal:
+			return SPR_AIRPORT_APRON;
+
 		default:
 			return SPR_AIRPORT_APRON;
 	}
@@ -110,5 +127,37 @@ void DrawModularAirportTile(TileInfo *ti)
 {
 	if (ti->tileh != SLOPE_FLAT) DrawFoundation(ti, Foundation::Leveled);
 
-	DrawGroundSprite(GetModularAirportGroundSprite(ti->tile), PAL_NONE);
+	TileIndex tile = ti->tile;
+	StationID sid = GetStationIndex(tile);
+	DrawGroundSprite(GetModularAirportGroundSprite(tile), PAL_NONE);
+
+	switch (GetAirportPiece(tile)) {
+		case AirportPiece::Runway: {
+			/* Tyre marks in the touchdown zones: the first few tiles from each end. */
+			if (IsRunwayCrossing(tile)) break;
+			Axis axis = GetRunwayAxis(tile);
+			std::optional<ModularRunway> rwy = FindModularRunwayAt(tile, axis);
+			if (!rwy.has_value() || rwy->length < 4) break;
+			uint pos = (axis == Axis::X) ? TileX(tile) - TileX(rwy->start) : TileY(tile) - TileY(rwy->start);
+			uint from_end = std::min(pos, rwy->length - 1 - pos);
+			if (from_end >= 1 && from_end <= 3) DrawGroundSprite(SPR_MODAIRPORT_TYRE_MARKS + to_underlying(axis), PAL_NONE);
+			break;
+		}
+
+		case AirportPiece::Taxiway:
+			/* Centre lines towards every neighbour aircraft can reach, and hold-short bars before runways. */
+			for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+				TileIndex n = TileAddByDiagDir(tile, dir);
+				if (!IsModularAirportTileOf(n, sid)) continue;
+				AirportPiece p = GetAirportPiece(n);
+				if (!IsTaxiablePiece(p)) continue;
+				if (p == AirportPiece::Hangar && ReverseDiagDir(GetAirportPieceDirection(n)) != dir) continue;
+				DrawGroundSprite(SPR_MODAIRPORT_TAXILINE + to_underlying(dir), PAL_NONE);
+				if (p == AirportPiece::Runway) DrawGroundSprite(SPR_MODAIRPORT_HOLDSHORT + to_underlying(dir), PAL_NONE);
+			}
+			break;
+
+		default:
+			break;
+	}
 }

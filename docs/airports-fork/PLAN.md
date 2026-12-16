@@ -66,3 +66,23 @@ Left out of version 1: hangar behaviour, helicopters, cargo stands, NewGRF skins
 Contains terminals, jet bridges, towers, radar, helipads, hangars, runway tiles
 (centre line / threshold), apron tiles; mostly in normal and snow variants.
 No taxiway centre-line graphics.
+
+## Version 2 (night of 2026-12-15)
+
+- One flow direction per airport (`airport.modular_wind`, random N/E/S/W when built): all aircraft
+  land and take off the same way. The longest runway is the arrival runway; other runways long
+  enough for an aircraft are used for departures; with one runway it does both.
+- Taxi routes are reserved before moving (`Aircraft::modular_path`), up to the point just before
+  the route next enters a runway; entering a runway needs that runway to be free. A plane waiting
+  on a runway steps off it if it can. This removed the head-on deadlocks.
+- Runway need = clamp(speed/160, 2, 9) tiles (jumbo ~5, supersonic 9; runway must be need + 1).
+  Takeoff roll = max(need, 30%..85% of the runway by heaviness = capacity); landing roll 20%..50%.
+- Hangars (piece 4): any number; door faces a neighbouring taxiable piece when built. Aircraft can
+  be bought there, are serviced there, and wait inside until a route out is reserved.
+- Terminals (piece 5): Airports as Objects buildings; gates next to a terminal get a jet bridge.
+- airports_fork.grf (media/baseset): taxiway centre lines, hold-short bars, runway tyre marks,
+  terminal/jet bridge/tower sprites, loaded at SPR_MODAIRPORT_BASE.
+- Savegame version 372 (`ModularAirportsV2`).
+
+Ideas not done yet: player choice of arrival/departure runways, wind changes, cargo stands,
+animated jet bridges/service vehicles, control tower piece (sprites are already in the GRF).

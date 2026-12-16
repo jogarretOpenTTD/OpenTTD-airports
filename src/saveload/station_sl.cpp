@@ -13,6 +13,7 @@
 #include "compat/station_sl_compat.h"
 
 #include "../station_base.h"
+#include "../modular_airport.h"
 #include "../station_func.h"
 #include "../waypoint_base.h"
 #include "../roadstop_base.h"
@@ -112,6 +113,9 @@ void MoveBuoysToWaypoints()
 
 void AfterLoadStations()
 {
+	/* Player-built airports: the hangar list isn't saved, rebuild it from the map. */
+	for (Station *st : Station::Iterate()) UpdateModularAirportHangars(st);
+
 	/* Update the speclists of all stations to point to the currently loaded custom stations. */
 	for (BaseStation *st : BaseStation::Iterate()) {
 		for (auto &sm : GetStationSpecList<StationSpec>(st)) {
@@ -716,6 +720,7 @@ public:
 		SaveLoad::Variable<VarFileType::U64>("airport.flags", SLE_OBJECT_ADDRESS(Station, airport.blocks)),
 		SaveLoad::Variable<VarFileType::U8>("airport.rotation", SLE_OBJECT_ADDRESS(Station, airport.rotation), SaveLoadVersion::NewGRFAirportSmoke),
 		SaveLoad::Variable<VarFileType::Bool>("airport.modular", SLE_OBJECT_ADDRESS(Station, airport.modular), SaveLoadVersion::ModularAirports),
+		SaveLoad::Variable<VarFileType::U8>("airport.modular_wind", SLE_OBJECT_ADDRESS(Station, airport.modular_wind), SaveLoadVersion::ModularAirportsV2),
 		SaveLoad::Array<VarFileType::U32, 16>("storage", SLE_GLOBAL_ADDRESS(_old_st_persistent_storage.storage), SaveLoadVersion::NewGRFAirportSmoke, SaveLoadVersion::PersistentStoragePool),
 		SaveLoad::Reference<SLRefType::Storage>("airport.psa", SLE_OBJECT_ADDRESS(Station, airport.psa), SaveLoadVersion::PersistentStoragePool),
 

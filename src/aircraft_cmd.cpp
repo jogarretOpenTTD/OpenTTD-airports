@@ -2527,6 +2527,31 @@ static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunwa
 }
 
 /**
+ * May \a v take off from its runway now? Nobody may be landing, rolling out or taking off on it, and
+ * nobody may stand on or cross the part of the runway the takeoff roll uses (plus a margin); aircraft
+ * standing further down the runway don't matter.
+ * @param st The airport.
+ * @param rwy The runway.
+ * @param v The departing aircraft; its runway threshold and direction are set.
+ * @return \c true iff it is cleared for takeoff.
+ */
+static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunway &rwy, const Aircraft *v)
+{
+	const ModularTraffic &tr = GetModularTraffic(st);
+	for (const auto &[other, id] : tr.runway_users) {
+		if (id != v->index && RunwaysOverlap(other, rwy)) return false;
+	}
+	bool forward = v->modular_runway_dir == AxisToDiagDir(rwy.axis);
+	uint used = std::min(rwy.length, GetModularTakeoffRoll(v, rwy.length) + 3);
+	for (uint i = 0; i < used; i++) {
+		TileIndex t = rwy.GetTile(forward ? i : rwy.length - 1 - i);
+		auto it = tr.taken.find(t.base());
+		if (it != tr.taken.end() && it->second != v->index) return false;
+	}
+	return true;
+}
+
+/**
  * Record, within the current tick, that \a v now uses a runway (so others see it straight away).
  * @param v The aircraft.
  * @param st The airport.
@@ -2768,7 +2793,8 @@ static bool ReserveModularRoute(Aircraft *v, const Station *st, TileIndex goal)
 			if (!rwy.has_value() || rwy->length < 2 || rwy->Contains(here)) continue;
 			bool along = (i + 1 < end && rwy->Contains(route[i + 1])) || (i > 0 && rwy->Contains(route[i - 1])) || rwy->Contains(goal);
 			if (along) {
-				if (IsModularRunwayBusy(st, *rwy, v)) return false;
+				bool takeoff_runway = GetModularPhase(v) == ModularPhase::TaxiOut && rwy->Contains(goal) && goal == v->modular_runway;
+				if (takeoff_runway ? !IsModularRunwayClearForTakeoff(st, *rwy, v) : IsModularRunwayBusy(st, *rwy, v)) return false;
 			} else {
 				for (const auto &[other, id] : tr.runway_users) {
 					if (id != v->index && RunwaysOverlap(other, *rwy)) return false;
@@ -3319,7 +3345,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 						v->modular_runway = INVALID_TILE;
 						break;
 					}
-					if (IsModularRunwayBusy(st, *rwy, v)) break; // Hold on the threshold.
+					if (!IsModularRunwayClearForTakeoff(st, *rwy, v)) break; // Hold on the threshold.
 					v->modular_target = INVALID_TILE;
 					SetModularPhase(v, ModularPhase::TakeoffRoll);
 					NoteModularRunwayUser(v, st);

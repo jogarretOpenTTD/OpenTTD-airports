@@ -516,17 +516,15 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 	}
 	TileIndex hangar = classic->airport.GetHangarTile(0);
 
-	/* Pick the fastest buildable plane. */
-	EngineID best = EngineID::Invalid();
-	uint best_speed = 0;
+	/* Use every buildable plane type in turn, for a mix of small and large aircraft. */
+	std::vector<EngineID> planes;
 	for (const Engine *e : Engine::IterateType(VehicleType::Aircraft)) {
 		if (!IsEngineBuildable(e->index, VehicleType::Aircraft, _current_company)) continue;
 		if (!(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL)) continue;
-		if (e->GetDisplayMaxSpeed() > best_speed) {
-			best_speed = e->GetDisplayMaxSpeed();
-			best = e->index;
-		}
+		planes.push_back(e->index);
 	}
+	EngineID best = planes.empty() ? EngineID::Invalid() : planes[0];
+	uint best_speed = 0;
 	if (best == EngineID::Invalid()) {
 		cur_company.Restore();
 		IConsolePrint(CC_ERROR, "No plane available.");
@@ -534,6 +532,8 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 	}
 
 	for (uint i = 0; i < *count; i++) {
+		best = planes[i % planes.size()];
+		best_speed = Engine::Get(best)->GetDisplayMaxSpeed();
 		auto [r, veh, refit_capacity, refit_mail, cargo_capacities] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, hangar, best, true, INVALID_CARGO, ClientID::Invalid);
 		if (r.Failed()) {
 			IConsolePrint(CC_ERROR, "Buying failed: {}", GetString(r.GetErrorMessage()));

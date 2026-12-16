@@ -436,6 +436,7 @@ struct Airport : public TileArea {
 	uint8_t type = 0; ///< Type of this airport, @see AirportTypes
 	uint8_t layout = 0; ///< Airport layout number.
 	Direction rotation = Direction::Invalid; ///< How this airport is rotated.
+	bool modular = false; ///< Is this a player-built (modular) airport, built piece by piece?
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.
 
@@ -447,6 +448,7 @@ struct Airport : public TileArea {
 	const AirportSpec *GetSpec() const
 	{
 		if (this->tile == INVALID_TILE) return &AirportSpec::dummy;
+		if (this->modular) return &AirportSpec::modular;
 		return AirportSpec::Get(this->type);
 	}
 

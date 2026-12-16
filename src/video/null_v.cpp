@@ -36,6 +36,12 @@ std::optional<std::string_view> VideoDriver_Null::Start(const StringList &parm)
 	_screen.dst_ptr = nullptr;
 	ScreenSizeChanged();
 
+	/* Airports fork: 'null:render' keeps a real blitter so console screenshots work in headless test runs. */
+	if (GetDriverParamBool(parm, "render")) {
+		BlitterFactory::SelectBlitter("8bpp-optimized");
+		return std::nullopt;
+	}
+
 	/* Do not render, nor blit */
 	Debug(Facility::Misc, Severity::Error, "Forcing blitter 'null'...");
 	BlitterFactory::SelectBlitter("null");
@@ -54,6 +60,7 @@ void VideoDriver_Null::MainLoop()
 		::GameLoop();
 		::InputLoop();
 		::UpdateWindows();
+		this->DrainCommandQueue(); // Airports fork: lets console screenshots work in headless test runs.
 	}
 
 	/* If requested, make a save just before exit. The normal exit-flow is

@@ -3065,6 +3065,12 @@ STR_STATION_BUILD_DOCK_CAPTION                                  :{WHITE}Dock
 # Airport toolbar
 STR_TOOLBAR_AIRCRAFT_CAPTION                                    :{WHITE}Airports
 STR_TOOLBAR_AIRCRAFT_BUILD_AIRPORT_TOOLTIP                      :{BLACK}Build airport. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
+STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY                               :{BLACK}Rwy
+STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY_TOOLTIP                       :{BLACK}Build runway pieces of a player-built airport. Drag along a line to build a runway of any length. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
+STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY                              :{BLACK}Twy
+STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP                      :{BLACK}Build taxiway or apron pieces of a player-built airport. Drag to build an area. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
+STR_TOOLBAR_AIRCRAFT_BUILD_GATE                                 :{BLACK}Gate
+STR_TOOLBAR_AIRCRAFT_BUILD_GATE_TOOLTIP                         :{BLACK}Build gates of a player-built airport, where aircraft load and unload. Drag to build several. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 
 # Airport construction window
 STR_STATION_BUILD_AIRPORT_CAPTION                               :{WHITE}Airport Selection
@@ -3076,6 +3082,7 @@ STR_AIRPORT_SMALL                                               :Small
 STR_AIRPORT_CITY                                                :City
 STR_AIRPORT_METRO                                               :Metropolitan
 STR_AIRPORT_INTERNATIONAL                                       :International
+STR_AIRPORT_MODULAR                                             :Player-built airport
 STR_AIRPORT_COMMUTER                                            :Commuter
 STR_AIRPORT_INTERCONTINENTAL                                    :Intercontinental
 STR_AIRPORT_HELIPORT                                            :Heliport
@@ -5250,6 +5257,10 @@ STR_ERROR_TOO_MANY_BUS_STOPS                                    :too many bus st
 STR_ERROR_TOO_MANY_TRUCK_STOPS                                  :too many lorry stations
 STR_ERROR_TOO_CLOSE_TO_ANOTHER_DOCK                             :too close to another dock
 STR_ERROR_TOO_CLOSE_TO_ANOTHER_AIRPORT                          :too close to another airport
+STR_ERROR_CAN_T_BUILD_AIRPORT_PIECE_HERE                        :Can't build airport piece here...
+STR_ERROR_RUNWAY_MUST_BE_STRAIGHT                               :runway must be a straight line
+STR_ERROR_CAN_T_MIX_AIRPORT_KINDS                               :can't mix a ready-made airport with player-built airport pieces
+STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT                            :all pieces of an airport must be at the same height
 STR_ERROR_CAN_T_RENAME_STATION                                  :Can't rename station...
 STR_ERROR_CAN_T_MOVE_STATION_NAME                               :Can't move station sign...
 STR_ERROR_DRIVE_THROUGH_ON_TOWN_ROAD                            :road owned by a town

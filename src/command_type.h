@@ -233,6 +233,7 @@ enum class Commands : uint8_t {
 	ConvertRoad, ///< convert a road type
 
 	BuildAirport, ///< build an airport
+	BuildAirportPiece, ///< build pieces of a player-built (modular) airport
 
 	BuildDock, ///< build a dock
 

@@ -61,6 +61,7 @@
 #include "linkgraph/linkgraph_base.h"
 #include "linkgraph/refresh.h"
 #include "station_cmd.h"
+#include "modular_airport.h"
 #include "waypoint_cmd.h"
 #include "landscape_cmd.h"
 #include "rail_cmd.h"
@@ -2606,7 +2607,8 @@ void UpdateAirportsNoise()
 	for (Town *t : Town::Iterate()) t->noise_reached = 0;
 
 	for (const Station *st : Station::Iterate()) {
-		if (!st->airport.IsEmpty() && st->airport.type != AT_OILRIG) {
+		/* Player-built airports make no noise yet (version 1). */
+		if (!st->airport.IsEmpty() && st->airport.type != AT_OILRIG && !st->airport.modular) {
 			uint dist;
 			Town *nearest = AirportGetNearestTown(st, dist);
 			nearest->noise_reached += GetAirportNoiseLevelForDistance(st->airport.GetSpec(), dist);
@@ -2696,6 +2698,7 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 	if (ret.Failed()) return ret;
 
 	if (st != nullptr && !st->airport.IsEmpty()) {
+		if (st->airport.modular) return CommandCost(STR_ERROR_CAN_T_MIX_AIRPORT_KINDS);
 		return CommandCost(STR_ERROR_TOO_CLOSE_TO_ANOTHER_AIRPORT);
 	}
 
@@ -2712,6 +2715,7 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 		st->airport.layout = layout;
 		st->airport.blocks = {};
 		st->airport.rotation = rotation;
+		st->airport.modular = false;
 
 		st->spread.Add(airport_area);
 
@@ -2743,6 +2747,205 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 	}
 
 	return cost;
+}
+
+/**
+ * Build pieces of a player-built (modular) airport over an area.
+ * Runways must be dragged as a straight line; the axis follows the drag direction.
+ * @param flags Operation to perform.
+ * @param tile One corner of the area.
+ * @param area_start The other corner of the area.
+ * @param piece The kind of piece to build (#AirportPiece).
+ * @param station_to_join Station to join, or NEW_STATION / StationID::Invalid().
+ * @param adjacent Allow building next to another station without joining it.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex area_start, uint8_t piece, StationID station_to_join, bool adjacent)
+{
+	if (piece == to_underlying(AirportPiece::None) || piece >= to_underlying(AirportPiece::End)) return CMD_ERROR;
+	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
+	AirportPiece kind = static_cast<AirportPiece>(piece);
+
+	bool reuse = (station_to_join != NEW_STATION);
+	if (!reuse) station_to_join = StationID::Invalid();
+	bool distant_join = (station_to_join != StationID::Invalid());
+	if (distant_join && (!_settings_game.station.distant_join_stations || !Station::IsValidID(station_to_join))) return CMD_ERROR;
+
+	TileArea area(tile, area_start);
+
+	/* Runways are straight lines; their axis follows the line. A single tile defaults to the X axis. */
+	Axis axis = Axis::X;
+	if (kind == AirportPiece::Runway) {
+		if (area.w != 1 && area.h != 1) return CommandCost(STR_ERROR_RUNWAY_MUST_BE_STRAIGHT);
+		if (area.w == 1 && area.h > 1) axis = Axis::Y;
+	}
+
+	CommandCost ret = CheckIfAuthorityAllowsNewStation(tile, flags);
+	if (ret.Failed()) return ret;
+
+	/* Find the station to add to; this may also be an existing modular airport next to the area. */
+	Station *st = nullptr;
+	ret = FindJoiningStation(StationID::Invalid(), station_to_join, adjacent, area, &st);
+	if (ret.Failed()) return ret;
+	if (st == nullptr && distant_join) st = Station::GetIfValid(station_to_join);
+
+	if (st != nullptr) {
+		if (st->owner != _current_company) return CMD_ERROR;
+		if (!st->airport.IsEmpty() && !st->airport.modular) return CommandCost(STR_ERROR_CAN_T_MIX_AIRPORT_KINDS);
+	} else if (reuse) {
+		st = GetClosestDeletedStation(area.tile);
+		if (st != nullptr && st->owner != _current_company) st = nullptr;
+	}
+
+	/* All pieces of one airport are at the same height: take it from an existing piece. */
+	int allowed_z = -1;
+	if (st != nullptr && st->airport.modular && !st->airport.IsEmpty()) {
+		for (TileIndex t : st->airport) {
+			if (st->TileBelongsToAirport(t)) {
+				allowed_z = GetTileMaxZ(t);
+				break;
+			}
+		}
+	}
+
+	CommandCost cost(ExpensesType::Construction);
+	std::vector<TileIndex> to_build;
+	for (TileIndex t : area) {
+		/* Re-building over an existing piece of the same airport replaces it. */
+		if (st != nullptr && st->TileBelongsToAirport(t) && IsModularAirportTile(t)) {
+			ret = EnsureNoVehicleOnGround(t);
+			if (ret.Failed()) return ret;
+			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis)) continue;
+			if (GetTileMaxZ(t) != allowed_z && allowed_z != -1) return CommandCost(STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT);
+			to_build.push_back(t);
+			cost.AddCost(_price[Price::BuildStationAirport]);
+			continue;
+		}
+
+		int z_before = allowed_z;
+		ret = CheckBuildableTile(t, {}, allowed_z, false);
+		if (ret.Failed()) {
+			if (z_before != -1 && ret.GetErrorMessage() == STR_ERROR_FLAT_LAND_REQUIRED) return CommandCost(STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT);
+			return ret;
+		}
+		cost.AddCost(ret.GetCost());
+
+		ret = Command<Commands::LandscapeClear>::Do(flags, t);
+		if (ret.Failed()) return ret;
+		cost.AddCost(ret.GetCost());
+
+		to_build.push_back(t);
+		cost.AddCost(_price[Price::BuildStationAirport]);
+	}
+
+	if (to_build.empty()) return cost;
+
+	if (st == nullptr) {
+		if (!Station::CanAllocateItem()) return CommandCost(STR_ERROR_TOO_MANY_STATIONS_LOADING);
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		if (st == nullptr) {
+			st = Station::Create(area.tile);
+			_station_kdtree.Insert(st->index);
+			st->town = ClosestTownFromTile(area.tile, UINT_MAX);
+			st->string_id = GenerateStationName(st, area.tile, StationNaming::Airport);
+			if (Company::IsValidID(_current_company)) st->town->have_ratings.Set(_current_company);
+		}
+
+		bool new_airport = st->airport.IsEmpty();
+		if (new_airport) {
+			st->AddFacility(StationFacility::Airport, to_build.front());
+			st->airport.type = AT_SMALL; // Only used by code that bypasses GetSpec(); the modular flag is what counts.
+			st->airport.layout = 0;
+			st->airport.blocks = {};
+			st->airport.rotation = Direction::N;
+			st->airport.modular = true;
+			Company::Get(st->owner)->infrastructure.airport++;
+		}
+
+		for (TileIndex t : to_build) {
+			MakeModularAirportTile(t, st->owner, st->index, kind, axis);
+			SetStationTileRandomBits(t, GB(Random(), 0, 4));
+			st->airport.Add(t);
+			st->spread.Add(TileArea(t, 1, 1));
+		}
+
+		/* Neighbouring pieces may need a different sprite now (runway ends, taxiway lines). */
+		TileArea redraw = area;
+		redraw.Expand(1);
+		for (TileIndex t : redraw) MarkTileDirtyByTile(t);
+
+		if (new_airport) UpdateAirplanesOnNewStation(st);
+
+		st->AfterStationTileSetChange(true, StationType::Airport);
+		InvalidateWindowData(WindowClass::StationView, st->index, -1);
+	}
+
+	return cost;
+}
+
+/**
+ * Remove one piece of a player-built (modular) airport.
+ * @param tile The piece to remove.
+ * @param flags Operation to perform.
+ * @return Cost or failure of the operation.
+ */
+static CommandCost RemoveModularAirportPiece(TileIndex tile, DoCommandFlags flags)
+{
+	Station *st = Station::GetByTile(tile);
+
+	if (_current_company != OWNER_WATER) {
+		CommandCost ret = CheckOwnership(st->owner);
+		if (ret.Failed()) return ret;
+	}
+
+	CommandCost ret = EnsureNoVehicleOnGround(tile);
+	if (ret.Failed()) return ret;
+
+	/* Count the remaining pieces to know whether this removes the whole airport. */
+	uint pieces = 0;
+	for (TileIndex t : st->airport) {
+		if (st->TileBelongsToAirport(t)) pieces++;
+	}
+
+	if (pieces == 1) {
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (!a->IsNormalAircraft()) continue;
+			if (a->targetairport == st->index && a->state != FLYING) return CommandCost(STR_ERROR_AIRCRAFT_IN_THE_WAY);
+		}
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		DoClearSquare(tile);
+
+		if (pieces == 1) {
+			MakeStationSpreadAreaSmaller(st);
+			st->airport.Clear();
+			st->airport.modular = false;
+			st->facilities.Reset(StationFacility::Airport);
+			SetWindowClassesDirty(WindowClass::VehicleOrders);
+			Company::Get(st->owner)->infrastructure.airport--;
+		} else {
+			/* Shrink the airport area to the pieces that are left. */
+			TileArea old_area = st->airport;
+			TileArea new_area;
+			for (TileIndex t : old_area) {
+				if (st->TileBelongsToAirport(t)) new_area.Add(t);
+			}
+			static_cast<TileArea &>(st->airport) = new_area;
+			MakeStationSpreadAreaSmaller(st);
+		}
+
+		TileArea redraw(tile, 1, 1);
+		redraw.Expand(1);
+		for (TileIndex t : redraw) MarkTileDirtyByTile(t);
+
+		InvalidateWindowData(WindowClass::StationView, st->index, -1);
+		st->AfterStationTileSetChange(false, StationType::Airport);
+	}
+
+	return CommandCost(ExpensesType::Construction, _price[Price::ClearStationAirport]);
 }
 
 /**
@@ -3307,6 +3510,11 @@ static void DrawTile_Station(TileInfo *ti)
 		if (statspec != nullptr) bridgeable_info = statspec->bridgeable_info;
 	} else {
 		total_offset = 0;
+	}
+
+	if (IsModularAirportTile(ti->tile)) {
+		DrawModularAirportTile(ti);
+		return;
 	}
 
 	StationGfx gfx = GetStationGfx(ti->tile);
@@ -4970,7 +5178,7 @@ CommandCost ClearTile_Station(TileIndex tile, DoCommandFlags flags)
 	switch (GetStationType(tile)) {
 		case StationType::Rail:     return RemoveRailStation(tile, flags);
 		case StationType::RailWaypoint: return RemoveRailWaypoint(tile, flags);
-		case StationType::Airport:  return RemoveAirport(tile, flags);
+		case StationType::Airport:  return IsModularAirportTile(tile) ? RemoveModularAirportPiece(tile, flags) : RemoveAirport(tile, flags);
 		case StationType::Truck:    [[fallthrough]];
 		case StationType::Bus:
 			if (IsDriveThroughStopTile(tile)) {

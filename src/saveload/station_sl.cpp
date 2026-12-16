@@ -715,6 +715,7 @@ public:
 		SaveLoad::Variable<VarFileType::U8>("airport.layout", SLE_OBJECT_ADDRESS(Station, airport.layout), SaveLoadVersion::NewGRFAirportSmoke),
 		SaveLoad::Variable<VarFileType::U64>("airport.flags", SLE_OBJECT_ADDRESS(Station, airport.blocks)),
 		SaveLoad::Variable<VarFileType::U8>("airport.rotation", SLE_OBJECT_ADDRESS(Station, airport.rotation), SaveLoadVersion::NewGRFAirportSmoke),
+		SaveLoad::Variable<VarFileType::Bool>("airport.modular", SLE_OBJECT_ADDRESS(Station, airport.modular), SaveLoadVersion::ModularAirports),
 		SaveLoad::Array<VarFileType::U32, 16>("storage", SLE_GLOBAL_ADDRESS(_old_st_persistent_storage.storage), SaveLoadVersion::NewGRFAirportSmoke, SaveLoadVersion::PersistentStoragePool),
 		SaveLoad::Reference<SLRefType::Storage>("airport.psa", SLE_OBJECT_ADDRESS(Station, airport.psa), SaveLoadVersion::PersistentStoragePool),
 

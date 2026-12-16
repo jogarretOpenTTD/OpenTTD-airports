@@ -46,6 +46,10 @@
 #include "3rdparty/fmt/chrono.h"
 #include "company_cmd.h"
 #include "misc_cmd.h"
+#include "station_cmd.h"
+#include "core/backup_type.hpp"
+#include "terraform_cmd.h"
+#include "landscape_cmd.h"
 
 #if defined(WITH_ZLIB)
 #include "network/network_content.h"
@@ -386,6 +390,74 @@ static bool ConZoomToLevel(std::span<std::string_view> argv)
  * Scroll to a tile on the map.
  * @copydoc IConsoleCmdProc
  */
+extern Company *DoStartupNewCompany(bool is_ai, CompanyID company);
+
+/**
+ * Airports fork debugging aid: level an area and build modular airport pieces on it.
+ * Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' with piece 0 = demolish, 1 = runway, 2 = taxiway, 3 = gate.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+static bool ConDbgAirportPiece(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate).");
+		return true;
+	}
+	if (argv.size() != 6) return false;
+
+	auto x1 = ParseInteger(argv[1], 0);
+	auto y1 = ParseInteger(argv[2], 0);
+	auto x2 = ParseInteger(argv[3], 0);
+	auto y2 = ParseInteger(argv[4], 0);
+	auto piece = ParseInteger(argv[5], 0);
+	if (!x1.has_value() || !y1.has_value() || !x2.has_value() || !y2.has_value() || !piece.has_value()) return false;
+	if (*x1 >= Map::SizeX() || *x2 >= Map::SizeX() || *y1 >= Map::SizeY() || *y2 >= Map::SizeY()) {
+		IConsolePrint(CC_ERROR, "Tile does not exist.");
+		return true;
+	}
+
+	TileIndex start = TileXY(*x1, *y1);
+	TileIndex end = TileXY(*x2, *y2);
+	CompanyID cid = _local_company;
+	if (!Company::IsValidID(cid)) {
+		for (const Company *c : Company::Iterate()) {
+			cid = c->index;
+			break;
+		}
+	}
+	if (!Company::IsValidID(cid)) {
+		/* Headless test runs may not have a company yet: make one. */
+		DoStartupNewCompany(false, CompanyID::Invalid());
+		for (const Company *c : Company::Iterate()) {
+			cid = c->index;
+			break;
+		}
+		if (!Company::IsValidID(cid)) {
+			IConsolePrint(CC_ERROR, "No company to build for.");
+			return true;
+		}
+		SetLocalCompany(cid);
+	}
+	Backup<CompanyID> cur_company(_current_company, cid);
+	CommandCost ret;
+	if (*piece == 0) {
+		/* Piece 0: demolish the area. */
+		ret = std::get<0>(Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false));
+	} else {
+		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level);
+		ret = Command<Commands::BuildAirportPiece>::Do(DoCommandFlag::Execute, end, start, static_cast<uint8_t>(*piece), StationID::Invalid(), false);
+	}
+	cur_company.Restore();
+	if (ret.Succeeded()) {
+		IConsolePrint(CC_DEFAULT, "Built.");
+	} else {
+		IConsolePrint(CC_ERROR, "Failed: {}", GetString(ret.GetErrorMessage()));
+	}
+	return true;
+}
+
 static bool ConScrollToTile(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
@@ -3010,6 +3082,7 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("script",                  ConScript);
 	IConsole::CmdRegister("zoomto",                  ConZoomToLevel);
 	IConsole::CmdRegister("scrollto",                ConScrollToTile);
+	IConsole::CmdRegister("dbg_airport_piece",       ConDbgAirportPiece);
 	IConsole::CmdRegister("alias",                   ConAlias);
 	IConsole::CmdRegister("load",                    ConLoad);
 	IConsole::CmdRegister("load_save",               ConLoad);

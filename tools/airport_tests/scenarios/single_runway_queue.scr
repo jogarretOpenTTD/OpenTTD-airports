@@ -1,0 +1,10 @@
+# Map 64x64. One runway, parallel taxiway, only four gates for sixteen planes: departure queues.
+dbg_airport_piece 8 28 32 36 9
+dbg_airport_piece 10 30 30 30 1
+dbg_airport_piece 10 31 10 31 2
+dbg_airport_piece 20 31 20 31 2
+dbg_airport_piece 30 31 30 31 2
+dbg_airport_piece 10 32 30 32 2
+dbg_airport_piece 18 33 21 33 3
+dbg_airport_piece 18 34 21 34 5
+dbg_air_test 40 8 20 30 16

@@ -108,3 +108,17 @@ Long-term goal (Josh): build something like Atlanta Hartsfield – 5 parallel ru
 
 Wishlist: ready-made terminal designs based on real airports; set runway roles by hand; built-in
 people mover, then real passenger transfers between concourses; service vehicles; new hangar designs.
+
+## v4: smoother running and cargo stands
+
+- Watchdog for waiting aircraft (not saved; restarts after loading):
+  - after 600 ticks of waiting, try another free gate, hangar or departure runway;
+  - deadlock check: when aircraft wait for each other in a circle for 150 ticks, one drives through;
+  - after 2,400 ticks while nothing at the airport moves, or 10,000 ticks regardless, drive through.
+- "Is lost" news when an aircraft has no route at all to a gate, hangar or runway.
+- Cargo stands: Cargo button (hotkey 0). Freighters and mail planes park at cargo stands, passenger
+  planes at gates; when an airport has none of the right kind, either kind is used. No jet bridges.
+- Test suite in `tools/airport_tests/` (seven scenarios) and a showcase-save builder.
+- Measured on the big_hub scenario (20,000 ticks): v3 logic 40 landings / 44 take-offs, v4 50 / 66.
+- Known rough edge: the busy west side of the showcase hub and the single-taxiway regional airport
+  still knot up; the watchdog untangles them, so aircraft occasionally drive through each other.

@@ -1,0 +1,15 @@
+# Map 64x64. Two player-built airports; planes are bought in the hangar of the first and fly between them.
+dbg_airport_piece 6 6 28 13 9
+dbg_airport_piece 8 38 32 45 9
+dbg_airport_piece 8 8 26 8 1
+dbg_airport_piece 8 9 8 9 2
+dbg_airport_piece 26 9 26 9 2
+dbg_airport_piece 8 10 26 10 2
+dbg_airport_piece 14 11 19 11 3
+dbg_airport_piece 22 11 22 11 4
+dbg_airport_piece 10 40 30 40 1
+dbg_airport_piece 10 41 10 41 2
+dbg_airport_piece 30 41 30 41 2
+dbg_airport_piece 10 42 30 42 2
+dbg_airport_piece 16 43 23 43 3
+dbg_air_test 22 11 20 40 10

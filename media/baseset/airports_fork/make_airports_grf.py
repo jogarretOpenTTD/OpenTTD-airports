@@ -8,6 +8,7 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   14-17 jet bridge, 4 positions              (OpenGFX+ Airports as Objects, GPL v2)
   18-21 control tower, 4 views               (OpenGFX+ Airports as Objects, GPL v2)
   22-37 concourse building, + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW)
+  38    cargo stand markings
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf>
 """
@@ -147,6 +148,17 @@ for mask in range(16):
                 d.line([dn(a, 1), dn(b, 1)], fill=CC_DARK)
     data = bytes(img.tobytes())
     sprites.append((64, 32 + BH + 1, -31, -BH, data))
+
+# 38 cargo stand markings: an orange box outline with a hatched centre (overlay on a stand).
+ORANGE = nearest((228, 128, 24))
+b = blank()
+for a, c in ((2.5, 13.5),):
+    line(b, a, a, a, c, ORANGE); line(b, a, c, c, c, ORANGE)
+    line(b, c, c, c, a, ORANGE); line(b, c, a, a, a, ORANGE)
+for k in range(5, 12, 2):
+    line(b, k, 5, 5, k, ORANGE, 1)
+    line(b, 11, 16 - k, 16 - k, 11, ORANGE, 1)
+sprites.append((W, H, XO, YO, bytes(b)))
 
 
 def compress(data):

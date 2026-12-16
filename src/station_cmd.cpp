@@ -2778,7 +2778,10 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
  */
 CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex area_start, uint8_t piece, StationID station_to_join, bool adjacent)
 {
+	GateType gate_type = (piece & AIRPORT_PIECE_CARGO_FLAG) ? GateType::Cargo : GateType::Passenger;
+	piece &= ~AIRPORT_PIECE_CARGO_FLAG;
 	if (piece == to_underlying(AirportPiece::None) || piece >= to_underlying(AirportPiece::End)) return CMD_ERROR;
+	if (gate_type == GateType::Cargo && piece != to_underlying(AirportPiece::Gate)) return CMD_ERROR;
 	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
 	AirportPiece kind = static_cast<AirportPiece>(piece);
 
@@ -2832,7 +2835,7 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 		if (st != nullptr && st->TileBelongsToAirport(t) && IsModularAirportTile(t)) {
 			ret = EnsureNoVehicleOnGround(t);
 			if (ret.Failed()) return ret;
-			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t))) continue;
+			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t)) && (kind != AirportPiece::Gate || GetGateType(t) == gate_type)) continue;
 			if (kind == AirportPiece::Runway && GetAirportPiece(t) == AirportPiece::Runway) {
 				/* A runway across another runway: the tile becomes a crossing of both. */
 				to_cross.push_back(t);
@@ -2904,7 +2907,7 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 					}
 				}
 			}
-			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir);
+			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir, gate_type);
 			SetStationTileRandomBits(t, GB(Random(), 0, 4));
 			st->airport.Add(t);
 			st->spread.Add(TileArea(t, 1, 1));
@@ -3634,6 +3637,8 @@ static void DrawTile_Station(TileInfo *ti)
 				break;
 			}
 			case AirportPiece::Gate:
+				/* Cargo stands have no jet bridge. */
+				if (GetGateType(ti->tile) == GateType::Cargo) break;
 				/* Jet bridge from a neighbouring terminal or concourse. */
 				for (DiagDirection d : EnumRange(DiagDirection::End)) {
 					TileIndex n = TileAddByDiagDir(ti->tile, d);

@@ -159,6 +159,11 @@ void DrawModularAirportTile(TileInfo *ti)
 			}
 			break;
 
+		case AirportPiece::Gate:
+			/* Cargo stands get their own markings. */
+			if (GetGateType(tile) == GateType::Cargo) DrawGroundSprite(SPR_MODAIRPORT_CARGO_STAND, PAL_NONE);
+			break;
+
 		default:
 			break;
 	}

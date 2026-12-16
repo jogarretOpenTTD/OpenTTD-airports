@@ -10,6 +10,8 @@
 #include "stdafx.h"
 #include "core/string_consumer.hpp"
 #include "console_internal.h"
+#include "cargotype.h"
+#include "modular_airport.h"
 #include "debug.h"
 #include "engine_func.h"
 #include "landscape.h"
@@ -406,7 +408,7 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence).");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand).");
 		return true;
 	}
 	if (argv.size() != 6) return false;
@@ -458,13 +460,15 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 		ret = std::get<0>(Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level));
 	} else {
 		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level);
-		ret = Command<Commands::BuildAirportPiece>::Do(DoCommandFlag::Execute, end, start, static_cast<uint8_t>(*piece), StationID::Invalid(), false);
+		/* Piece 11: cargo stand (a gate with the cargo flag). */
+		uint8_t p = (*piece == 11) ? (to_underlying(AirportPiece::Gate) | AIRPORT_PIECE_CARGO_FLAG) : static_cast<uint8_t>(*piece);
+		ret = Command<Commands::BuildAirportPiece>::Do(DoCommandFlag::Execute, end, start, p, StationID::Invalid(), false);
 	}
 	cur_company.Restore();
 	if (ret.Succeeded()) {
 		IConsolePrint(CC_DEFAULT, "Built.");
 	} else {
-		IConsolePrint(CC_ERROR, "Failed: {}", GetString(ret.GetErrorMessage()));
+		IConsolePrint(CC_ERROR, "Failed: {}", ret.GetErrorMessage() == INVALID_STRING_ID ? std::string{"invalid command"} : GetString(ret.GetErrorMessage()));
 	}
 	return true;
 }
@@ -480,10 +484,20 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: build a classic airport at x,y, buy <count> planes and send them to the player-built airport at modular_x,modular_y and back.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_air_test <x> <y> <modular_x> <modular_y> <count>'.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_air_test <x> <y> <modular_x> <modular_y> <count> [cargo label, e.g. MAIL or GOOD]'.");
 		return true;
 	}
-	if (argv.size() != 6) return false;
+	if (argv.size() != 6 && argv.size() != 7) return false;
+	CargoType refit_cargo = INVALID_CARGO;
+	if (argv.size() == 7) {
+		if (argv[6].size() != 4) return false;
+		const uint8_t raw[4] = {static_cast<uint8_t>(argv[6][0]), static_cast<uint8_t>(argv[6][1]), static_cast<uint8_t>(argv[6][2]), static_cast<uint8_t>(argv[6][3])};
+		refit_cargo = GetCargoTypeByLabel(CargoLabel{raw});
+		if (!IsValidCargoType(refit_cargo)) {
+			IConsolePrint(CC_ERROR, "Unknown cargo label.");
+			return true;
+		}
+	}
 	auto x = ParseInteger(argv[1], 0);
 	auto y = ParseInteger(argv[2], 0);
 	auto mx = ParseInteger(argv[3], 0);
@@ -521,6 +535,7 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 	for (const Engine *e : Engine::IterateType(VehicleType::Aircraft)) {
 		if (!IsEngineBuildable(e->index, VehicleType::Aircraft, _current_company)) continue;
 		if (!(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL)) continue;
+		if (IsValidCargoType(refit_cargo) && !e->info.refit_mask.Test(refit_cargo)) continue;
 		planes.push_back(e->index);
 	}
 	EngineID best = planes.empty() ? EngineID::Invalid() : planes[0];
@@ -538,6 +553,11 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 		if (r.Failed()) {
 			IConsolePrint(CC_ERROR, "Buying failed: {}", GetString(r.GetErrorMessage()));
 			break;
+		}
+		if (IsValidCargoType(refit_cargo)) {
+			auto refit_ret = Command<Commands::RefitVehicle>::Do(DoCommandFlag::Execute, veh, refit_cargo, 0, false, false, 0);
+			const CommandCost &rr = ExtractCommandCost(refit_ret);
+			if (rr.Failed()) IConsolePrint(CC_ERROR, "Refit failed: {}", GetString(rr.GetErrorMessage()));
 		}
 		Order to_modular;
 		to_modular.MakeGoToStation(modular_st);

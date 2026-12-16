@@ -41,6 +41,9 @@ enum class ModularPhase : uint8_t {
 	TaxiToHangar = 10, ///< Taxiing to a hangar.
 };
 
+/** Command parameter flag: build the cargo variant of a gate (a cargo stand). */
+static constexpr uint8_t AIRPORT_PIECE_CARGO_FLAG = 0x80;
+
 /** Type of gate; decides which aircraft may use it. Stored in the map, do not renumber. */
 enum class GateType : uint8_t {
 	Passenger = 0, ///< Passenger gate.
@@ -160,7 +163,7 @@ inline DiagDirection GetAirportPieceDirection(Tile t)
  * @param piece The kind of piece.
  * @param axis Axis of a runway (ignored for other pieces).
  */
-inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece piece, Axis axis, DiagDirection dir = DiagDirection::NE)
+inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece piece, Axis axis, DiagDirection dir = DiagDirection::NE, GateType gate_type = GateType::Passenger)
 {
 	MakeAirport(t, o, sid, 0, WaterClass::Invalid); // gfx 0 = APT_APRON, a harmless plain tile for code that looks at it.
 	t.m4() = 0;
@@ -170,7 +173,7 @@ inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece 
 		SB(t.m4(), 3, 2, to_underlying(dir));
 	} else {
 		SB(t.m4(), 3, 1, to_underlying(axis));
-		SB(t.m4(), 4, 1, to_underlying(GateType::Passenger));
+		SB(t.m4(), 4, 1, to_underlying(gate_type));
 	}
 }
 

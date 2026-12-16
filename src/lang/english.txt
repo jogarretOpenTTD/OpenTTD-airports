@@ -3070,6 +3070,8 @@ STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY_TOOLTIP                       :{BLACK}Build ru
 STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY                              :{BLACK}Twy
 STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP                      :{BLACK}Build taxiway or apron pieces of a player-built airport. Drag to build an area. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 STR_TOOLBAR_AIRCRAFT_BUILD_GATE                                 :{BLACK}Gate
+STR_TOOLBAR_AIRCRAFT_BUILD_CARGO                                :{BLACK}Cargo
+STR_TOOLBAR_AIRCRAFT_BUILD_CARGO_TOOLTIP                        :{BLACK}Build cargo stands of a player-built airport. Freighters and mail planes park here; passenger planes use the gates. Drag to build several. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR                               :{BLACK}Hgr
 STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR_TOOLTIP                       :{BLACK}Build hangars of a player-built airport, where aircraft are bought and serviced. The door faces a neighbouring taxiway, so build the taxiway first. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 STR_TOOLBAR_AIRCRAFT_BUILD_TERMINAL                             :{BLACK}Term

@@ -16,6 +16,7 @@ enum AirportToolbarWidgets : WidgetID {
 	WID_AT_RUNWAY,   ///< Build runway pieces (player-built airport).
 	WID_AT_TAXIWAY,  ///< Build taxiway pieces (player-built airport).
 	WID_AT_GATE,     ///< Build gate pieces (player-built airport).
+	WID_AT_CARGO,    ///< Build cargo stands (player-built airport).
 	WID_AT_HANGAR,   ///< Build hangar pieces (player-built airport).
 	WID_AT_TERMINAL, ///< Build terminal pieces (player-built airport).
 	WID_AT_CONCOURSE, ///< Build concourse pieces (player-built airport).

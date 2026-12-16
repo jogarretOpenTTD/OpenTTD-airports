@@ -1,0 +1,7 @@
+# Map 64x64. An airport without any gate: aircraft must be reported lost, not crash or hang.
+dbg_airport_piece 8 28 32 36 9
+dbg_airport_piece 10 30 30 30 1
+dbg_airport_piece 10 31 10 31 2
+dbg_airport_piece 30 31 30 31 2
+dbg_airport_piece 10 32 30 32 2
+dbg_air_test 40 8 20 30 2

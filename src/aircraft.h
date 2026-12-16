@@ -90,6 +90,8 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	TileIndex modular_next = INVALID_TILE; ///< Unused since savegame version 372; kept for loading older saves.
 	std::vector<TileIndex> modular_path; ///< Reserved taxi route still to drive; the first entry is the tile being moved onto.
 	uint8_t modular_hold = 0; ///< Holding pattern leg while waiting to land.
+	uint16_t modular_wait = 0; ///< NOSAVE: Ticks spent waiting on the ground for the way to clear (watchdog).
+	VehicleID modular_waits_for = VehicleID::Invalid(); ///< NOSAVE: The aircraft in the way while waiting (watchdog deadlock check).
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 
 	AircraftCache acache{};

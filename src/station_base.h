@@ -440,6 +440,7 @@ struct Airport : public TileArea {
 	Direction modular_wind = Direction::N; ///< Player-built airports: direction aircraft land and take off towards (N, E, S or W).
 	std::vector<TileIndex> modular_hangars; ///< NOSAVE: Player-built airports: the hangar tiles, rebuilt from the map.
 	uint32_t modular_layout_version = 0; ///< NOSAVE: Player-built airports: changes whenever pieces are built or removed.
+	mutable uint64_t modular_last_progress = 0; ///< NOSAVE: Player-built airports: last tick an aircraft on the ground got a stretch of taxi route.
 	bool modular_fenced = false; ///< Player-built airports: draw a perimeter fence around the airport.
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.

@@ -1,0 +1,76 @@
+name: Airports fork - Windows build
+
+# Builds a ready-to-play Windows (x64) zip of this fork on every push to
+# master, and on demand from the Actions tab ("Run workflow").
+# Download it from the run's "Artifacts" section, unzip, run openttd.exe.
+
+on:
+  push:
+    branches:
+    - master
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (x64)
+
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        # Full history so the version string (from git) is meaningful.
+        fetch-depth: 0
+
+    - name: Setup vcpkg
+      id: vcpkg
+      uses: OpenTTD/actions/setup-vcpkg@v8
+
+    - name: Install MSVC problem matcher
+      uses: ammaraskar/msvc-problem-matcher@master
+
+    - name: Configure developer command prompt for x64
+      uses: step-security/msvc-dev-cmd@v1
+      with:
+        arch: x64
+
+    - name: Build
+      shell: bash
+      env:
+        NINJA_STATUS: "[%f/%t -- %e] "
+      run: |
+        mkdir build
+        cd build
+
+        echo "::group::CMake"
+        cmake .. \
+          -GNinja \
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static \
+          -DCMAKE_TOOLCHAIN_FILE="${{ steps.vcpkg.outputs.vcpkg-cmake }}" \
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+          # EOF
+        echo "::endgroup::"
+
+        echo "::group::Build"
+        cmake --build . --target openttd
+        echo "::endgroup::"
+
+    - name: Package
+      shell: bash
+      run: |
+        cd build
+        cpack -G ZIP
+        rm -f bundles/*.sha256
+        ls -l bundles
+
+    - name: Upload zip
+      uses: actions/upload-artifact@v7
+      with:
+        name: openttd-airports-windows-x64
+        path: build/bundles/*.zip
+        retention-days: 30

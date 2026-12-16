@@ -18,6 +18,8 @@ enum AirportToolbarWidgets : WidgetID {
 	WID_AT_GATE,     ///< Build gate pieces (player-built airport).
 	WID_AT_HANGAR,   ///< Build hangar pieces (player-built airport).
 	WID_AT_TERMINAL, ///< Build terminal pieces (player-built airport).
+	WID_AT_CONCOURSE, ///< Build concourse pieces (player-built airport).
+	WID_AT_FENCE,    ///< Put up / take down the perimeter fence (player-built airport).
 	WID_AT_DEMOLISH, ///< Demolish button.
 };
 

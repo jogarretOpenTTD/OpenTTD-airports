@@ -2926,6 +2926,28 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 }
 
 /**
+ * Put up or take down the perimeter fence of a player-built airport.
+ * @param flags Operation to perform.
+ * @param tile Any piece of the airport.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsModularAirportTile(tile)) return CMD_ERROR;
+	Station *st = Station::GetByTile(tile);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		st->airport.modular_fenced = !st->airport.modular_fenced;
+		for (TileIndex t : st->airport) {
+			if (st->TileBelongsToAirport(t)) MarkTileDirtyByTile(t);
+		}
+	}
+	return CommandCost();
+}
+
+/**
  * Remove one piece of a player-built (modular) airport.
  * @param tile The piece to remove.
  * @param flags Operation to perform.
@@ -3561,8 +3583,19 @@ static void DrawTile_Station(TileInfo *ti)
 	if (IsModularAirportTile(ti->tile)) {
 		DrawModularAirportTile(ti);
 
+		/* Perimeter fence along the outside edges, when the player has fenced the airport in. */
+		if (Station::GetByTile(ti->tile)->airport.modular_fenced) {
+			static const std::span<const DrawTileSeqStruct> fences[] = {_station_display_fence_ne, _station_display_fence_se, _station_display_fence_sw, _station_display_fence_nw};
+			for (DiagDirection d : EnumRange(DiagDirection::End)) {
+				if (IsModularAirportTileOf(TileAddByDiagDir(ti->tile, d), GetStationIndex(ti->tile))) continue;
+				DrawTileSpriteSpan fence(PalSpriteID{0, PAL_NONE}, fences[to_underlying(d)]);
+				DrawRailTileSeq(ti, &fence, TransparencyOption::Buildings, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)));
+			}
+		}
+
 		/* Buildings on top of the ground. */
 		std::span<const DrawTileSeqStruct> seq;
+		DrawTileSeqStruct concourse_seq[1];
 		switch (GetAirportPiece(ti->tile)) {
 			case AirportPiece::Hangar:
 				switch (GetAirportPieceDirection(ti->tile)) {
@@ -3589,11 +3622,22 @@ static void DrawTile_Station(TileInfo *ti)
 				seq = _modular_terminal_views[to_underlying(front)];
 				break;
 			}
-			case AirportPiece::Gate:
-				/* Jet bridge from a neighbouring terminal. */
+			case AirportPiece::Concourse: {
+				/* One long building: leave out the roof trim towards joined neighbours. */
+				uint mask = 0;
 				for (DiagDirection d : EnumRange(DiagDirection::End)) {
 					TileIndex n = TileAddByDiagDir(ti->tile, d);
-					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && GetAirportPiece(n) == AirportPiece::Terminal) {
+					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n))) mask |= 1U << to_underlying(d);
+				}
+				concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 20, PalSpriteID{(SPR_MODAIRPORT_CONCOURSE + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+				seq = concourse_seq;
+				break;
+			}
+			case AirportPiece::Gate:
+				/* Jet bridge from a neighbouring terminal or concourse. */
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(ti->tile, d);
+					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n))) {
 						seq = _modular_jetways[to_underlying(d)];
 						break;
 					}

@@ -406,7 +406,7 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal).");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence).");
 		return true;
 	}
 	if (argv.size() != 6) return false;
@@ -449,6 +449,9 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 	if (*piece == 0) {
 		/* Piece 0: demolish the area. */
 		ret = std::get<0>(Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false));
+	} else if (*piece == 10) {
+		/* Piece 10: toggle the perimeter fence of the airport at the start tile. */
+		ret = Command<Commands::ToggleAirportFence>::Do(DoCommandFlag::Execute, start);
 	} else if (*piece == 9) {
 		/* Piece 9: only clear and level the area. */
 		Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false);

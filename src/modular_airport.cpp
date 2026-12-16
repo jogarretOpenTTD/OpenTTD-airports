@@ -79,6 +79,7 @@ std::vector<ModularRunway> FindModularRunways(const Station *st)
 void UpdateModularAirportHangars(Station *st)
 {
 	st->airport.modular_hangars.clear();
+	st->airport.modular_layout_version++;
 	if (st->airport.IsEmpty() || !st->airport.modular) return;
 	for (TileIndex t : st->airport) {
 		if (IsModularAirportTileOf(t, st->index) && GetAirportPiece(t) == AirportPiece::Hangar) st->airport.modular_hangars.push_back(t);
@@ -112,6 +113,7 @@ static SpriteID GetModularAirportGroundSprite(TileIndex tile)
 
 		case AirportPiece::Hangar:
 		case AirportPiece::Terminal:
+		case AirportPiece::Concourse:
 			return SPR_AIRPORT_APRON;
 
 		default:

@@ -380,13 +380,14 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 22;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 38;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
 static const SpriteID SPR_MODAIRPORT_TERMINAL = SPR_MODAIRPORT_BASE + 10;  ///< + view: terminal building.
 static const SpriteID SPR_MODAIRPORT_JETWAY = SPR_MODAIRPORT_BASE + 14;    ///< + position: jet bridge.
 static const SpriteID SPR_MODAIRPORT_TOWER = SPR_MODAIRPORT_BASE + 18;     ///< + view: control tower.
+static const SpriteID SPR_MODAIRPORT_CONCOURSE = SPR_MODAIRPORT_BASE + 22; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): concourse building.
 /** @} */
 
 /** From where can we start putting NewGRFs. */

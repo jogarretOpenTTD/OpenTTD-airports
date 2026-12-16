@@ -439,6 +439,8 @@ struct Airport : public TileArea {
 	bool modular = false; ///< Is this a player-built (modular) airport, built piece by piece?
 	Direction modular_wind = Direction::N; ///< Player-built airports: direction aircraft land and take off towards (N, E, S or W).
 	std::vector<TileIndex> modular_hangars; ///< NOSAVE: Player-built airports: the hangar tiles, rebuilt from the map.
+	uint32_t modular_layout_version = 0; ///< NOSAVE: Player-built airports: changes whenever pieces are built or removed.
+	bool modular_fenced = false; ///< Player-built airports: draw a perimeter fence around the airport.
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.
 

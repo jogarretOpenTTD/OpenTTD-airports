@@ -7,6 +7,7 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   10-13 terminal building, 4 views          (OpenGFX+ Airports as Objects, GPL v2)
   14-17 jet bridge, 4 positions              (OpenGFX+ Airports as Objects, GPL v2)
   18-21 control tower, 4 views               (OpenGFX+ Airports as Objects, GPL v2)
+  22-37 concourse building, + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW)
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf>
 """
@@ -104,6 +105,48 @@ for axis in ('X', 'Y'):
 # 10-21 buildings from OpenGFX+ Airports as Objects (GPL v2, by zooks).
 for idx in [1, 2, 3, 4, 30, 31, 32, 33, 72, 73, 74, 75]:
     sprites.append(aao[idx])
+
+
+# 22-37 concourse: one continuous glass building; + neighbour mask (1 NE, 2 SE, 4 SW, 8 NW) leaves out
+# the roof trim on joined edges, so dragged-out concourses read as one long building.
+from PIL import Image, ImageDraw
+GLASS = nearest((96, 148, 196))
+GLASS_DARK = nearest((56, 100, 152))
+FRAME = nearest((228, 228, 228))
+FRAME_DARK = nearest((168, 168, 168))
+ROOF = nearest((150, 152, 150))
+ROOF_LIGHT = nearest((182, 184, 182))
+CC_LIGHT, CC_DARK = 202, 199  # company colour range (recoloured in game)
+BH = 20  # building height in pixels
+for mask in range(16):
+    img = Image.new('P', (64, 32 + BH + 1), 0)
+    d = ImageDraw.Draw(img)
+    T, R, B, L = (31.5, 0), (63.5, 16), (31.5, 32), (-0.5, 16)
+    def dn(p, k=BH):
+        return (p[0], p[1] + k)
+    # Front faces: SW face (left) and SE face (right).
+    d.polygon([L, B, dn(B), dn(L)], fill=GLASS_DARK)
+    d.polygon([B, R, dn(R), dn(B)], fill=GLASS)
+    # Window frames: horizontal floor lines and vertical mullions.
+    for k in (0, 7, 14, BH):
+        d.line([dn(L, k), dn(B, k)], fill=FRAME_DARK)
+        d.line([dn(B, k), dn(R, k)], fill=FRAME)
+    for i in range(0, 33, 4):
+        x = i
+        d.line([(x, 16 + x / 2), (x, 16 + x / 2 + BH)], fill=FRAME_DARK)
+        d.line([(32 + i, 32 - i / 2), (32 + i, 32 - i / 2 + BH)], fill=FRAME)
+    # Roof.
+    d.polygon([T, R, B, L], fill=ROOF)
+    # (No per-tile roof pattern: neighbouring pieces must read as one roof.)
+    # Company-coloured trim on the edges that aren't joined to another concourse piece.
+    edges = {1: (T, R), 2: (R, B), 4: (B, L), 8: (L, T)}  # NE, SE, SW, NW
+    for bit, (a, b) in edges.items():
+        if not mask & bit:
+            d.line([a, b], fill=CC_LIGHT, width=2)
+            if bit in (2, 4):
+                d.line([dn(a, 1), dn(b, 1)], fill=CC_DARK)
+    data = bytes(img.tobytes())
+    sprites.append((64, 32 + BH + 1, -31, -BH, data))
 
 
 def compress(data):

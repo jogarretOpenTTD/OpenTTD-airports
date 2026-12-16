@@ -22,6 +22,7 @@ enum class AirportPiece : uint8_t {
 	Gate    = 3, ///< Gate (aircraft stand) where aircraft load and unload.
 	Hangar  = 4, ///< Hangar; aircraft are bought, serviced and stored here. Has an entrance side.
 	Terminal = 5, ///< Terminal building; not passable. Gates next to it get a jet bridge.
+	Concourse = 6, ///< Concourse: building pieces that join into one long building; not passable. Gates next to it get a jet bridge.
 	End,         ///< End marker.
 };
 
@@ -180,7 +181,17 @@ inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece 
  */
 inline bool IsTaxiablePiece(AirportPiece piece)
 {
-	return piece != AirportPiece::Terminal && piece != AirportPiece::None;
+	return piece != AirportPiece::Terminal && piece != AirportPiece::Concourse && piece != AirportPiece::None;
+}
+
+/**
+ * Is this piece a building that gates can attach a jet bridge to?
+ * @param piece The piece.
+ * @return \c true for terminals and concourses.
+ */
+inline bool IsTerminalBuilding(AirportPiece piece)
+{
+	return piece == AirportPiece::Terminal || piece == AirportPiece::Concourse;
 }
 
 /**

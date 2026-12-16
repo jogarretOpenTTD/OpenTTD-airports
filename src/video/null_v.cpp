@@ -9,6 +9,7 @@
 
 #include "../stdafx.h"
 #include "../gfx_func.h"
+#include "../map_func.h"
 #include "../aircraft.h"
 #include "../openttd.h"
 #include "../timer/timer_game_calendar.h"
@@ -84,12 +85,12 @@ void VideoDriver_Null::MainLoop()
 		::UpdateWindows();
 		/* Airports fork: periodic whole-map screenshots for headless test runs. */
 		if (this->shot_every != 0 && i != 0 && i % this->shot_every == 0) {
-			Debug(Facility::Misc, Severity::Error, "[null] tick {} date {} paused {}", i, TimerGameCalendar::date.base(), _pause_mode.Any());
+			Debug(Facility::Misc, Severity::Error, "[null] tick {} date {} paused {} aircraft {}", i, TimerGameCalendar::date.base(), _pause_mode.Any(), Aircraft::GetNumItems());
 			for (const Aircraft *a : Aircraft::Iterate()) {
 				if (!a->IsNormalAircraft()) continue;
-				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()));
+				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {} goal {}x{} path {} next {}x{}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()), IsValidTile(a->modular_target) ? TileX(a->modular_target) : 0, IsValidTile(a->modular_target) ? TileY(a->modular_target) : 0, a->modular_path.size(), a->modular_path.empty() ? 0 : TileX(a->modular_path.front()), a->modular_path.empty() ? 0 : TileY(a->modular_path.front()));
 			}
-			MakeScreenshot(SC_WORLD, fmt::format("shot_{:06}", i));
+			if (Map::Size() <= 128 * 128) MakeScreenshot(SC_WORLD, fmt::format("shot_{:06}", i)); // Whole-map shots of big maps take too much memory.
 		}
 		this->DrainCommandQueue(); // Airports fork: lets console screenshots work in headless test runs.
 	}

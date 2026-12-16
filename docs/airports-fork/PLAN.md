@@ -86,3 +86,25 @@ No taxiway centre-line graphics.
 
 Ideas not done yet: player choice of arrival/departure runways, wind changes, cargo stands,
 animated jet bridges/service vehicles, control tower piece (sprites are already in the GRF).
+
+## Version 3 (2026-12-16) – towards an Atlanta-size hub
+
+Long-term goal (Josh): build something like Atlanta Hartsfield – 5 parallel runways, long concourses,
+150+ aircraft, queues of departures on the taxiways, people movers between concourses.
+
+- Performance: per-tick traffic snapshot per airport (tile holders, flow direction, runway users,
+  claimed gates) and cached taxi-distance fields per goal (invalidated by `modular_layout_version`).
+  Waiting aircraft retry every few ticks, staggered. ~8 ms/tick with 120 aircraft on two hubs.
+- Departure queues: aircraft follow the one ahead when it goes the same way (same goal, or driving on
+  along our route) and nothing on the stretch comes the other way; queued aircraft stop only on clear
+  taxiway (not next to a runway, gate or hangar door).
+- Runway roles: parallel group of the longest runway; 1 runway: both; 2: longest arrivals; 3+: outer two
+  arrivals, inner departures; other directions: departures.
+- Landing clearance: in-trail behind an aircraft about to touch down or rolling out (not to the far
+  end), only with a free exit; landed aircraft take reserved tiles from departures to clear the runway
+  and may always step off onto free taxiway.
+- Concourse piece (6): 16 roof-trim variants in airports_fork.grf; gates next to it get jet bridges.
+- Perimeter fence: `airport.modular_fenced`, toggled with the Fence button. Savegame version 373.
+
+Wishlist: ready-made terminal designs based on real airports; set runway roles by hand; built-in
+people mover, then real passenger transfers between concourses; service vehicles; new hangar designs.

@@ -2758,13 +2758,22 @@ static bool ReserveModularRoute(Aircraft *v, const Station *st, TileIndex goal)
 		}
 	}
 
-	/* Runways on the stretch must be free. */
+	/* Runways on the stretch must be free. A runway we drive along (or take off from) must be entirely
+	 * free; one we only cross needs nobody landing or taking off on it (the crossing tile itself is checked below). */
+	const ModularTraffic &tr = GetModularTraffic(st);
 	for (size_t i = 0; i < end; i++) {
 		if (!IsModularRunwayTile(route[i])) continue;
 		for (Axis axis : {Axis::X, Axis::Y}) {
 			std::optional<ModularRunway> rwy = FindModularRunwayAt(route[i], axis);
 			if (!rwy.has_value() || rwy->length < 2 || rwy->Contains(here)) continue;
-			if (IsModularRunwayBusy(st, *rwy, v)) return false;
+			bool along = (i + 1 < end && rwy->Contains(route[i + 1])) || (i > 0 && rwy->Contains(route[i - 1])) || rwy->Contains(goal);
+			if (along) {
+				if (IsModularRunwayBusy(st, *rwy, v)) return false;
+			} else {
+				for (const auto &[other, id] : tr.runway_users) {
+					if (id != v->index && RunwaysOverlap(other, *rwy)) return false;
+				}
+			}
 		}
 	}
 
@@ -2850,6 +2859,16 @@ static bool ReserveModularRoute(Aircraft *v, const Station *st, TileIndex goal)
 			SetModularPath(v, st, route.begin(), route.begin() + stop);
 			return true;
 		}
+		return false;
+	}
+
+	/* The aircraft in the way is waiting for a gate while we have one: hand ours over, so it moves on and clears the way. */
+	if (GetModularPhase(v) == ModularPhase::TaxiIn && GetModularPhase(holder) == ModularPhase::TaxiIn && holder->modular_path.empty() &&
+			(!IsValidTile(holder->modular_target) || GetAirportPiece(holder->modular_target) != AirportPiece::Gate) && goal == v->modular_target) {
+		Aircraft *hm = Aircraft::Get(holder->index);
+		hm->modular_target = v->modular_target;
+		v->modular_target = INVALID_TILE;
+		GetModularTraffic(st).tick = UINT64_MAX;
 		return false;
 	}
 

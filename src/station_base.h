@@ -443,6 +443,7 @@ struct Airport : public TileArea {
 	uint64_t modular_wind_checked = 0; ///< NOSAVE: Player-built airports: last tick the wind was checked for a change.
 	mutable uint64_t modular_last_progress = 0; ///< NOSAVE: Player-built airports: last tick an aircraft on the ground got a stretch of taxi route.
 	bool modular_fenced = false; ///< Player-built airports: draw a perimeter fence around the airport.
+	uint8_t modular_hub = 0; ///< Player-built airports: days between departure waves at a hub; 0 if it isn't a hub.
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.
 

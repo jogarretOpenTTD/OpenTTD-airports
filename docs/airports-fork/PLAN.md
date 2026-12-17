@@ -133,3 +133,20 @@ people mover, then real passenger transfers between concourses; service vehicles
   their town wherever the houses are; buses, trains and cargodist transfers add to that.
 - Wind shifts about every 60 days; aircraft on final or rolling keep going, others switch ends.
 - New hangar building from Fake Airport Objects (Quast65, GPL v2+). Credits in `CREDITS-airports.md`.
+
+## v6: hubs, ready-made airports, service vehicles
+
+- Hub mode (Hub button): click cycles a departure wave every 15, 30, 60 days, then off. Aircraft
+  finishing their turnaround keep boarding at the gate until the wave (two days); one in six ignore
+  the waves. Saved as `airport.modular_hub` (days, 0 = not a hub), savegame version 374.
+- Ready-made airports (Ready-made button, dropdown): Atlanta-style hub (60 x 26, five parallel runways,
+  seven concourses, international terminal, cargo apron, four hangars, tower; hub every 30 days, fenced)
+  and a regional airport (28 x 5). Built from normal pieces by `CmdBuildAirportTemplate`.
+- Terminal styles: control tower and cargo building (bits 5-6 of m4 on terminal pieces).
+- Service vehicles (fuel truck, baggage train, catering) drive up to parked aircraft and leave before
+  the turnaround ends; scenery only, drawn with the gate tile.
+- Runway threshold stripes next to each runway end.
+- Capacity work: brisk rollouts to the exit, landing clearance as the aircraft ahead turns off (with
+  go-arounds on short final), holding aircraft head in as soon as the runway is free and first come is
+  first served, takeoff and landing rolls capped at three times what an aircraft needs on very long runways.
+- Fix: player-built airports counted as "short strip" small airports, so fast jets could crash while braking.

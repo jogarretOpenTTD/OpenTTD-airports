@@ -29,6 +29,8 @@ SCENARIOS = {
     "own_hangar":          dict(map=(6, 6), ticks=27000, window=5000),
     "cargo":               dict(map=(6, 6), ticks=27000, window=5000, cargo_stands=((24, 28), (33, 33)), freighters=range(7, 13)),
     "no_gate":             dict(map=(6, 6), ticks=8000, window=None, expect_lost=True),
+    "hub_waves":           dict(map=(6, 6), ticks=20000, window=5000, waves=dict(cycle=1110, window=148, offset=0, min_y=20, min_share=0.6)),
+    "ready_made":          dict(map=(7, 7), ticks=15000, window=5000, seed=3),
     "big_hub":             dict(map=(7, 8), ticks=20000, window=5000, seed=4242),
 }
 
@@ -137,6 +139,15 @@ def check(name: str, spec: dict, ticks: int, rc: int, out: str, elapsed: float):
             problems.append("no freighter used a cargo stand")
         if wrong:
             problems.append(f"{len(wrong)} aircraft parked at the wrong kind of stand, e.g. {wrong[:3]}")
+
+    if "waves" in spec:
+        wv = spec["waves"]
+        pushbacks = [int(m[1]) for m in re.finditer(r"\[modapt\] t (\d+) aircraft \d+ phase 5 -> 6 at tile \d+x(\d+)", out) if int(m[2]) >= wv["min_y"]]
+        in_wave = sum(1 for t in pushbacks if (t + wv["offset"]) % wv["cycle"] < wv["window"])
+        share = in_wave / len(pushbacks) if pushbacks else 0
+        summary += f", {in_wave}/{len(pushbacks)} hub pushbacks in departure waves"
+        if share < wv["min_share"]:
+            problems.append(f"only {share:.0%} of hub pushbacks in departure waves")
 
     ms = elapsed * 1000 / ticks
     summary += f", {ms:.1f} ms/tick"

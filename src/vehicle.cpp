@@ -2462,6 +2462,9 @@ void Vehicle::HandleLoading(bool mode)
 			/* Not the first call for this tick, or still loading */
 			if (mode || !this->vehicle_flags.Test(VehicleFlag::LoadingFinished) || this->current_order_time < wait_time) return;
 
+			/* Player-built airports: stay at the gate for the turnaround, or for the hub's departure wave. */
+			if (this->type == VehicleType::Aircraft && ModularAircraftHoldsAtGate(Aircraft::From(this))) return;
+
 			this->PlayLeaveStationSound();
 
 			this->LeaveStation();

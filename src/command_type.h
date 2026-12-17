@@ -235,6 +235,8 @@ enum class Commands : uint8_t {
 	BuildAirport, ///< build an airport
 	BuildAirportPiece, ///< build pieces of a player-built (modular) airport
 	ToggleAirportFence, ///< put up or take down the fence of a player-built airport
+	ToggleAirportHub, ///< make a player-built airport a hub or not
+	BuildAirportTemplate, ///< build a ready-made player-built airport
 
 	BuildDock, ///< build a dock
 

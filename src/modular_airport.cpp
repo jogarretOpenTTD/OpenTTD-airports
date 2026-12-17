@@ -142,7 +142,9 @@ void DrawModularAirportTile(TileInfo *ti)
 			if (!rwy.has_value() || rwy->length < 4) break;
 			uint pos = (axis == Axis::X) ? TileX(tile) - TileX(rwy->start) : TileY(tile) - TileY(rwy->start);
 			uint from_end = std::min(pos, rwy->length - 1 - pos);
-			if (from_end >= 1 && from_end <= 3) DrawGroundSprite(SPR_MODAIRPORT_TYRE_MARKS + to_underlying(axis), PAL_NONE);
+			/* Threshold stripes ("piano keys") next to each end, tyre marks just past them. */
+			if (from_end == 1) DrawGroundSprite(SPR_MODAIRPORT_THRESHOLD + to_underlying(axis), PAL_NONE);
+			if (from_end >= 2 && from_end <= 4) DrawGroundSprite(SPR_MODAIRPORT_TYRE_MARKS + to_underlying(axis), PAL_NONE);
 			break;
 		}
 
@@ -167,4 +169,85 @@ void DrawModularAirportTile(TileInfo *ti)
 		default:
 			break;
 	}
+}
+
+/**
+ * The steps to build a ready-made airport. Built from the same pieces as by hand, so it stays editable.
+ * @param t Which airport.
+ * @param[out] width Width of its footprint, in tiles (X).
+ * @param[out] height Height of its footprint, in tiles (Y).
+ * @return The rectangles of pieces to build, in order.
+ */
+std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width, uint &height)
+{
+	const uint8_t RWY = to_underlying(AirportPiece::Runway);
+	const uint8_t TWY = to_underlying(AirportPiece::Taxiway);
+	const uint8_t GATE = to_underlying(AirportPiece::Gate);
+	const uint8_t HGR = to_underlying(AirportPiece::Hangar);
+	const uint8_t TERM = to_underlying(AirportPiece::Terminal);
+	const uint8_t CONC = to_underlying(AirportPiece::Concourse);
+	const uint8_t CARGO_STAND = GATE | AIRPORT_PIECE_CARGO_FLAG;
+	const uint8_t TOWER = TERM | (to_underlying(TerminalStyle::Tower) << AIRPORT_PIECE_STYLE_SHIFT);
+	const uint8_t CARGO_BLDG = TERM | (to_underlying(TerminalStyle::CargoBuilding) << AIRPORT_PIECE_STYLE_SHIFT);
+
+	std::vector<AirportTemplateOp> ops;
+	switch (t) {
+		case AirportTemplate::AtlantaStyle: {
+			/* Inspired by Atlanta: two runway pairs north and south of a field of parallel concourses, a fifth
+			 * runway further south; about a third of the real gates, so it fits a normal map. */
+			width = 60;
+			height = 26;
+			const uint8_t L = 1, R = 58;
+			const uint8_t connectors[] = {1, 9, 17, 25, 33, 41, 49, 58};
+			/* Built from north to south, so every piece joins what is already there. */
+			auto row = [&](uint8_t y, uint8_t piece) { ops.push_back({L, y, R, y, piece}); };
+			auto links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
+			/* North pair: arrivals on the outer runway, departures on the inner one. */
+			row(0, RWY); links(1); row(2, TWY); links(3);
+			row(4, RWY); links(5); row(6, TWY); row(7, TWY);
+			/* Concourses T and A to E, two taxi lanes between each. */
+			ops.push_back({1, 8, 2, 13, TWY});
+			for (uint8_t k = 0; k < 7; k++) {
+				uint8_t c = 4 + 5 * k;
+				ops.push_back({c, 8, c, 13, CONC});
+				ops.push_back({static_cast<uint8_t>(c - 1), 8, static_cast<uint8_t>(c - 1), 13, GATE});
+				ops.push_back({static_cast<uint8_t>(c + 1), 8, static_cast<uint8_t>(c + 1), 13, GATE});
+				ops.push_back({static_cast<uint8_t>(c + 2), 8, static_cast<uint8_t>(c + 3), 13, TWY});
+			}
+			/* International terminal (F). */
+			ops.push_back({39, 8, 40, 13, TERM});
+			ops.push_back({38, 8, 38, 13, GATE});
+			/* Control tower. */
+			ops.push_back({58, 8, 58, 8, TOWER});
+			/* South side: two lanes, then the south pair and a fifth runway. */
+			row(14, TWY); row(15, TWY);
+			for (uint8_t x : {50, 52, 54, 56}) ops.push_back({x, 13, x, 13, HGR});
+			/* Cargo apron: stands on the lane, the cargo buildings behind them. */
+			ops.push_back({42, 13, 48, 13, CARGO_STAND});
+			ops.push_back({42, 12, 48, 12, CARGO_BLDG});
+			links(16); row(17, RWY); links(18); row(19, TWY); links(20);
+			row(21, RWY); links(22); row(23, TWY); links(24); row(25, RWY);
+			break;
+		}
+
+		case AirportTemplate::Regional:
+			/* Buildings on the north side, so they don't hide the aircraft at the gates. */
+			width = 28;
+			height = 5;
+			ops.push_back({1, 4, 26, 4, RWY});
+			for (uint8_t x : {1, 13, 26}) ops.push_back({x, 3, x, 3, TWY});
+			ops.push_back({1, 2, 26, 2, TWY});
+			ops.push_back({8, 1, 19, 1, GATE});
+			ops.push_back({3, 1, 5, 1, CARGO_STAND});
+			ops.push_back({22, 1, 22, 1, HGR});
+			ops.push_back({8, 0, 19, 0, TERM});
+			ops.push_back({3, 0, 5, 0, CARGO_BLDG});
+			ops.push_back({20, 0, 20, 0, TOWER});
+			break;
+
+		default:
+			width = height = 0;
+			break;
+	}
+	return ops;
 }

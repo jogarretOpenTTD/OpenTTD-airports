@@ -10,6 +10,10 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   22-37 concourse building, + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW)
   38    cargo stand markings
   39-42 hangar (Fake Airport Objects), door facing SE, SW, NW, NE
+  43    control tower (Fake Airport Objects)
+  44-45 cargo terminal building (Fake Airport Objects), front along X, Y
+  46-51 service vehicles (Fake Airport Objects): fuel truck X/Y, baggage train X/Y, catering X/Y
+  52-53 runway threshold stripes (Fake Airport Objects), runway along X, Y
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
 (fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
@@ -165,6 +169,31 @@ sprites.append((W, H, XO, YO, bytes(b)))
 
 # 39-42 hangar from Fake Airport Objects (GPL v2+, by Quast65), door facing SE, SW, NW, NE.
 for idx in [3852, 3853, 3854, 3855]:
+    sprites.append(fao[idx])
+
+# 43 control tower, 44-45 cargo terminal building (front along X, Y), also from Fake Airport Objects.
+for idx in [3353, 3656, 3657]:
+    sprites.append(fao[idx])
+
+
+def crop(e):
+    """Cut a small object out of a full-tile sprite, keeping its position via the offsets."""
+    w, h, xo, yo, raw = e
+    xs = [k % w for k, b in enumerate(raw) if b]
+    ys = [k // w for k, b in enumerate(raw) if b]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    nw, nh = x1 - x0 + 1, y1 - y0 + 1
+    data = bytes(raw[(y0 + y) * w + x0 + x] for y in range(nh) for x in range(nw))
+    return (nw, nh, xo + x0, yo + y0, data)
+
+
+# 46-51 airport service vehicles from Fake Airport Objects: fuel truck, baggage train, catering truck;
+# each driving along X, then along Y. Positioned as in their tile; the game moves them around.
+for idx in [2252, 2253, 2352, 2353, 2452, 2453]:
+    sprites.append(crop(fao[idx]))
+
+# 52-53 runway threshold stripes from Fake Airport Objects, runway along X, Y.
+for idx in [54, 55]:
     sprites.append(fao[idx])
 
 

@@ -41,6 +41,31 @@ enum class ModularPhase : uint8_t {
 	TaxiToHangar = 10, ///< Taxiing to a hangar.
 };
 
+/** Look of a terminal piece. Stored in the map, do not renumber. */
+enum class TerminalStyle : uint8_t {
+	Terminal = 0, ///< Passenger terminal, with jet bridges to neighbouring gates.
+	Tower = 1, ///< Control tower.
+	CargoBuilding = 2, ///< Cargo terminal building.
+};
+
+/** Ready-made player-built airports. */
+enum class AirportTemplate : uint8_t {
+	AtlantaStyle, ///< Five parallel runways, seven concourses, cargo apron, hangars: a big hub.
+	Regional, ///< One runway, a terminal with twelve gates, a cargo corner and a hangar.
+	End,
+};
+
+/** One step of building a ready-made airport: a rectangle of pieces, relative to its north corner. */
+struct AirportTemplateOp {
+	uint8_t x1, y1, x2, y2; ///< Rectangle (inclusive); runways must be one tile wide.
+	uint8_t piece; ///< Piece, as passed to the build command (with cargo flag and style).
+};
+
+std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width, uint &height);
+
+/** Command parameter: terminal style, shifted into bits 5-6 of the piece byte. */
+static constexpr uint8_t AIRPORT_PIECE_STYLE_SHIFT = 5;
+
 /** Command parameter flag: build the cargo variant of a gate (a cargo stand). */
 static constexpr uint8_t AIRPORT_PIECE_CARGO_FLAG = 0x80;
 
@@ -163,7 +188,7 @@ inline DiagDirection GetAirportPieceDirection(Tile t)
  * @param piece The kind of piece.
  * @param axis Axis of a runway (ignored for other pieces).
  */
-inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece piece, Axis axis, DiagDirection dir = DiagDirection::NE, GateType gate_type = GateType::Passenger)
+inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece piece, Axis axis, DiagDirection dir = DiagDirection::NE, GateType gate_type = GateType::Passenger, TerminalStyle style = TerminalStyle::Terminal)
 {
 	MakeAirport(t, o, sid, 0, WaterClass::Invalid); // gfx 0 = APT_APRON, a harmless plain tile for code that looks at it.
 	t.m4() = 0;
@@ -171,10 +196,22 @@ inline void MakeModularAirportTile(Tile t, Owner o, StationID sid, AirportPiece 
 	SB(t.m4(), 0, 3, to_underlying(piece));
 	if (piece == AirportPiece::Hangar || piece == AirportPiece::Terminal) {
 		SB(t.m4(), 3, 2, to_underlying(dir));
+		if (piece == AirportPiece::Terminal) SB(t.m4(), 5, 2, to_underlying(style));
 	} else {
 		SB(t.m4(), 3, 1, to_underlying(axis));
 		SB(t.m4(), 4, 1, to_underlying(gate_type));
 	}
+}
+
+/**
+ * Get the look of a terminal piece.
+ * @param t Tile to query.
+ * @pre IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Terminal
+ * @return The style.
+ */
+inline TerminalStyle GetTerminalStyle(Tile t)
+{
+	return static_cast<TerminalStyle>(GB(t.m4(), 5, 2));
 }
 
 /**

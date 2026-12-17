@@ -57,6 +57,8 @@ void UpdateAircraftCache(Aircraft *v, bool update_range = false);
 
 void AircraftLeaveHangar(Aircraft *v, Direction exit_dir);
 void AircraftNextAirportPos_and_Order(Aircraft *v);
+bool ModularAircraftHoldsAtGate(const Aircraft *v);
+int GetModularServiceProgress(const Aircraft *v);
 void SetAircraftPosition(Aircraft *v, int x, int y, int z);
 
 void GetAircraftFlightLevelBounds(const Vehicle *v, int *min, int *max);

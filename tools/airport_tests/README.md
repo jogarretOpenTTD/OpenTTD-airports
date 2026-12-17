@@ -15,6 +15,8 @@ setup didn't fail.
 | own_hangar | Planes bought in a player-built hangar, two player-built airports |
 | cargo | Mail planes must park at cargo stands, passenger planes at gates |
 | no_gate | An airport without gates: aircraft are reported lost, no crash |
+| hub_waves | A hub: most pushbacks must happen in departure waves |
+| ready_made | The ready-made Atlanta-style hub with three ready-made regional airports |
 | big_hub | Three-runway hub plus a regional airport, 36 planes |
 
 `make_showcase.sh <openttd> <out.sav> [ticks]` builds the showcase save from `showcase.scr`.

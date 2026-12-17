@@ -16,6 +16,7 @@
 #include "../screenshot.h"
 #include "../blitter/factory.hpp"
 #include "../saveload/saveload_func.h"
+#include "../timer/timer_game_tick.h"
 #include "../window_func.h"
 #include "null_v.h"
 
@@ -85,7 +86,7 @@ void VideoDriver_Null::MainLoop()
 		::UpdateWindows();
 		/* Airports fork: periodic whole-map screenshots for headless test runs. */
 		if (this->shot_every != 0 && i != 0 && i % this->shot_every == 0) {
-			Debug(Facility::Misc, Severity::Error, "[null] tick {} date {} paused {} aircraft {}", i, TimerGameCalendar::date.base(), _pause_mode.Any(), Aircraft::GetNumItems());
+			Debug(Facility::Misc, Severity::Error, "[null] tick {} counter {} date {} paused {} aircraft {}", i, TimerGameTick::counter, TimerGameCalendar::date.base(), _pause_mode.Any(), Aircraft::GetNumItems());
 			for (const Aircraft *a : Aircraft::Iterate()) {
 				if (!a->IsNormalAircraft()) continue;
 				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {} goal {}x{} path {} next {}x{}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()), IsValidTile(a->modular_target) ? TileX(a->modular_target) : 0, IsValidTile(a->modular_target) ? TileY(a->modular_target) : 0, a->modular_path.size(), a->modular_path.empty() ? 0 : TileX(a->modular_path.front()), a->modular_path.empty() ? 0 : TileY(a->modular_path.front()));

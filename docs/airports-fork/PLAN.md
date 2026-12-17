@@ -197,6 +197,11 @@ people mover, then real passenger transfers between concourses; service vehicles
 - Big hubs (five or more parallel runways): the outermost runways land, the inner ones take off, and
   departure runways no longer take landings (they lie between the arrival runways and the gates).
 - Departures wait briefly for aircraft that are queuing to cross their runway.
-- Hub banks: gates already assigned to aircraft taxiing in count as taken, so a bank can reach 85%.
+- Hub banks: gates already assigned to aircraft taxiing in count as taken, and a wave starts at 80% (was 85%), so banks fill and leave on their own.
 - Concourses redrawn: concrete ground floor, glass upper floor, white fascia with company stripe,
   roof with a skylight ridge and rooftop plant.
+- Rail link: a station next to the airport joins it (with a big enough "station spread" setting; the
+  Atlanta-style hub needs 64), so passengers change between trains and planes. The demo has a railway
+  from the hub over the river into Cartborough. Test command: `dbg_rail_link x1 y1 x2 y2` (and `dbg_towns`).
+- Plane train along the concourses: not drawn; the real one runs underground, so the rail link is
+  the visible people mover for now.

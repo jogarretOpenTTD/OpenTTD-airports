@@ -16,7 +16,7 @@ sed -e 's/^map_x = .*/map_x = 8/' -e 's/^map_y = .*/map_y = 8/' \
     -e 's/^quantity_sea_lakes = .*/quantity_sea_lakes = 0/' -e 's/^number_towns = .*/number_towns = 3/' \
     -e 's/^larger_towns = .*/larger_towns = 2/' -e 's/^initial_city_size = .*/initial_city_size = 3/' \
     -e 's/^distribution_pax = .*/distribution_pax = 2/' -e 's/^distribution_mail = .*/distribution_mail = 1/' \
-    -e 's/^plane_speed = .*/plane_speed = 2/' \
+    -e 's/^plane_speed = .*/plane_speed = 2/' -e 's/^station_spread = .*/station_spread = 64/' \
     -e 's/^terraform_frame_burst = .*/terraform_frame_burst = 32768/' -e 's/^clear_frame_burst = .*/clear_frame_burst = 32768/' \
     -e 's/^autosave_on_exit = .*/autosave_on_exit = true/' "$HOME/.config/openttd/openttd.cfg" > "$TMP/openttd.cfg"
 (cd "$(dirname "$BIN")" && "$BIN" -c "$TMP/openttd.cfg" -v "null:ticks=$TICKS" -s null -m null -g -G 21 > "$TMP/run.log" 2>&1)

@@ -41,6 +41,19 @@
 #include "newgrf.h"
 #include "newgrf_profiling.h"
 #include "console_func.h"
+#include "town.h"
+#include "rail_cmd.h"
+#include "signal_func.h"
+#include "bridge.h"
+#include "tunnelbridge_cmd.h"
+#include "water_map.h"
+#include "road.h"
+#include "train_cmd.h"
+#include "landscape_cmd.h"
+#include "rail.h"
+#include "train.h"
+#include "depot_map.h"
+#include "cargo_type.h"
 #include "engine_base.h"
 #include "road.h"
 #include "rail.h"
@@ -581,6 +594,179 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 		Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, veh, false);
 		IConsolePrint(CC_DEFAULT, "Bought plane {} (max speed {} km/h).", veh, best_speed);
 	}
+	cur_company.Restore();
+	return true;
+}
+
+/**
+ * Airports fork debugging aid: list the towns with their tiles and population.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+static bool ConDbgTowns(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: list the towns with their centre tile and population.");
+		return true;
+	}
+	for (const Town *t : Town::Iterate()) {
+		IConsolePrint(CC_DEFAULT, "town {} at {}x{} population {}", t->index, TileX(t->xy), TileY(t->xy), t->cache.population);
+	}
+	return true;
+}
+
+/**
+ * Airports fork debugging aid: build a straight railway with a station at each end, a depot, and one
+ * passenger train shuttling between them. A station next to an airport joins it, so passengers change
+ * between plane and train.
+ * Usage: 'dbg_rail_link <x1> <y1> <x2> <y2> [platform length]', on one row or column.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+static bool ConDbgRailLink(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: build a straight railway from x1,y1 to x2,y2 with a station at each end and a passenger train.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_rail_link <x1> <y1> <x2> <y2> [platform length]' (same row or same column).");
+		return true;
+	}
+	if (argv.size() != 5 && argv.size() != 6) return false;
+	auto x1 = ParseInteger(argv[1], 0), y1 = ParseInteger(argv[2], 0), x2 = ParseInteger(argv[3], 0), y2 = ParseInteger(argv[4], 0);
+	if (!x1.has_value() || !y1.has_value() || !x2.has_value() || !y2.has_value()) return false;
+	uint plat = 5;
+	if (argv.size() == 6) {
+		auto p = ParseInteger(argv[5], 0);
+		if (!p.has_value() || *p < 2 || *p > 10) return false;
+		plat = *p;
+	}
+	if (*x1 != *x2 && *y1 != *y2) {
+		IConsolePrint(CC_ERROR, "The two ends must be on the same row or column.");
+		return true;
+	}
+	Axis axis = (*y1 == *y2) ? Axis::X : Axis::Y;
+	TileIndex a = TileXY(*x1, *y1), b = TileXY(*x2, *y2);
+	if (a > b) std::swap(a, b);
+	uint len = DistanceManhattan(a, b) + 1;
+	if (len < plat * 2 + 2) {
+		IConsolePrint(CC_ERROR, "Too short for two stations.");
+		return true;
+	}
+	TileIndexDiff step = (axis == Axis::X) ? TileDiffXY(1, 0) : TileDiffXY(0, 1);
+
+	Backup<CompanyID> cur_company(_current_company, CompanyID::Begin());
+	RailType rt = RAILTYPE_RAIL;
+	auto fail = [&](std::string_view what, const CommandCost &ret) {
+		IConsolePrint(CC_ERROR, "{} failed: {}", what, ret.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(ret.GetErrorMessage()));
+	};
+
+	/* Clear and level a strip, then lay the line. */
+	for (uint i = 0; i < len; i++) {
+		TileIndex t = a + step * i;
+		if (IsTileType(t, TileType::Clear) || IsTileType(t, TileType::Trees)) continue;
+		if (IsTileType(t, TileType::House)) Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, t);
+	}
+	TileIndex depot = a;
+	TileIndex st1 = a + step;
+	TileIndex st2 = b - step * (plat - 1);
+	CommandCost ret = std::get<0>(Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, b, a, false, LevelMode::Level));
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Levelling", ret);
+	/* Lay the track piece by piece, bridging water (rivers, lakes) on the way. */
+	Track track = axis == Axis::X ? Track::X : Track::Y;
+	for (uint i = 1; i < len; ) {
+		TileIndex t = a + step * i;
+		if (!IsTileType(t, TileType::Water)) {
+			uint j = i;
+			while (j + 1 < len && !IsTileType(a + step * (j + 1), TileType::Water)) j++;
+			ret = Command<Commands::BuildRailLong>::Do(DoCommandFlag::Execute, a + step * j, t, rt, track, false, false);
+			UpdateSignalsInBuffer();
+			if (ret.Failed()) fail("Track", ret);
+			i = j + 1;
+			continue;
+		}
+		/* Water from i on: bridge from the last land tile before it to the first land tile after it. */
+		uint j = i;
+		while (j < len && IsTileType(a + step * j, TileType::Water)) j++;
+		if (j >= len || i < 2) {
+			IConsolePrint(CC_ERROR, "Water at the end of the line.");
+			break;
+		}
+		TileIndex from = a + step * (i - 1), to = a + step * j;
+		Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, from);
+		UpdateSignalsInBuffer();
+		Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, to);
+		UpdateSignalsInBuffer();
+		bool built = false;
+		for (BridgeType bt = 0; bt < MAX_BRIDGES && !built; bt++) {
+			ret = Command<Commands::BuildBridge>::Do(DoCommandFlag::Execute, to, from, TransportType::Rail, bt, rt, INVALID_ROADTYPE);
+			UpdateSignalsInBuffer();
+			built = ret.Succeeded();
+		}
+		if (!built) fail("Bridge", ret);
+		i = j + 1;
+		if (i < len) {
+			/* Rejoin the track after the bridge. */
+			uint k = i;
+			while (k + 1 < len && !IsTileType(a + step * (k + 1), TileType::Water)) k++;
+			ret = Command<Commands::BuildRailLong>::Do(DoCommandFlag::Execute, a + step * k, a + step * i, rt, track, false, false);
+			UpdateSignalsInBuffer();
+			if (ret.Failed()) fail("Track", ret);
+			i = k + 1;
+		}
+	}
+	ret = Command<Commands::BuildRailDepot>::Do(DoCommandFlag::Execute, depot, rt, axis == Axis::X ? DiagDirection::SW : DiagDirection::SE);
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Depot", ret);
+	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st1, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Station at the first end", ret);
+	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st2, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Station at the second end", ret);
+	if (!IsTileType(st1, TileType::Station) || !IsTileType(st2, TileType::Station) || !IsRailDepotTile(depot)) {
+		cur_company.Restore();
+		return true;
+	}
+	StationID s1 = GetStationIndex(st1), s2 = GetStationIndex(st2);
+	IConsolePrint(CC_DEFAULT, "Stations: {} ({}) and {} ({}).", s1, Station::Get(s1)->airport.tile != INVALID_TILE ? "joined to the airport" : "on its own", s2, Station::Get(s2)->airport.tile != INVALID_TILE ? "joined to the airport" : "on its own");
+
+	/* One passenger train: the fastest engine, and wagons to fill the platform. */
+	EngineID loco = EngineID::Invalid(), wagon = EngineID::Invalid();
+	CargoType pax = GetCargoTypeByLabel(CT_PASSENGERS);
+	for (const Engine *e : Engine::IterateType(VehicleType::Train)) {
+		if (!IsEngineBuildable(e->index, VehicleType::Train, _current_company)) continue;
+		const RailVehicleInfo &rvi = e->VehInfo<RailVehicleInfo>();
+		if (!HasPowerOnRail(rvi.railtypes, rt) && rvi.railveh_type != RailVehicleType::Wagon) continue;
+		if (rvi.railveh_type == RailVehicleType::Wagon) {
+			if (e->GetDefaultCargoType() == pax && wagon == EngineID::Invalid()) wagon = e->index;
+		} else if (loco == EngineID::Invalid() || e->GetDisplayMaxSpeed() > Engine::Get(loco)->GetDisplayMaxSpeed()) {
+			loco = e->index;
+		}
+	}
+	if (loco == EngineID::Invalid() || wagon == EngineID::Invalid()) {
+		IConsolePrint(CC_ERROR, "No train available.");
+		cur_company.Restore();
+		return true;
+	}
+	auto [r, veh, c1, c2, c3] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, depot, loco, true, INVALID_CARGO, ClientID::Invalid);
+	if (r.Failed()) {
+		fail("Buying the engine", r);
+		cur_company.Restore();
+		return true;
+	}
+	for (uint i = 0; i + 1 < plat * 2; i++) {
+		auto [rw, w, d1, d2, d3] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, depot, wagon, true, INVALID_CARGO, ClientID::Invalid);
+		if (rw.Failed()) break;
+		Command<Commands::MoveRailVehicle>::Do(DoCommandFlag::Execute, w, veh, false);
+	}
+	for (StationID sid : {s1, s2}) {
+		Order o;
+		o.MakeGoToStation(sid);
+		o.SetStopLocation(OrderStopLocation::FarEnd);
+		Command<Commands::InsertOrder>::Do(DoCommandFlag::Execute, veh, sid == s1 ? 0 : 1, o);
+	}
+	Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, veh, false);
+	IConsolePrint(CC_DEFAULT, "Train {} runs between them.", veh);
 	cur_company.Restore();
 	return true;
 }
@@ -3211,6 +3397,8 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("scrollto",                ConScrollToTile);
 	IConsole::CmdRegister("dbg_airport_piece",       ConDbgAirportPiece);
 	IConsole::CmdRegister("dbg_air_test",            ConDbgAirTest);
+	IConsole::CmdRegister("dbg_rail_link",           ConDbgRailLink);
+	IConsole::CmdRegister("dbg_towns",               ConDbgTowns);
 	IConsole::CmdRegister("alias",                   ConAlias);
 	IConsole::CmdRegister("load",                    ConLoad);
 	IConsole::CmdRegister("load_save",               ConLoad);

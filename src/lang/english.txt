@@ -3081,7 +3081,7 @@ STR_TOOLBAR_AIRCRAFT_BUILD_CONCOURSE_TOOLTIP                    :{BLACK}Build co
 STR_TOOLBAR_AIRCRAFT_FENCE                                      :{BLACK}Fence
 STR_TOOLBAR_AIRCRAFT_FENCE_TOOLTIP                              :{BLACK}Click a player-built airport to put a perimeter fence around it, or to take the fence down again
 STR_TOOLBAR_AIRCRAFT_HUB                                        :{BLACK}Hub
-STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP                                :{BLACK}Click a player-built airport to make it a hub, or a normal airport again. At a hub most aircraft wait at their gates until about 85% of the gates are taken, then leave together in a departure wave; a few come and go at any time. The longest time between waves is 15, 30, 60 or 120 days: click again to change it, or to make it a normal airport
+STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP                                :{BLACK}Click a player-built airport to make it a hub, or a normal airport again. At a hub most aircraft wait at their gates until about 80% of the gates are taken, then leave together in a departure wave; a few come and go at any time. The longest time between waves is 15, 30, 60 or 120 days: click again to change it, or to make it a normal airport
 STR_TOOLBAR_AIRCRAFT_READY                                      :{BLACK}Ready-made
 STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP                              :{BLACK}Place a ready-made player-built airport. It is built from the normal pieces, so you can change it afterwards
 STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates, 14 remote stands (60 x 26)
@@ -3089,7 +3089,7 @@ STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-sty
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
 STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub: {GREEN}departure wave now
-STR_STATION_VIEW_HUB_NEXT_WAVE                                  :{BLACK}Hub: next departure wave when 85% of the gates are taken (now {GOLD}{NUM}{BLACK} of {GOLD}{NUM}{BLACK}), at the latest in {GOLD}{NUM} day{P "" s}{BLACK}; {GOLD}{NUM}{BLACK} aircraft ready and waiting
+STR_STATION_VIEW_HUB_NEXT_WAVE                                  :{BLACK}Hub: next departure wave when 80% of the gates are taken (now {GOLD}{NUM}{BLACK} of {GOLD}{NUM}{BLACK}), at the latest in {GOLD}{NUM} day{P "" s}{BLACK}; {GOLD}{NUM}{BLACK} aircraft ready and waiting
 STR_AIRPORT_DEPARTURE_WAVE                                      :{WHITE}Departure wave: {NUM} flight{P "" s}
 STR_AIRPORT_HUB_ON                                              :{WHITE}{STATION}: hub, departure wave at least every {NUM} days
 STR_AIRPORT_HUB_OFF                                             :{WHITE}{STATION} is no longer a hub

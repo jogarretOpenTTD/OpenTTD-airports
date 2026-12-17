@@ -25,3 +25,4 @@ setup didn't fail.
 
 Debug output: `-d misc=5` logs phase changes (`[modapt] t <tick> aircraft ...`), watchdog actions and
 lost aircraft; `-d misc=6` adds why each waiting aircraft waits.
+- `dbg_rail_link <x1> <y1> <x2> <y2> [platform length]`: a straight railway with a station at each end (bridging water), a depot and one passenger train; a station next to an airport joins it. `dbg_towns` lists the towns.

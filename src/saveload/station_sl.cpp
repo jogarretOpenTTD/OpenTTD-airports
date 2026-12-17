@@ -14,6 +14,7 @@
 
 #include "../station_base.h"
 #include "../modular_airport.h"
+#include "../debug.h"
 #include "../station_func.h"
 #include "../waypoint_base.h"
 #include "../roadstop_base.h"
@@ -114,7 +115,10 @@ void MoveBuoysToWaypoints()
 void AfterLoadStations()
 {
 	/* Player-built airports: the hangar list isn't saved, rebuild it from the map. */
-	for (Station *st : Station::Iterate()) UpdateModularAirportHangars(st);
+	for (Station *st : Station::Iterate()) {
+		UpdateModularAirportHangars(st);
+		if (st->airport.modular) Debug(Facility::Misc, Severity::Debug1, "[modapt] loaded airport {}: area {}x{} at {}x{}", st->index, st->airport.w, st->airport.h, TileX(st->airport.tile), TileY(st->airport.tile));
+	}
 
 	/* Update the speclists of all stations to point to the currently loaded custom stations. */
 	for (BaseStation *st : BaseStation::Iterate()) {

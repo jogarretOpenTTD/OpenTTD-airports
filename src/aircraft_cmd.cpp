@@ -3704,7 +3704,7 @@ static constexpr uint MODULAR_BANK_WINDOW = Ticks::DAY_TICKS * 2;
 /** Hub airports: one in this many aircraft ignores the waves and comes and goes at any time. */
 static constexpr uint MODULAR_BANK_FREE_ONE_IN = 6;
 /** Hub airports: a departure wave starts when this share of the gates (in 1/100) has an aircraft parked. */
-static constexpr uint MODULAR_BANK_FILL_PERCENT = 85;
+static constexpr uint MODULAR_BANK_FILL_PERCENT = 80;
 
 /**
  * Is a departure wave on at this hub?

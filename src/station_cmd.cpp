@@ -2955,6 +2955,22 @@ CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile)
 }
 
 /**
+ * Is there a terminal or concourse next to this gate? Gates without one are remote stands.
+ * @param gate The gate tile.
+ * @return \c true if a building with jet bridges is next to it.
+ */
+static bool HasModularBuildingNeighbour(TileIndex gate)
+{
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(gate, d);
+		if (!IsValidTile(n) || !IsModularAirportTileOf(n, GetStationIndex(gate))) continue;
+		AirportPiece p = GetAirportPiece(n);
+		if (p == AirportPiece::Concourse || (p == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::Terminal)) return true;
+	}
+	return false;
+}
+
+/**
  * Draw the tug pushing an aircraft back from this gate, at the aircraft's nose.
  * @param ti The gate tile.
  */
@@ -3014,6 +3030,12 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 		{3, false, 6, 2, 20},  // Cargo train at the rear hold.
 	};
 	const auto &vehicles = GetGateType(ti->tile) == GateType::Cargo ? cargo_vehicles : passenger_vehicles;
+	/* Remote stand (no building next to it): a bus brings the passengers. It parks by the nose for the
+	 * first part of the turnaround and again before departure. */
+	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && (progress < 96 || progress > 176)) {
+		SpriteBounds bounds{{6, 6, 0}, {4, 4, 4}, {-6, -6, 0}};
+		AddSortableSpriteToDraw(SPR_MODAIRPORT_BUS + 0, PAL_NONE, ti->x - 6, ti->y + 2, ti->z, bounds);
+	}
 	for (const ServiceVehicle &sv : vehicles) {
 		/* Drive up during the first part of the turnaround, leave during the last part. */
 		int p = progress - sv.delay;
@@ -3043,11 +3065,12 @@ CommandCost CmdToggleAirportHub(DoCommandFlags flags, TileIndex tile)
 	if (ret.Failed()) return ret;
 
 	if (flags.Test(DoCommandFlag::Execute)) {
-		/* Each click: a wave every 15, 30, 60 days, then not a hub any more. */
+		/* Each click: a wave at the latest every 15, 30, 60, 120 days, then not a hub any more. */
 		switch (st->airport.modular_hub) {
 			case 0: st->airport.modular_hub = 15; break;
 			case 15: st->airport.modular_hub = 30; break;
 			case 30: st->airport.modular_hub = 60; break;
+			case 60: st->airport.modular_hub = 120; break;
 			default: st->airport.modular_hub = 0; break;
 		}
 		SetWindowDirty(WindowClass::StationView, st->index);
@@ -3698,6 +3721,25 @@ static bool DrawCustomStationFoundations(const StationSpec *statspec, BaseStatio
 	return true;
 }
 
+/**
+ * How far is the jet bridge at this gate out? Pulled in without an aircraft, sliding out just after one
+ * parks, docked while it is parked, pulled in again when the tug starts pushing it back.
+ * @param gate The gate tile.
+ * @return 0 pulled in, 1 half out, 2 docked.
+ */
+static uint GetModularJetBridgeExtension(TileIndex gate)
+{
+	for (const Vehicle *v : VehiclesOnTile(gate)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		const Aircraft *a = Aircraft::From(v);
+		if (a->modular_phase != to_underlying(ModularPhase::AtGate)) continue;
+		int progress = GetModularServiceProgress(a);
+		if (progress >= 0 && progress < 6) return 1;
+		return 2;
+	}
+	return 0;
+}
+
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
@@ -3749,11 +3791,12 @@ static void DrawTile_Station(TileInfo *ti)
 	if (IsModularAirportTile(ti->tile)) {
 		DrawModularAirportTile(ti);
 
-		/* Perimeter fence along the outside edges, when the player has fenced the airport in. */
+		/* Perimeter fence along the outside edges of the airport, when the player has fenced it in. */
 		if (Station::GetByTile(ti->tile)->airport.modular_fenced) {
 			static const std::span<const DrawTileSeqStruct> fences[] = {_station_display_fence_ne, _station_display_fence_se, _station_display_fence_sw, _station_display_fence_nw};
 			for (DiagDirection d : EnumRange(DiagDirection::End)) {
-				if (IsModularAirportTileOf(TileAddByDiagDir(ti->tile, d), GetStationIndex(ti->tile))) continue;
+				/* Only along the outside of the airport, not around every runway and taxiway inside it. */
+				if (Station::GetByTile(ti->tile)->airport.Contains(TileAddByDiagDir(ti->tile, d))) continue;
 				DrawTileSpriteSpan fence(PalSpriteID{0, PAL_NONE}, fences[to_underlying(d)]);
 				DrawRailTileSeq(ti, &fence, TransparencyOption::Buildings, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)));
 			}
@@ -3825,7 +3868,9 @@ static void DrawTile_Station(TileInfo *ti)
 					TileIndex n = TileAddByDiagDir(ti->tile, d);
 					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n)) &&
 							(GetAirportPiece(n) != AirportPiece::Terminal || GetTerminalStyle(n) == TerminalStyle::Terminal)) {
-						seq = _modular_jetways[to_underlying(d)];
+						/* The jet bridge reaches out to an aircraft parked here, and is pulled in otherwise. */
+						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, PalSpriteID{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+						seq = concourse_seq;
 						break;
 					}
 				}

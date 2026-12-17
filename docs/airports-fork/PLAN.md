@@ -170,3 +170,22 @@ people mover, then real passenger transfers between concourses; service vehicles
 - Ready-made Los Angeles-style airport: two runway pairs around a horseshoe of terminals (75 gates).
 - Ready-made airports clear and level a one-tile edge too, and refuse to start if the company can't move
   enough earth right now (terraform limit) instead of leaving half an airport.
+
+## v8: true bank operation
+
+- Hub departure waves start when about 85% of the passenger gates are taken (remote and cargo stands
+  don't count), or at the hub's time limit (15, 30, 60 or 120 days, Hub button). About 1 in 6 aircraft
+  ignore waves. The airport window shows gates taken and when the next wave is due. (Save version 375.)
+- Hubs keep arrivals circling when no stand of the right kind is free.
+- Gates by size: widebodies prefer gates at the main terminal, smaller jets the concourses; remote stands
+  (with an apron bus) are used when the gates are full. The Atlanta-style layout has 14 remote stands.
+- Aircraft park nose-in towards the building and push back with the tug; the jet bridge is shorter and
+  extends to the aircraft while it is parked.
+- Look: plain asphalt taxiways with lane centre lines only (no grid on wide areas), concrete only at the
+  stands; fence only along the airport's outer edge; no trees can grow inside an airport.
+- Runways: take-off rolls use the full rule again (heavy jets roll about 85% of the runway); planes waiting
+  to cross a runway get a gap in the arrivals; landing order favours the plane closest to the runway.
+- Demo: no supersonic aircraft; hub limit 120 days.
+- Not done yet: the plane train along the concourses and the rail link into the airport station.
+- Known limit: in the demo the hub lands about 9 aircraft per 1000 ticks, so waves still mostly go on the
+  time limit with ~40–55% of the gates taken. Arrival-runway throughput is the next thing to improve.

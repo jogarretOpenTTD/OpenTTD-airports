@@ -104,9 +104,8 @@ static SpriteID GetModularAirportGroundSprite(TileIndex tile)
 		}
 
 		case AirportPiece::Taxiway:
-			/* The base set's taxiway-line sprites include grass edges, so use plain apron for now.
-			 * A proper centre-line overlay comes later. */
-			return SPR_AIRPORT_APRON;
+			/* Plain asphalt like the runways; the concrete apron pattern is only for the stands. */
+			return SPR_MODAIRPORT_ASPHALT;
 
 		case AirportPiece::Gate:
 			return SPR_AIRPORT_AIRCRAFT_STAND;
@@ -156,6 +155,15 @@ void DrawModularAirportTile(TileInfo *ti)
 				AirportPiece p = GetAirportPiece(n);
 				if (!IsTaxiablePiece(p)) continue;
 				if (p == AirportPiece::Hangar && ReverseDiagDir(GetAirportPieceDirection(n)) != dir) continue;
+				/* Keep the markings calm on wide taxiway areas: no line between two taxiway tiles that both have
+				 * taxiway on either side of the line, so only lane centre lines and real junctions show. */
+				if (p == AirportPiece::Taxiway) {
+					auto is_taxi = [sid](TileIndex t) { return IsModularAirportTileOf(t, sid) && GetAirportPiece(t) == AirportPiece::Taxiway; };
+					DiagDirection l = ChangeDiagDir(dir, DiagDirDiff::Left90);
+					DiagDirection r = ChangeDiagDir(dir, DiagDirDiff::Right90);
+					if (is_taxi(TileAddByDiagDir(tile, l)) && is_taxi(TileAddByDiagDir(tile, r)) &&
+							is_taxi(TileAddByDiagDir(n, l)) && is_taxi(TileAddByDiagDir(n, r))) continue;
+				}
 				DrawGroundSprite(SPR_MODAIRPORT_TAXILINE + to_underlying(dir), PAL_NONE);
 				if (p == AirportPiece::Runway) DrawGroundSprite(SPR_MODAIRPORT_HOLDSHORT + to_underlying(dir), PAL_NONE);
 			}
@@ -219,6 +227,9 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({38, 8, 38, 13, GATE});
 			/* Control tower. */
 			ops.push_back({58, 8, 58, 8, TOWER});
+			/* Remote stands on the apron east of the terminals, used when the gates are full; buses serve them. */
+			ops.push_back({42, 8, 48, 8, GATE});
+			ops.push_back({50, 8, 56, 8, GATE});
 			/* South side: two lanes, then the south pair and a fifth runway. */
 			row(14, TWY); row(15, TWY);
 			for (uint8_t x : {50, 52, 54, 56}) ops.push_back({x, 13, x, 13, HGR});

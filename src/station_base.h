@@ -441,7 +441,10 @@ struct Airport : public TileArea {
 	std::vector<TileIndex> modular_hangars; ///< NOSAVE: Player-built airports: the hangar tiles, rebuilt from the map.
 	uint32_t modular_layout_version = 0; ///< NOSAVE: Player-built airports: changes whenever pieces are built or removed.
 	uint64_t modular_wind_checked = 0; ///< NOSAVE: Player-built airports: last tick the wind was checked for a change.
-	uint64_t modular_wave_announced = 0; ///< NOSAVE: Player-built airports: tick the last departure wave was announced.
+	uint64_t modular_wave_last = 0; ///< Player-built airports: tick the last departure wave started at a hub.
+	uint16_t modular_gates = 0; ///< NOSAVE: Player-built airports: passenger gates (with a building), counted for the hub's waves.
+	uint16_t modular_gates_used = 0; ///< NOSAVE: Player-built airports: of those, gates with an aircraft parked.
+	uint64_t modular_wave_checked = 0; ///< NOSAVE: Player-built airports: tick the gates were last counted.
 	mutable uint64_t modular_last_progress = 0; ///< NOSAVE: Player-built airports: last tick an aircraft on the ground got a stretch of taxi route.
 	bool modular_fenced = false; ///< Player-built airports: draw a perimeter fence around the airport.
 	uint8_t modular_hub = 0; ///< Player-built airports: days between departure waves at a hub; 0 if it isn't a hub.

@@ -29,7 +29,7 @@ SCENARIOS = {
     "own_hangar":          dict(map=(6, 6), ticks=27000, window=5000),
     "cargo":               dict(map=(6, 6), ticks=27000, window=5000, cargo_stands=((24, 28), (33, 33)), freighters=range(7, 13)),
     "no_gate":             dict(map=(6, 6), ticks=8000, window=None, expect_lost=True),
-    "hub_waves":           dict(map=(6, 6), ticks=20000, window=5000, waves=dict(cycle=1110, window=148, offset=0, min_y=20, min_share=0.6)),
+    "hub_waves":           dict(map=(6, 6), ticks=20000, window=5000, waves=dict(window=148, min_y=20, min_share=0.6)),
     "ready_made":          dict(map=(7, 7), ticks=15000, window=5000, seed=3),
     "los_angeles":         dict(map=(7, 7), ticks=15000, window=5000, seed=3),
     "big_hub":             dict(map=(7, 8), ticks=20000, window=5000, seed=4242),
@@ -144,7 +144,10 @@ def check(name: str, spec: dict, ticks: int, rc: int, out: str, elapsed: float):
     if "waves" in spec:
         wv = spec["waves"]
         pushbacks = [int(m[1]) for m in re.finditer(r"\[modapt\] t (\d+) aircraft \d+ phase 5 -> 6 at tile \d+x(\d+)", out) if int(m[2]) >= wv["min_y"]]
-        in_wave = sum(1 for t in pushbacks if (t + wv["offset"]) % wv["cycle"] < wv["window"])
+        # Waves start when ~85% of the gates are taken (or at the hub's time limit); the game logs each one.
+        waves = [int(m[1]) for m in re.finditer(r"\[modapt\] t (\d+) departure wave at station", out)]
+        in_wave = sum(1 for t in pushbacks if any(0 <= t - w < wv["window"] for w in waves))
+        summary += f", {len(waves)} waves ({len(re.findall('gates taken', out)) - len(re.findall('gates taken .time limit', out))} by gate fill)"
         share = in_wave / len(pushbacks) if pushbacks else 0
         summary += f", {in_wave}/{len(pushbacks)} hub pushbacks in departure waves"
         if share < wv["min_share"]:

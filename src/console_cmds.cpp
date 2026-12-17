@@ -541,6 +541,7 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
 	for (const Engine *e : Engine::IterateType(VehicleType::Aircraft)) {
 		if (!IsEngineBuildable(e->index, VehicleType::Aircraft, _current_company)) continue;
 		if (!(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL)) continue;
+		if (e->GetDisplayMaxSpeed() > 1200) continue; // No supersonic aircraft: they don't fit a hub's rhythm.
 		if (IsValidCargoType(refit_cargo) && !e->info.refit_mask.Test(refit_cargo)) continue;
 		planes.push_back(e->index);
 	}

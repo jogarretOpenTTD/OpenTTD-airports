@@ -1937,9 +1937,9 @@ struct StationViewWindow : public Window {
 			bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_MODULAR_AIRPORT, gates, stands, parked));
 			int to_wave = GetModularTicksToNextWave(st);
 			if (to_wave == 0) {
-				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_WAVE_NOW, st->airport.modular_hub));
+				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_WAVE_NOW));
 			} else if (to_wave > 0) {
-				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_NEXT_WAVE, st->airport.modular_hub, CeilDiv(to_wave, Ticks::DAY_TICKS), waiting));
+				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_NEXT_WAVE, st->airport.modular_gates_used, st->airport.modular_gates, CeilDiv(to_wave, Ticks::DAY_TICKS), waiting));
 			}
 		}
 		return CeilDiv(bottom - r.top - WidgetDimensions::scaled.framerect.top, GetCharacterHeight(FontSize::Normal));

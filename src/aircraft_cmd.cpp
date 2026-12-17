@@ -2142,7 +2142,7 @@ static constexpr uint MODULAR_CLIMB_TILES = 10;   ///< Distance past the lift-of
 static constexpr uint MODULAR_HOLD_TILES = 4;     ///< Size of the holding pattern.
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
-static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< Takeoff rolls are at most this many times the runway an aircraft needs (landing rolls twice).
+static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
 static constexpr uint MODULAR_TRAIL_TILES = 5;
 static constexpr uint MODULAR_CROSS_BEFORE_FINAL = 6; ///< Aircraft may cross a runway while the one landing is at least this far out. ///< The next aircraft may start its final approach when the one ahead is this close to its exit.
 static constexpr uint16_t MODULAR_WAIT_REROUTE = 600;  ///< Watchdog: ticks waiting before trying another gate, hangar or runway.
@@ -2285,8 +2285,7 @@ int GetModularServiceProgress(const Aircraft *v)
 /**
  * How many tiles of a runway of length \a len does this aircraft roll before lifting off?
  * Heavy jets use most of the runway (about 85% for the largest); light aircraft much less.
- * On very long runways nobody rolls more than about three times the length it needs at least,
- * so a long runway still handles a steady stream of departures.
+ * Lighter aircraft often start their run at an intersection, where less runway is left.
  * @param v The aircraft.
  * @param len Runway length.
  * @return Tiles to roll.
@@ -2294,8 +2293,7 @@ int GetModularServiceProgress(const Aircraft *v)
 static uint GetModularTakeoffRoll(const Aircraft *v, uint len)
 {
 	uint frac = 77 + GetModularHeaviness(v) * 141 / 256; // 30% .. 85%, in 1/256ths.
-	uint need = GetModularRunwayNeed(v);
-	uint roll = std::max(need, std::min(len * frac / 256, need * MODULAR_MAX_ROLL_FACTOR));
+	uint roll = std::max(GetModularRunwayNeed(v), len * frac / 256);
 	return std::min(roll, len - 1);
 }
 
@@ -2555,6 +2553,11 @@ static bool IsModularRunwayBusy(const Station *st, const ModularRunway &rwy, con
 static bool IsModularRunwayTile(TileIndex t);
 static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, const ModularRunway &rwy, bool strict);
 
+/** Aircraft waiting to cross a runway, by the runway's start tile: since when. The tower then leaves a gap in the arrivals. */
+static std::map<uint32_t, uint64_t> _modular_crossing_demand;
+/** Ticks aircraft wait to cross a runway before the tower holds the next arrival to let them across. */
+static constexpr uint64_t MODULAR_CROSSING_GAP_AFTER = 40;
+
 /**
  * May \a v start its final approach to its runway? Only one aircraft uses a runway at a time: nobody
  * else may be on final or taking off, and the aircraft before must have turned off, or be about to
@@ -2566,6 +2569,17 @@ static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, c
  */
 static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunway &rwy, const Aircraft *v)
 {
+	/* Aircraft have been waiting to cross: leave them a gap first. */
+	auto demand = _modular_crossing_demand.find(rwy.start.base());
+	if (demand != _modular_crossing_demand.end()) {
+		uint64_t waited = TimerGameTick::counter - demand->second;
+		if (waited > Ticks::DAY_TICKS * 10) {
+			_modular_crossing_demand.erase(demand); // Stale: nobody asked for a while.
+		} else if (waited >= MODULAR_CROSSING_GAP_AFTER) {
+			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: gap for aircraft crossing runway {}x{}", v->unitnumber, TileX(rwy.start), TileY(rwy.start));
+			return false;
+		}
+	}
 	const ModularTraffic &tr = GetModularTraffic(st);
 	TileIndex threshold = v->modular_runway;
 	for (const auto &[other, id] : tr.runway_users) {
@@ -2997,13 +3011,18 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 					return ModularReserve::Blocked;
 				}
 			} else {
+				bool crossing_blocked = false;
 				for (const auto &[other, id] : tr.runway_users) {
 					if (id != v->index && RunwaysOverlap(other, *rwy) && !IsModularBehindRunwayUser(Aircraft::Get(id), *rwy, route[i])) {
+						/* Ask the tower for a gap in the arrivals: see IsModularRunwayClearForLanding. */
+						_modular_crossing_demand.try_emplace(rwy->start.base(), TimerGameTick::counter);
+						crossing_blocked = true;
 						v->modular_waits_for = id;
 						Debug(Facility::Misc, Severity::Debug2, "[modapt] wait {} phase {}: crossing runway at {}x{} in use by {}", v->unitnumber, v->modular_phase, TileX(route[i]), TileY(route[i]), Vehicle::Get(id)->unitnumber);
 						return ModularReserve::Blocked;
 					}
 				}
+				if (!crossing_blocked) _modular_crossing_demand.erase(rwy->start.base());
 			}
 		}
 	}
@@ -3126,6 +3145,23 @@ static bool IsModularRetryTick(const Aircraft *v, uint interval)
 }
 
 /**
+ * Which way does an aircraft face when parked at this gate? Nose-in towards its terminal or concourse,
+ * so all aircraft along a building line up.
+ * @param gate The gate tile.
+ * @return Direction towards the building, or Direction::Invalid for a stand without one.
+ */
+static Direction GetModularGateFacing(TileIndex gate)
+{
+	if (!IsModularAirportTile(gate) || GetAirportPiece(gate) != AirportPiece::Gate) return Direction::Invalid;
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(gate, d);
+		if (!IsValidTile(n) || !IsModularAirportTileOf(n, GetStationIndex(gate))) continue;
+		if (IsTerminalBuilding(GetAirportPiece(n))) return DiagDirToDir(d);
+	}
+	return Direction::Invalid;
+}
+
+/**
  * Move one step on the ground towards \a goal along a reserved route, waiting while the way isn't free.
  * @param v The aircraft.
  * @param st The airport.
@@ -3186,6 +3222,18 @@ static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, D
 	if (v->modular_pushback_from == INVALID_TILE && at_gate && (phase == ModularPhase::TaxiOut || phase == ModularPhase::TaxiToHangar) &&
 			DistanceManhattan(here, next) == 1 && v->x_pos == static_cast<int>(TileX(here) * TILE_SIZE + TILE_SIZE / 2) && v->y_pos == static_cast<int>(TileY(here) * TILE_SIZE + TILE_SIZE / 2)) {
 		v->modular_pushback_from = here;
+		/* Straight back, away from the building, if that tile is free; the route goes on from there. */
+		Direction facing = GetModularGateFacing(here);
+		if (facing != Direction::Invalid) {
+			TileIndex behind = TileAddByDiagDir(here, ReverseDiagDir(DirToDiagDir(facing)));
+			if (behind != next && IsValidTile(behind) && IsModularAirportTileOf(behind, st->index) && GetAirportPiece(behind) == AirportPiece::Taxiway &&
+					!IsModularTileTaken(st, behind, v)) {
+				std::vector<TileIndex> back{behind};
+				SetModularPath(v, st, back.cbegin(), back.cend());
+				next = behind;
+				last = false;
+			}
+		}
 	}
 	if (v->modular_pushback_from != INVALID_TILE) {
 		int tx = TileX(next) * TILE_SIZE + TILE_SIZE / 2;
@@ -3422,6 +3470,49 @@ static bool IsModularFreighter(const Aircraft *v)
 	return IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers);
 }
 
+/** What kind of stand a gate is, by the building next to it. */
+enum class ModularStandKind : uint8_t {
+	Terminal, ///< Next to a terminal building: the big gates, for widebodies.
+	Concourse, ///< Next to a concourse: for narrowbodies and regional jets.
+	Remote, ///< No building: a remote stand on the apron, passengers go by bus.
+};
+
+/**
+ * What kind of stand is this gate?
+ * @param t The gate tile.
+ * @return Its kind.
+ */
+static ModularStandKind GetModularStandKind(TileIndex t)
+{
+	bool concourse = false;
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(t, d);
+		if (!IsValidTile(n) || !IsModularAirportTileOf(n, GetStationIndex(t))) continue;
+		AirportPiece p = GetAirportPiece(n);
+		if (p == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::Terminal) return ModularStandKind::Terminal;
+		if (p == AirportPiece::Concourse) concourse = true;
+	}
+	return concourse ? ModularStandKind::Concourse : ModularStandKind::Remote;
+}
+
+/**
+ * Extra taxi distance an aircraft counts for a gate that doesn't suit it: widebodies prefer the terminal
+ * gates, smaller aircraft the concourses, and everyone uses remote stands only when the gates are taken.
+ * @param v The aircraft.
+ * @param t The gate.
+ * @return Penalty, in tiles.
+ */
+static uint GetModularGatePreference(const Aircraft *v, TileIndex t)
+{
+	if (GetGateType(t) == GateType::Cargo) return 0;
+	bool wide = GetModularHeaviness(v) >= 128;
+	switch (GetModularStandKind(t)) {
+		case ModularStandKind::Terminal: return wide ? 0 : 20;
+		case ModularStandKind::Concourse: return wide ? 20 : 0;
+		default: return 80;
+	}
+}
+
 /**
  * Choose a free gate: the reachable free gate (cargo stand for freighters) with the shortest taxi route from where the aircraft is.
  * @param v The aircraft.
@@ -3455,6 +3546,8 @@ static TileIndex ChooseModularGate(const Aircraft *v, const Station *st, TileInd
 		if (t == avoid) continue;
 		uint d = dist[(TileY(t) - TileY(c->origin)) * c->w + (TileX(t) - TileX(c->origin))];
 		if (d < UINT16_MAX && reachable != nullptr) *reachable = true;
+		if (d >= UINT16_MAX) continue;
+		d += GetModularGatePreference(v, t);
 		if (d >= best_dist) continue;
 		if (!IsModularGateFree(st, t, v)) continue;
 		best_dist = d;
@@ -3558,40 +3651,110 @@ static bool HasModularSeniorArrival(const Aircraft *v, const Station *st)
 	for (const Aircraft *a : Aircraft::Iterate()) {
 		if (a == v || a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::Approach)) continue;
 		if (a->modular_runway != v->modular_runway || a->modular_wait == 0) continue;
-		/* Only aircraft actually holding near the approach fix count. */
-		if (DistanceManhattan(TileVirtXY(a->x_pos, a->y_pos), v->modular_runway) > 2 * (MODULAR_APPROACH_TILES + MODULAR_HOLD_TILES)) continue;
+		/* Only aircraft about as close to the runway as we are count: a senior one far out on its holding
+		 * leg must not keep the runway empty while it flies back. */
+		uint a_dist = DistanceManhattan(TileVirtXY(a->x_pos, a->y_pos), v->modular_runway);
+		uint v_dist = DistanceManhattan(TileVirtXY(v->x_pos, v->y_pos), v->modular_runway);
+		if (a_dist > v_dist + 3) continue;
 		if (a->modular_wait > v->modular_wait || (a->modular_wait == v->modular_wait && a->modular_wait > 0 && a->index < v->index)) return true;
 	}
 	return false;
+}
+
+/**
+ * Is there somewhere to park for an aircraft about to land? When every gate (and remote stand) is taken it
+ * keeps circling rather than landing and blocking the taxiways during the departure wave.
+ * @param v The aircraft.
+ * @param st The airport.
+ * @return \c true if it may land.
+ */
+static bool HasModularParkingFor(const Aircraft *v, const Station *st)
+{
+	if (!v->current_order.IsType(OT_GOTO_STATION) || v->current_order.GetDestination() != st->index) return true; // Going to a hangar.
+	if (st->airport.modular_hub == 0) return true;
+	GateType wanted = IsModularFreighter(v) ? GateType::Cargo : GateType::Passenger;
+	bool any = false;
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate || GetGateType(t) != wanted) continue;
+		any = true;
+		if (IsModularGateFree(st, t, v)) return true;
+	}
+	return !any; // No stand of its kind at all: it'll use another kind.
 }
 
 /** Hub airports: the departure wave lasts this long, then the gates hold aircraft again. */
 static constexpr uint MODULAR_BANK_WINDOW = Ticks::DAY_TICKS * 2;
 /** Hub airports: one in this many aircraft ignores the waves and comes and goes at any time. */
 static constexpr uint MODULAR_BANK_FREE_ONE_IN = 6;
+/** Hub airports: a departure wave starts when this share of the gates (in 1/100) has an aircraft parked. */
+static constexpr uint MODULAR_BANK_FILL_PERCENT = 85;
 
 /**
- * Is a departure wave on at this hub? Each hub has its own rhythm, so hubs don't all go at once.
+ * Is a departure wave on at this hub?
  * @param st The airport.
  * @return \c true while aircraft may leave.
  */
 static bool IsModularDepartureWave(const Station *st)
 {
-	uint cycle = std::max<uint>(st->airport.modular_hub, 5) * Ticks::DAY_TICKS;
-	return (TimerGameTick::counter + st->index.base() * 211) % cycle < MODULAR_BANK_WINDOW;
+	return st->airport.modular_wave_last != 0 && TimerGameTick::counter - st->airport.modular_wave_last < MODULAR_BANK_WINDOW;
 }
 
 /**
- * How long until the next departure wave at a hub?
+ * How long until the next departure wave at a hub, at the latest? It comes earlier when the gates fill up.
  * @param st The airport.
- * @return 0 while a wave is on, else ticks until the next one; -1 if it isn't a hub.
+ * @return 0 while a wave is on, else ticks until the latest time for the next one; -1 if it isn't a hub.
  */
 int GetModularTicksToNextWave(const Station *st)
 {
 	if (!st->airport.modular || st->airport.modular_hub == 0) return -1;
-	uint cycle = std::max<uint>(st->airport.modular_hub, 5) * Ticks::DAY_TICKS;
-	uint pos = (TimerGameTick::counter + st->index.base() * 211) % cycle;
-	return pos < MODULAR_BANK_WINDOW ? 0 : static_cast<int>(cycle - pos);
+	if (IsModularDepartureWave(st)) return 0;
+	uint64_t cycle = static_cast<uint64_t>(std::max<uint>(st->airport.modular_hub, 5)) * Ticks::DAY_TICKS;
+	uint64_t since = TimerGameTick::counter - st->airport.modular_wave_last;
+	return since >= cycle ? 1 : static_cast<int>(cycle - since);
+}
+
+/**
+ * Count a hub's passenger gates and the aircraft parked at them; start a departure wave when about 85% of the gates
+ * are taken, or when the hub's interval has passed since the last one. Announced with a floating text.
+ * Checked a few times a day.
+ * @param st The airport.
+ */
+static void UpdateModularWave(Station *st)
+{
+	if (st->airport.modular_hub == 0 || (TimerGameTick::counter + st->index.base()) % 16 != 0) return;
+	if (st->airport.modular_wave_checked == TimerGameTick::counter) return;
+	st->airport.modular_wave_checked = TimerGameTick::counter;
+	uint gates = 0, used = 0;
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate) continue;
+		/* Passenger gates at a building count; remote stands and cargo stands are extra. */
+		if (GetGateType(t) != GateType::Passenger || GetModularStandKind(t) == ModularStandKind::Remote) continue;
+		gates++;
+		for (const Vehicle *u : VehiclesOnTile(t)) {
+			if (u->type == VehicleType::Aircraft && u->IsPrimaryVehicle() && Aircraft::From(u)->modular_phase == to_underlying(ModularPhase::AtGate)) {
+				used++;
+				break;
+			}
+		}
+	}
+	st->airport.modular_gates = gates;
+	st->airport.modular_gates_used = used;
+	if (IsModularDepartureWave(st)) return;
+
+	uint64_t cycle = static_cast<uint64_t>(std::max<uint>(st->airport.modular_hub, 5)) * Ticks::DAY_TICKS;
+	bool full = gates > 0 && used * 100 >= gates * MODULAR_BANK_FILL_PERCENT;
+	bool late = TimerGameTick::counter - st->airport.modular_wave_last >= cycle;
+	if (!full && !late) return;
+	/* Not right after the last one: give the gates a chance to empty and fill again. */
+	if (st->airport.modular_wave_last != 0 && TimerGameTick::counter - st->airport.modular_wave_last < MODULAR_BANK_WINDOW * 3) return;
+
+	st->airport.modular_wave_last = TimerGameTick::counter;
+	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} departure wave at station {}: {} of {} gates taken{}", TimerGameTick::counter, st->index, used, gates, full ? "" : " (time limit)");
+	SetWindowDirty(WindowClass::StationView, st->index);
+	if (used == 0) return;
+	TileIndex centre = st->airport.GetCentreTile();
+	Point pt = RemapCoords(TileX(centre) * TILE_SIZE + TILE_SIZE / 2, TileY(centre) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(centre));
+	AddTextEffect(GetEncodedString(STR_AIRPORT_DEPARTURE_WAVE, used), pt.x, pt.y, Ticks::DAY_TICKS * 3, TextEffectMode::Rising);
 }
 
 /**
@@ -3632,29 +3795,10 @@ static void UpdateModularWind(Station *st)
 	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} wind change at station {}: {} -> {}", TimerGameTick::counter, st->index, old_wind, st->airport.modular_wind);
 }
 
-/**
- * Announce a hub's departure wave as it starts, with a floating text over the airport.
- * @param st The airport.
- */
-static void AnnounceModularDepartureWave(Station *st)
-{
-	if (GetModularTicksToNextWave(st) != 0 || st->airport.modular_wave_announced + MODULAR_BANK_WINDOW > TimerGameTick::counter) return;
-	st->airport.modular_wave_announced = TimerGameTick::counter;
-	uint flights = 0;
-	for (const Aircraft *a : Aircraft::Iterate()) {
-		if (a->targetairport == st->index && a->modular_phase == to_underlying(ModularPhase::AtGate)) flights++;
-	}
-	if (flights == 0) return;
-	TileIndex centre = st->airport.GetCentreTile();
-	Point pt = RemapCoords(TileX(centre) * TILE_SIZE + TILE_SIZE / 2, TileY(centre) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(centre));
-	AddTextEffect(GetEncodedString(STR_AIRPORT_DEPARTURE_WAVE, flights), pt.x, pt.y, Ticks::DAY_TICKS * 3, TextEffectMode::Rising);
-	SetWindowDirty(WindowClass::StationView, st->index);
-}
-
 static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 {
 	UpdateModularWind(st);
-	AnnounceModularDepartureWave(st);
+	UpdateModularWave(st);
 	switch (GetModularPhase(v)) {
 		case ModularPhase::None:
 			if (v->state == HANGAR) {
@@ -3710,7 +3854,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			}
 			/* The wind changed: fly a holding leg and line up for the runway the other way. */
 			bool wrong_way = GetRunwayFlowDir(st, rwy->axis) != v->modular_runway_dir;
-			if (wrong_way || !CanVehicleUseStation(v, st) || st->airport.blocks.Test(AirportBlock::AirportClosed) || !IsModularRunwayClearForLanding(st, *rwy, v) || HasModularSeniorArrival(v, st)) {
+			if (wrong_way || !CanVehicleUseStation(v, st) || st->airport.blocks.Test(AirportBlock::AirportClosed) || !IsModularRunwayClearForLanding(st, *rwy, v) || HasModularSeniorArrival(v, st) || !HasModularParkingFor(v, st)) {
 				v->modular_hold = 1;
 				if (v->modular_wait < UINT16_MAX) v->modular_wait++; // Holding legs flown: first come, first served.
 				break;
@@ -3813,7 +3957,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 					v->modular_target = other;
 				}
 			}
-			if (ModularTaxiTowards(v, st, v->modular_target, Direction::Invalid)) {
+			if (ModularTaxiTowards(v, st, v->modular_target, GetModularGateFacing(v->modular_target))) {
 				SetModularPhase(v, ModularPhase::AtGate);
 				v->modular_hold = GetModularTurnaround(v); // Servicing, deplaning and boarding take a while.
 				/* Line maintenance: at an airport with a hangar the aircraft is serviced at the gate during its

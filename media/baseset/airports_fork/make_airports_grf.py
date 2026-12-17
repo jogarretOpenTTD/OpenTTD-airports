@@ -15,6 +15,9 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   46-51 service vehicles (Fake Airport Objects): fuel truck X/Y, baggage train X/Y, catering X/Y
   52-53 runway threshold stripes (Fake Airport Objects), runway along X, Y
   54-55 pushback tug (Fake Airport Objects), along X, Y
+  56-67 jet bridges, shortened: pulled in / half out / docked, each NE, SE, SW, NW (OpenGFX+ Airports as Objects)
+  68-69 apron bus, along X, Y
+  70    plain asphalt (taxiways)
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
 (fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
@@ -200,6 +203,71 @@ for idx in [54, 55]:
 # 54-55 pushback tug from Fake Airport Objects, along X, Y.
 for idx in [2552, 2553]:
     sprites.append(crop(fao[idx]))
+
+
+def cut_jetway(e, vec, keep):
+    """Shorten a jet bridge: keep the part within 'keep' (0..1) of its length from the building end,
+    the end furthest along screen direction 'vec'."""
+    w, h, xo, yo, raw = e
+    px = [(k % w, k // w) for k, b in enumerate(raw) if b]
+    proj = [x * vec[0] + y * vec[1] for x, y in px]
+    hi, lo = max(proj), min(proj)
+    limit = hi - (hi - lo) * keep
+    data = bytearray(raw)
+    for (x, y), p in zip(px, proj):
+        if p < limit:
+            data[y * w + x] = 0
+    return (w, h, xo, yo, bytes(data))
+
+
+# 56-67 jet bridges from OpenGFX+ Airports as Objects, shortened: pulled in, half out, docked at the
+# aircraft's door; each for a terminal towards NE, SE, SW, NW of the gate.
+JET_VECS = [(2, -1), (2, 1), (-2, 1), (-2, -1)]
+for keep in [0.22, 0.38, 0.52]:
+    for k, idx in enumerate([30, 31, 32, 33]):
+        sprites.append(cut_jetway(aao[idx], JET_VECS[k], keep))
+
+
+def iso_box(lx, ly, lz, cx, cy, top, left, right, stripe=None):
+    """Draw a box of lx * ly * lz world units centred on world (cx, cy), as a sprite placed like a
+    tile sprite (offsets from the tile's north corner). Faces: top, south-west (left), south-east (right)."""
+    from PIL import Image, ImageDraw
+    def scr(x, y, z):
+        return (2 * (y - x) + 40, (x + y) - z + 40)
+    x0, y0 = cx - lx / 2, cy - ly / 2
+    x1, y1 = x0 + lx, y0 + ly
+    img = Image.new('P', (96, 96), 0)
+    d = ImageDraw.Draw(img)
+    d.polygon([scr(x1, y0, 0), scr(x1, y1, 0), scr(x1, y1, lz), scr(x1, y0, lz)], fill=left)    # SW face (x = x1)
+    d.polygon([scr(x0, y1, 0), scr(x1, y1, 0), scr(x1, y1, lz), scr(x0, y1, lz)], fill=right)   # SE face (y = y1)
+    d.polygon([scr(x0, y0, lz), scr(x1, y0, lz), scr(x1, y1, lz), scr(x0, y1, lz)], fill=top)
+    if stripe is not None:
+        d.line([scr(x1, y0 + 0.5, lz * 0.6), scr(x1, y1 - 0.5, lz * 0.6)], fill=stripe)
+        d.line([scr(x0 + 0.5, y1, lz * 0.6), scr(x1 - 0.5, y1, lz * 0.6)], fill=stripe)
+    raw = img.tobytes()
+    xs = [k % 96 for k, b in enumerate(raw) if b]
+    ys = [k // 96 for k, b in enumerate(raw) if b]
+    bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = bx1 - bx0 + 1, by1 - by0 + 1
+    data = bytes(raw[(by0 + y) * 96 + bx0 + x] for y in range(h) for x in range(w))
+    return (w, h, bx0 - 40, by0 - 40, data)
+
+
+# 68-69 apron bus to remote stands, driving along X, Y: white with blue windows. Centred on world (8, 8).
+WHITE, GREY_SIDE, BLUE = nearest((236, 236, 236)), nearest((176, 176, 184)), nearest((72, 108, 168))
+sprites.append(iso_box(8, 3, 4, 8, 8, WHITE, GREY_SIDE, WHITE, BLUE))
+sprites.append(iso_box(3, 8, 4, 8, 8, WHITE, WHITE, GREY_SIDE, BLUE))
+
+# 70 plain asphalt for taxiways, matching the runways: dark grey with a little grain.
+ASPH = [nearest((92, 92, 92)), nearest((100, 100, 100)), nearest((84, 84, 88))]
+b = blank()
+import random
+rnd = random.Random(7)
+for y in range(H):
+    for x in range(W):
+        if abs(x - 31.5) / 2 + abs(y - 15) <= 15.75:
+            b[y * W + x] = ASPH[0] if rnd.random() < 0.7 else ASPH[rnd.randrange(1, 3)]
+sprites.append((W, H, XO, YO, bytes(b)))
 
 
 def compress(data):

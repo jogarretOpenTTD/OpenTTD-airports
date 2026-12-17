@@ -429,6 +429,7 @@ enum class SaveLoadVersion : uint16_t {
 	ModularAirportsV2, ///< Saveload version: 372, airports fork: reserved taxi routes, wind, hangars.
 	ModularAirportsV3, ///< Saveload version: 373, airports fork: perimeter fence.
 	ModularAirportsHub, ///< Saveload version: 374, airports fork: hub airports with departure waves.
+	ModularAirportsWaves, ///< Saveload version: 375, airports fork: departure waves when the gates are full.
 
 	MaxVersion, ///< Highest possible saveload version.
 };

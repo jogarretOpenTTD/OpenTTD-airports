@@ -435,6 +435,9 @@ static void CheckIfAircraftNeedsService(Aircraft *v)
 
 	assert(st != nullptr);
 
+	/* Player-built airports service aircraft at the gate (line maintenance): no hangar trip needed. */
+	if (st->airport.modular && st->airport.HasHangar() && v->current_order.IsType(OT_GOTO_STATION)) return;
+
 	/* only goto depot if the target airport has a depot */
 	if (st->airport.HasHangar() && CanVehicleUseStation(v, st)) {
 		v->current_order.MakeGoToDepot(st->index, OrderDepotTypeFlag::Service);
@@ -2140,7 +2143,8 @@ static constexpr uint MODULAR_HOLD_TILES = 4;     ///< Size of the holding patte
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< Takeoff rolls are at most this many times the runway an aircraft needs (landing rolls twice).
-static constexpr uint MODULAR_TRAIL_TILES = 8; ///< The next aircraft may start its final approach when the one ahead is this close to its exit.
+static constexpr uint MODULAR_TRAIL_TILES = 8;
+static constexpr uint MODULAR_CROSS_BEFORE_FINAL = 6; ///< Aircraft may cross a runway while the one landing is at least this far out. ///< The next aircraft may start its final approach when the one ahead is this close to its exit.
 static constexpr uint16_t MODULAR_WAIT_REROUTE = 600;  ///< Watchdog: ticks waiting before trying another gate, hangar or runway.
 static constexpr uint16_t MODULAR_WAIT_GHOST = 2400;   ///< Watchdog: ticks waiting before squeezing past other aircraft, if the airport is jammed.
 static constexpr uint16_t MODULAR_WAIT_GHOST_ALWAYS = 10000; ///< Watchdog: ticks waiting before squeezing past other aircraft, even at a busy airport.
@@ -2695,6 +2699,27 @@ struct ModularDistanceCache {
 };
 static std::unordered_map<uint16_t, ModularDistanceCache> _modular_distances;
 
+/** Extra cost of a taxiway tile driven in the left lane of a two-lane taxiway. */
+static constexpr uint MODULAR_LEFT_LANE_COST = 2;
+
+/**
+ * Is an aircraft on \a t driving in direction \a dir in the left lane of a two-lane taxiway?
+ * That is: on its right runs a parallel taxiway lane (a taxiway tile beside it, and beside the next tile too).
+ * @param st The airport.
+ * @param t The tile.
+ * @param dir Direction of travel.
+ * @return \c true if it should rather use the other lane.
+ */
+static bool IsModularLeftLane(const Station *st, TileIndex t, DiagDirection dir)
+{
+	if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Taxiway) return false;
+	TileIndex right = TileAddByDiagDir(t, ChangeDiagDir(dir, DiagDirDiff::Right90));
+	TileIndex ahead = TileAddByDiagDir(t, dir);
+	TileIndex ahead_right = TileAddByDiagDir(right, dir);
+	auto is_lane = [&](TileIndex x) { return IsValidTile(x) && IsModularAirportTileOf(x, st->index) && GetAirportPiece(x) == AirportPiece::Taxiway; };
+	return is_lane(right) && is_lane(ahead) && is_lane(ahead_right);
+}
+
 /**
  * Taxi distances from every tile of a modular airport to \a goal (cached).
  * Aircraft taxi over taxiways and runways (runways are avoided where possible);
@@ -2745,7 +2770,11 @@ static const std::vector<uint16_t> &ModularTaxiDistances(const Station *st, Tile
 			if (!CanModularTaxiBetween(st, t, n)) continue;
 			int ni = index(n);
 			if (ni < 0) continue;
-			uint nd = std::min<uint>(UINT16_MAX - 1, d + ((GetAirportPiece(n) == AirportPiece::Runway) ? MODULAR_RUNWAY_TILE_COST : 1));
+			uint step = (GetAirportPiece(n) == AirportPiece::Runway) ? MODULAR_RUNWAY_TILE_COST : 1;
+			/* Keep right: on a two-lane taxiway, driving in the left lane costs extra, so the two
+			 * directions use different lanes and don't meet head-on. */
+			if (IsModularLeftLane(st, n, ReverseDiagDir(dir))) step += MODULAR_LEFT_LANE_COST;
+			uint nd = std::min<uint>(UINT16_MAX - 1, d + step);
 			if (nd < dist[ni]) {
 				dist[ni] = static_cast<uint16_t>(nd);
 				queue.emplace(nd, n.base());
@@ -2891,6 +2920,32 @@ static bool ShouldModularSqueezePast(const Aircraft *v, const Station *st)
 }
 
 /**
+ * May a crossing aircraft use \a crossing although \a user is on the runway? When \a user rolls away
+ * from it (it already passed the crossing on its takeoff run or rollout and won't come back), or is still
+ * far out on final.
+ * @param user Aircraft using the runway.
+ * @param rwy The runway being crossed.
+ * @param crossing The tile of the runway that would be crossed.
+ * @return \c true if the crossing is behind \a user.
+ */
+static bool IsModularBehindRunwayUser(const Aircraft *user, const ModularRunway &rwy, TileIndex crossing)
+{
+	ModularPhase phase = GetModularPhase(user);
+	/* An aircraft still well out on final: there is time to cross first. If the crossing aircraft isn't
+	 * clear by short final, the landing one goes around. */
+	if (phase == ModularPhase::Final) return DistanceManhattan(TileVirtXY(user->x_pos, user->y_pos), user->modular_runway) >= MODULAR_CROSS_BEFORE_FINAL;
+	if (phase != ModularPhase::TakeoffRoll && phase != ModularPhase::Rollout) return false;
+	if (DiagDirToAxis(user->modular_runway_dir) != rwy.axis) return false;
+	TileIndex pos = TileVirtXY(user->x_pos, user->y_pos);
+	if (!rwy.Contains(pos)) return false;
+	int at = static_cast<int>(GetRunwayIndex(rwy, pos));
+	int cross = static_cast<int>(GetRunwayIndex(rwy, crossing));
+	bool forward = user->modular_runway_dir == AxisToDiagDir(rwy.axis);
+	/* At least two tiles behind it, so the crossing aircraft doesn't brush its tail. */
+	return forward ? cross <= at - 2 : cross >= at + 2;
+}
+
+/**
  * Try to reserve the next stretch of a taxi route towards \a goal: up to the point just before the
  * route next enters a runway, or all the way to \a goal. When the aircraft is waiting just before a
  * runway, the stretch includes the runway tiles, but only if nobody uses that runway.
@@ -2943,7 +2998,7 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 				}
 			} else {
 				for (const auto &[other, id] : tr.runway_users) {
-					if (id != v->index && RunwaysOverlap(other, *rwy)) {
+					if (id != v->index && RunwaysOverlap(other, *rwy) && !IsModularBehindRunwayUser(Aircraft::Get(id), *rwy, route[i])) {
 						v->modular_waits_for = id;
 						Debug(Facility::Misc, Severity::Debug2, "[modapt] wait {} phase {}: crossing runway at {}x{} in use by {}", v->unitnumber, v->modular_phase, TileX(route[i]), TileY(route[i]), Vehicle::Get(id)->unitnumber);
 						return ModularReserve::Blocked;
@@ -3684,7 +3739,9 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			SetModularPhase(v, ModularPhase::Rollout);
 			v->modular_target = ChooseModularRunwayExit(v, st, *rwy);
 			AircraftLandAirplane(v);
-			if (v->NeedsAutomaticServicing()) {
+			/* Aircraft stopping at a gate here get their service there; others visit a hangar. */
+			bool gate_service = st->airport.HasHangar() && v->current_order.IsType(OT_GOTO_STATION) && v->current_order.GetDestination() == st->index;
+			if (!gate_service && v->NeedsAutomaticServicing()) {
 				AutoRestoreBackup cur_company(_current_company, v->owner);
 				Command<Commands::SendVehicleToDepot>::Do(DoCommandFlag::Execute, v->index, DepotCommandFlag::Service, {});
 			}
@@ -3754,6 +3811,9 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			if (ModularTaxiTowards(v, st, v->modular_target, Direction::Invalid)) {
 				SetModularPhase(v, ModularPhase::AtGate);
 				v->modular_hold = GetModularTurnaround(v); // Servicing, deplaning and boarding take a while.
+				/* Line maintenance: at an airport with a hangar the aircraft is serviced at the gate during its
+				 * turnaround, so the hangars aren't swamped by every aircraft due for a service. */
+				if (st->airport.HasHangar()) VehicleServiceInDepot(v);
 				AircraftEntersTerminal(v);
 			}
 			break;

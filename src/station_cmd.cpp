@@ -3077,8 +3077,14 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 		return cost;
 	}
 
-	Command<Commands::ClearArea>::Do(flags, end, tile, false);
-	CommandCost level = ExtractCommandCost(Command<Commands::LevelLand>::Do(flags, end, tile, false, LevelMode::Level));
+	/* Level the corners of all tiles, including the far corners of the last row and column; clear that
+	 * edge too, or something standing there (a tree, a fence) keeps a corner from moving. */
+	TileIndex level_end = TileAddXY(tile, w, h);
+	Command<Commands::ClearArea>::Do(flags, level_end, tile, false);
+	/* First check that the company may move that much earth now, so we don't leave half an airport. */
+	CommandCost level_test = ExtractCommandCost(Command<Commands::LevelLand>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute), level_end, tile, false, LevelMode::Level));
+	if (level_test.Failed() && level_test.GetErrorMessage() == STR_ERROR_TERRAFORM_LIMIT_REACHED) return level_test;
+	CommandCost level = ExtractCommandCost(Command<Commands::LevelLand>::Do(flags, level_end, tile, false, LevelMode::Level));
 	if (level.Succeeded()) cost.AddCost(level.GetCost()); // "Already flat" is fine.
 
 	StationID st_id = StationID::Invalid();
@@ -3089,6 +3095,7 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 		CommandCost ret = Command<Commands::BuildAirportPiece>::Do(flags, b, a, op.piece, any ? st_id : StationID::Invalid(), false);
 		if (ret.Failed()) {
 			if (!any) return ret; // The first runway can't be built: give up.
+			Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport: piece {} at {}x{}-{}x{} not built: {}", op.piece, TileX(a), TileY(a), TileX(b), TileY(b), ret.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(ret.GetErrorMessage()));
 			continue;
 		}
 		cost.AddCost(ret.GetCost());
@@ -3101,6 +3108,7 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 		Station *st = Station::Get(st_id);
 		st->airport.modular_fenced = true;
 		st->airport.modular_hub = (template_id == to_underlying(AirportTemplate::AtlantaStyle)) ? 30 : 0;
+		Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport {}: {} runways, area {}x{} at {}x{}", template_id, FindModularRunways(st).size(), st->airport.w, st->airport.h, TileX(st->airport.tile), TileY(st->airport.tile));
 	}
 	return cost;
 }

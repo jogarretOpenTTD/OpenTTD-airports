@@ -12,6 +12,7 @@
 #include "aircraft.h"
 #include "timer/timer_game_tick.h"
 #include "viewport_func.h"
+#include "texteff.hpp"
 #include "modular_airport.h"
 #include <queue>
 #include "landscape.h"
@@ -2138,7 +2139,8 @@ static constexpr uint MODULAR_CLIMB_TILES = 10;   ///< Distance past the lift-of
 static constexpr uint MODULAR_HOLD_TILES = 4;     ///< Size of the holding pattern.
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
-static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< Takeoff and landing rolls are at most this many times the runway an aircraft needs.
+static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< Takeoff rolls are at most this many times the runway an aircraft needs (landing rolls twice).
+static constexpr uint MODULAR_TRAIL_TILES = 8; ///< The next aircraft may start its final approach when the one ahead is this close to its exit.
 static constexpr uint16_t MODULAR_WAIT_REROUTE = 600;  ///< Watchdog: ticks waiting before trying another gate, hangar or runway.
 static constexpr uint16_t MODULAR_WAIT_GHOST = 2400;   ///< Watchdog: ticks waiting before squeezing past other aircraft, if the airport is jammed.
 static constexpr uint16_t MODULAR_WAIT_GHOST_ALWAYS = 10000; ///< Watchdog: ticks waiting before squeezing past other aircraft, even at a busy airport.
@@ -2303,7 +2305,7 @@ static uint GetModularLandingRoll(const Aircraft *v, uint len)
 {
 	uint frac = 51 + GetModularHeaviness(v) * 77 / 256; // 20% .. 50%, in 1/256ths.
 	uint need = GetModularRunwayNeed(v);
-	uint roll = std::max(need, std::min(len * frac / 256, need * MODULAR_MAX_ROLL_FACTOR));
+	uint roll = std::max(need, std::min(len * frac / 256, need * 2));
 	return std::min(roll, len - 1);
 }
 
@@ -2567,10 +2569,10 @@ static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunwa
 		const Aircraft *a = Aircraft::Get(id);
 		if (GetModularPhase(a) == ModularPhase::Rollout && a->modular_runway == threshold && IsValidTile(a->modular_target) &&
 				a->modular_target != rwy.GetTile(0) && a->modular_target != rwy.GetTile(rwy.length - 1) &&
-				DistanceManhattan(TileVirtXY(a->x_pos, a->y_pos), a->modular_target) <= 4) {
-			continue; // About to turn off.
+				DistanceManhattan(TileVirtXY(a->x_pos, a->y_pos), a->modular_target) <= MODULAR_TRAIL_TILES) {
+			continue; // About to turn off: it will be gone by the time we touch down, or we go around.
 		}
-		Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: runway in use by {} phase {}", v->unitnumber, a->unitnumber, a->modular_phase);
+		Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: runway {}x{} in use by {} phase {}", v->unitnumber, TileX(v->modular_runway), TileY(v->modular_runway), a->unitnumber, a->modular_phase);
 		return false;
 	}
 	/* There must be a free exit to turn off at. */
@@ -3165,8 +3167,9 @@ struct ModularRunwayRoles {
 /**
  * Work out which runways are for arrivals and which for departures.
  * Runways parallel to the longest runway form the main group. With one runway it does both; with two,
- * the longest is for arrivals; with three or more, the outer two are for arrivals and the inner ones for
- * departures, like big hubs with parallel runways. Runways in other directions are for departures.
+ * the longest is for arrivals; with three or four, the outer two are for arrivals and the inner ones for
+ * departures, like big hubs with parallel runways; with five or more, like Atlanta, the second and third
+ * take off and all others land. Runways in other directions are for departures.
  * @param st The airport.
  * @return The roles.
  */
@@ -3199,10 +3202,13 @@ static ModularRunwayRoles GetModularRunwayRoles(const Station *st)
 		bool first_longer = group[0].length >= group[1].length;
 		roles.arrivals.push_back(group[first_longer ? 0 : 1]);
 		roles.departures.push_back(group[first_longer ? 1 : 0]);
-	} else {
+	} else if (group.size() <= 4) {
 		roles.arrivals.push_back(group.front());
 		roles.arrivals.push_back(group.back());
 		for (size_t i = 1; i + 1 < group.size(); i++) roles.departures.push_back(group[i]);
+	} else {
+		/* Five or more, like Atlanta: two runways for departures, all others land. */
+		for (size_t i = 0; i < group.size(); i++) (i == 1 || i == 2 ? roles.departures : roles.arrivals).push_back(group[i]);
 	}
 	return roles;
 }
@@ -3571,9 +3577,29 @@ static void UpdateModularWind(Station *st)
 	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} wind change at station {}: {} -> {}", TimerGameTick::counter, st->index, old_wind, st->airport.modular_wind);
 }
 
+/**
+ * Announce a hub's departure wave as it starts, with a floating text over the airport.
+ * @param st The airport.
+ */
+static void AnnounceModularDepartureWave(Station *st)
+{
+	if (GetModularTicksToNextWave(st) != 0 || st->airport.modular_wave_announced + MODULAR_BANK_WINDOW > TimerGameTick::counter) return;
+	st->airport.modular_wave_announced = TimerGameTick::counter;
+	uint flights = 0;
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a->targetairport == st->index && a->modular_phase == to_underlying(ModularPhase::AtGate)) flights++;
+	}
+	if (flights == 0) return;
+	TileIndex centre = st->airport.GetCentreTile();
+	Point pt = RemapCoords(TileX(centre) * TILE_SIZE + TILE_SIZE / 2, TileY(centre) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(centre));
+	AddTextEffect(GetEncodedString(STR_AIRPORT_DEPARTURE_WAVE, flights), pt.x, pt.y, Ticks::DAY_TICKS * 3, TextEffectMode::Rising);
+	SetWindowDirty(WindowClass::StationView, st->index);
+}
+
 static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 {
 	UpdateModularWind(st);
+	AnnounceModularDepartureWave(st);
 	switch (GetModularPhase(v)) {
 		case ModularPhase::None:
 			if (v->state == HANGAR) {

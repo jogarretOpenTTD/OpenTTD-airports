@@ -1,0 +1,7 @@
+# Map 128x128, seed 3. The ready-made Los Angeles-style airport with two ready-made regional airports; 44 planes.
+dbg_airport_piece 30 30 30 30 22
+dbg_airport_piece 70 105 70 105 21
+dbg_airport_piece 92 85 92 85 21
+dbg_air_test 92 106 40 30 20
+dbg_air_test 114 86 40 30 20
+dbg_air_test 114 86 40 30 4 MAIL

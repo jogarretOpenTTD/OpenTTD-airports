@@ -150,3 +150,23 @@ people mover, then real passenger transfers between concourses; service vehicles
   go-arounds on short final), holding aircraft head in as soon as the runway is free and first come is
   first served, takeoff and landing rolls capped at three times what an aircraft needs on very long runways.
 - Fix: player-built airports counted as "short strip" small airports, so fast jets could crash while braking.
+
+## v7: the busy-hub round
+
+- Departures: each aircraft picks the departure runway entry with the shortest taxi plus queue, and may
+  enter a departure runway at an intersection when enough runway is left for its full takeoff run.
+- Arrivals: Atlanta-style runway roles with five or more parallel runways (second and third take off, the
+  rest land); idle departure runways take arrivals; holding aircraft head in as soon as the runway frees
+  up, in the order they started holding, each in its own holding slot; next aircraft may start final as
+  the one ahead nears its exit (go-around if the runway isn't clear on short final).
+- Taxiing: keep-right lanes on two-lane taxiways; crossing a runway is allowed behind an aircraft rolling
+  away or ahead of one still far out on final.
+- Line maintenance: at airports with a hangar, aircraft are serviced at the gate during their turnaround,
+  instead of all queueing for the hangars.
+- Pushback: a tug pushes aircraft back out of the gate. Cargo stands get cargo trains; freighters turn
+  around 50% longer.
+- Hub info in the airport window (gates, cargo stands, aircraft parked, next departure wave) and a
+  floating "Departure wave: N flights" over the hub when a wave starts.
+- Ready-made Los Angeles-style airport: two runway pairs around a horseshoe of terminals (75 gates).
+- Ready-made airports clear and level a one-tile edge too, and refuse to start if the company can't move
+  enough earth right now (terraform limit) instead of leaving half an airport.

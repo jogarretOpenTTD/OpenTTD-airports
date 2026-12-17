@@ -3085,6 +3085,7 @@ STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP                                :{BLACK}Click a 
 STR_TOOLBAR_AIRCRAFT_READY                                      :{BLACK}Ready-made
 STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP                              :{BLACK}Place a ready-made player-built airport. It is built from the normal pieces, so you can change it afterwards
 STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates (60 x 26)
+STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-style airport: 4 runways, 75 gates in a horseshoe (56 x 33)
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
 STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub, departure wave every {NUM} days: {GREEN}departure wave now

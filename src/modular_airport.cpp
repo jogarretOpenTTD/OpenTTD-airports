@@ -245,6 +245,44 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({20, 0, 20, 0, TOWER});
 			break;
 
+		case AirportTemplate::LosAngelesStyle: {
+			/* Inspired by Los Angeles: a runway pair north and south (outer ones land, inner ones take off) and
+			 * a horseshoe of terminals between them, open to the east, with a cargo apron and hangars. */
+			width = 56;
+			height = 33;
+			const uint8_t L = 1, R = 54;
+			const uint8_t connectors[] = {1, 9, 17, 25, 33, 41, 49, 54};
+			auto row = [&](uint8_t y, uint8_t piece) { ops.push_back({L, y, R, y, piece}); };
+			auto links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
+			/* North runway pair. */
+			row(0, RWY); links(1); row(2, TWY); links(3);
+			row(4, RWY); links(5); row(6, TWY); row(7, TWY);
+			/* Two-lane taxiways down the west and east sides of the terminal area. */
+			ops.push_back({5, 8, 6, 26, TWY});
+			ops.push_back({46, 8, 47, 26, TWY});
+			/* North arm of the horseshoe: gates on the inside, along the inner taxiway. */
+			ops.push_back({10, 8, 43, 8, TERM});
+			ops.push_back({10, 9, 43, 9, GATE});
+			ops.push_back({7, 10, 45, 10, TWY});
+			/* West end: the international terminal. */
+			ops.push_back({7, 12, 8, 20, TERM});
+			ops.push_back({9, 12, 9, 20, GATE});
+			ops.push_back({10, 11, 10, 21, TWY});
+			ops.push_back({7, 22, 45, 22, TWY});
+			ops.push_back({28, 11, 28, 11, TOWER});
+			/* South arm: gates on the outside, along the south taxiways. */
+			ops.push_back({12, 23, 43, 23, TERM});
+			row(25, TWY); row(26, TWY);
+			ops.push_back({12, 24, 43, 24, GATE});
+			for (uint8_t x : {49, 51, 53}) ops.push_back({x, 24, x, 24, HGR});
+			/* Cargo apron by the west taxiways. */
+			ops.push_back({4, 12, 4, 20, CARGO_STAND});
+			ops.push_back({3, 12, 3, 20, CARGO_BLDG});
+			/* South runway pair. */
+			links(27); row(28, RWY); links(29); row(30, TWY); links(31); row(32, RWY);
+			break;
+		}
+
 		default:
 			width = height = 0;
 			break;

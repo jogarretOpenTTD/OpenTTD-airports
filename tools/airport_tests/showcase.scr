@@ -1,13 +1,25 @@
-# Map 128x128, seed 3. The showcase: a ready-made Atlanta-style hub (departure wave every 60 days) and four
-# ready-made regional airports, with 80 passenger planes and 4 mail planes flying between them.
-dbg_airport_piece 20 20 20 20 20
-dbg_airport_piece 30 20 30 20 12
-dbg_airport_piece 70 105 70 105 21
-dbg_airport_piece 60 70 60 70 21
-dbg_airport_piece 92 56 92 56 21
-dbg_airport_piece 92 85 92 85 21
-dbg_air_test 92 106 30 20 22
-dbg_air_test 82 71 30 20 22
-dbg_air_test 114 57 30 20 14
-dbg_air_test 114 57 30 20 4 MAIL
-dbg_air_test 114 86 30 20 18
+# Map 256x256, seed 21, flat land, more and larger towns, cargodist for passengers and mail.
+# The showcase: a ready-made Atlanta-style hub (departure wave every 60 days) in the middle, a ready-made
+# Los Angeles-style airport and eight ready-made regional airports around it; 114 passenger planes and 6 mail planes.
+dbg_airport_piece 98 115 98 115 20
+dbg_airport_piece 110 115 110 115 12
+dbg_airport_piece 40 40 40 40 21
+dbg_airport_piece 110 40 110 40 21
+dbg_airport_piece 180 40 180 40 21
+dbg_airport_piece 200 120 200 120 21
+dbg_airport_piece 180 200 180 200 21
+dbg_airport_piece 125 205 125 205 21
+dbg_airport_piece 50 160 50 160 21
+dbg_airport_piece 30 100 30 100 21
+dbg_airport_piece 160 150 160 150 22
+dbg_air_test 62 41 108 115 13
+dbg_air_test 132 41 108 115 13
+dbg_air_test 202 41 108 115 13
+dbg_air_test 222 121 108 115 13
+dbg_air_test 202 201 108 115 13
+dbg_air_test 147 206 108 115 13
+dbg_air_test 72 161 108 115 13
+dbg_air_test 52 101 108 115 13
+dbg_air_test 209 174 108 115 10
+dbg_air_test 132 41 108 115 3 MAIL
+dbg_air_test 147 206 108 115 3 MAIL

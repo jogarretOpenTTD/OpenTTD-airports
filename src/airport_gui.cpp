@@ -212,6 +212,7 @@ struct BuildAirToolbarWindow : Window {
 				}
 				DropDownList list;
 				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA, to_underlying(AirportTemplate::AtlantaStyle)));
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_LOS_ANGELES, to_underlying(AirportTemplate::LosAngelesStyle)));
 				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_REGIONAL, to_underlying(AirportTemplate::Regional)));
 				ShowDropDownList(this, std::move(list), -1, WID_AT_READY);
 				break;

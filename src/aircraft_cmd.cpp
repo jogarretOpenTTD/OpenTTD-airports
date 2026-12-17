@@ -3689,10 +3689,15 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				v->modular_hold = 0;
 			}
 			if (v->modular_hold != 0) {
-				/* Holding: fly a leg out to the side and come back to the approach fix. */
-				TileIndexDiffC side = TileIndexDiffCByDiagDir(ChangeDiagDir(v->modular_runway_dir, DiagDirDiff::Right90));
-				fx += side.x * static_cast<int>(MODULAR_HOLD_TILES * TILE_SIZE);
-				fy += side.y * static_cast<int>(MODULAR_HOLD_TILES * TILE_SIZE);
+				/* Holding: fly a leg out to the side and come back to the approach fix. Each aircraft has its own
+				 * slot in the holding area (left or right, nearer or further out), so they don't all stack up. */
+				uint slot = v->index.base() % 8;
+				DiagDirDiff turn = (slot % 2 == 0) ? DiagDirDiff::Right90 : DiagDirDiff::Left90;
+				TileIndexDiffC side = TileIndexDiffCByDiagDir(ChangeDiagDir(v->modular_runway_dir, turn));
+				int out = static_cast<int>((MODULAR_HOLD_TILES + 2 * (slot / 2)) * TILE_SIZE);
+				int further = static_cast<int>((slot / 2) * 2 * TILE_SIZE);
+				fx += side.x * out + back.x * further;
+				fy += side.y * out + back.y * further;
 			}
 			AirportMovingData amd = MakeModularTarget(st, fx, fy, {AirportMovingDataFlag::NoSpeedClamp, AirportMovingDataFlag::SlowTurn});
 			if (!AircraftController(v, &amd)) break;

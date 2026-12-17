@@ -17,9 +17,11 @@ setup didn't fail.
 | no_gate | An airport without gates: aircraft are reported lost, no crash |
 | hub_waves | A hub: most pushbacks must happen in departure waves |
 | ready_made | The ready-made Atlanta-style hub with three ready-made regional airports |
+| los_angeles | The ready-made Los Angeles-style airport with two ready-made regional airports |
 | big_hub | Three-runway hub plus a regional airport, 36 planes |
 
-`make_showcase.sh <openttd> <out.sav> [ticks]` builds the showcase save from `showcase.scr`.
+`make_showcase.sh <openttd> <out.sav> [ticks]` builds the showcase save from `showcase.scr` on a flat
+256x256 map, timed so that a departure wave is about to leave the hub.
 
 Debug output: `-d misc=5` logs phase changes (`[modapt] t <tick> aircraft ...`), watchdog actions and
 lost aircraft; `-d misc=6` adds why each waiting aircraft waits.

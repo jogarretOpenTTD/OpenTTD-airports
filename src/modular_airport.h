@@ -52,6 +52,7 @@ enum class TerminalStyle : uint8_t {
 enum class AirportTemplate : uint8_t {
 	AtlantaStyle, ///< Five parallel runways, seven concourses, cargo apron, hangars: a big hub.
 	Regional, ///< One runway, a terminal with twelve gates, a cargo corner and a hangar.
+	LosAngelesStyle, ///< Two pairs of parallel runways around a horseshoe of terminals.
 	End,
 };
 

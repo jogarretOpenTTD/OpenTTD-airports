@@ -189,3 +189,14 @@ people mover, then real passenger transfers between concourses; service vehicles
 - Not done yet: the plane train along the concourses and the rail link into the airport station.
 - Known limit: in the demo the hub lands about 9 aircraft per 1000 ticks, so waves still mostly go on the
   time limit with ~40–55% of the gates taken. Arrival-runway throughput is the next thing to improve.
+
+## v9: hub throughput and nicer concourses
+
+- Landing aircraft brake for the first usable exit (about the runway they need) and roll out faster;
+  the Atlanta-style arrival runways have an exit every four tiles.
+- Big hubs (five or more parallel runways): the outermost runways land, the inner ones take off, and
+  departure runways no longer take landings (they lie between the arrival runways and the gates).
+- Departures wait briefly for aircraft that are queuing to cross their runway.
+- Hub banks: gates already assigned to aircraft taxiing in count as taken, so a bank can reach 85%.
+- Concourses redrawn: concrete ground floor, glass upper floor, white fascia with company stripe,
+  roof with a skylight ridge and rooftop plant.

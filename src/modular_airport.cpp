@@ -210,8 +210,11 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* Built from north to south, so every piece joins what is already there. */
 			auto row = [&](uint8_t y, uint8_t piece) { ops.push_back({L, y, R, y, piece}); };
 			auto links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
+			/* The arrival runways get an exit every four tiles, so landing aircraft clear them quickly. */
+			const uint8_t extra_exits[] = {5, 13, 21, 29, 37, 45, 53};
+			auto exits = [&](uint8_t y) { for (uint8_t x : extra_exits) ops.push_back({x, y, x, y, TWY}); };
 			/* North pair: arrivals on the outer runway, departures on the inner one. */
-			row(0, RWY); links(1); row(2, TWY); links(3);
+			row(0, RWY); links(1); exits(1); row(2, TWY); links(3);
 			row(4, RWY); links(5); row(6, TWY); row(7, TWY);
 			/* Concourses T and A to E, two taxi lanes between each. */
 			ops.push_back({1, 8, 2, 13, TWY});
@@ -237,7 +240,7 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({42, 13, 48, 13, CARGO_STAND});
 			ops.push_back({42, 12, 48, 12, CARGO_BLDG});
 			links(16); row(17, RWY); links(18); row(19, TWY); links(20);
-			row(21, RWY); links(22); row(23, TWY); links(24); row(25, RWY);
+			row(21, RWY); links(22); row(23, TWY); links(24); exits(24); row(25, RWY);
 			break;
 		}
 

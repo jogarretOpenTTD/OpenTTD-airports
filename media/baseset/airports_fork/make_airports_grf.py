@@ -119,46 +119,120 @@ for idx in [1, 2, 3, 4, 30, 31, 32, 33, 72, 73, 74, 75]:
     sprites.append(aao[idx])
 
 
-# 22-37 concourse: one continuous glass building; + neighbour mask (1 NE, 2 SE, 4 SW, 8 NW) leaves out
-# the roof trim on joined edges, so dragged-out concourses read as one long building.
+# 22-37 concourse: one continuous building with a concrete ground floor, a glass upper floor with
+# mullions, a white fascia with a company-coloured stripe, and a roof with a skylight ridge and plant.
+# + neighbour mask (1 NE, 2 SE, 4 SW, 8 NW): joined edges get no parapet and the skylight runs through,
+# so dragged-out concourses read as one long building.
 from PIL import Image, ImageDraw
-GLASS = nearest((96, 148, 196))
-GLASS_DARK = nearest((56, 100, 152))
-FRAME = nearest((228, 228, 228))
-FRAME_DARK = nearest((168, 168, 168))
-ROOF = nearest((150, 152, 150))
-ROOF_LIGHT = nearest((182, 184, 182))
+_pal_cache = {}
+
+
+def to_index(rgb):
+    if rgb not in _pal_cache:
+        _pal_cache[rgb] = nearest(rgb)
+    return _pal_cache[rgb]
+
+
+def shade(c, f):
+    return tuple(max(0, min(255, int(round(x * f)))) for x in c)
+
+
 CC_LIGHT, CC_DARK = 202, 199  # company colour range (recoloured in game)
-BH = 20  # building height in pixels
+BH = 22  # building height in pixels
+GF = 6   # ground floor height
+FASCIA = 3
+CONCRETE = (196, 192, 182)
+GLASS_TOP, GLASS_BOT = (132, 178, 214), (64, 108, 156)
+MULLION = (176, 196, 212)
+FASCIA_C = (236, 236, 232)
+ROOF_C = (168, 170, 166)
+PARAPET = (210, 210, 206)
+SKY = (110, 160, 200)
+PLANT = (124, 126, 122)
+
+
+def iso(u, v, h):
+    """Tile-local (u along X 0..16, v along Y 0..16) at height h (pixels above the ground) -> image xy."""
+    return (31.5 + 2 * (v - u), u + v + BH - h)
+
+
 for mask in range(16):
-    img = Image.new('P', (64, 32 + BH + 1), 0)
-    d = ImageDraw.Draw(img)
-    T, R, B, L = (31.5, 0), (63.5, 16), (31.5, 32), (-0.5, 16)
-    def dn(p, k=BH):
-        return (p[0], p[1] + k)
-    # Front faces: SW face (left) and SE face (right).
-    d.polygon([L, B, dn(B), dn(L)], fill=GLASS_DARK)
-    d.polygon([B, R, dn(R), dn(B)], fill=GLASS)
-    # Window frames: horizontal floor lines and vertical mullions.
-    for k in (0, 7, 14, BH):
-        d.line([dn(L, k), dn(B, k)], fill=FRAME_DARK)
-        d.line([dn(B, k), dn(R, k)], fill=FRAME)
-    for i in range(0, 33, 4):
-        x = i
-        d.line([(x, 16 + x / 2), (x, 16 + x / 2 + BH)], fill=FRAME_DARK)
-        d.line([(32 + i, 32 - i / 2), (32 + i, 32 - i / 2 + BH)], fill=FRAME)
+    W2, H2 = 64, 32 + BH + 1
+    rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
+    alpha = Image.new('L', (W2, H2), 0)
+    d, a = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    cc = {}  # pixels to recolour with company colour
+
+    def poly(pts, colour):
+        d.polygon(pts, fill=colour)
+        a.polygon(pts, fill=255)
+
+    # Walls: SW face (left, u=16 side... the face from L to B is the v=16 edge) and SE face (u=16 edge).
+    # Left face: points along v from 0..16 at u=16? Use the visible faces: v=16 (SW) and u=16 (SE)? In this
+    # projection L=(0,16)->(u=16,v=0)... keep it simple: left face spans iso(16,0)->iso(16,16), right face iso(16,16)->iso(0,16).
+    for face, (p, q), light in (('left', ((16, 0), (16, 16)), 0.82), ('right', ((16, 16), (0, 16)), 1.0)):
+        # Ground floor.
+        poly([iso(*p, 0), iso(*q, 0), iso(*q, GF), iso(*p, GF)], shade(CONCRETE, light))
+        # Glass, with a vertical gradient.
+        for h in range(GF, BH - FASCIA):
+            t = (h - GF) / max(1, BH - FASCIA - GF - 1)
+            c = tuple(int(GLASS_BOT[k] + (GLASS_TOP[k] - GLASS_BOT[k]) * t) for k in range(3))
+            poly([iso(*p, h), iso(*q, h), iso(*q, h + 1), iso(*p, h + 1)], shade(c, light))
+        # Fascia.
+        poly([iso(*p, BH - FASCIA), iso(*q, BH - FASCIA), iso(*q, BH), iso(*p, BH)], shade(FASCIA_C, light))
+        # Mullions and a transom.
+        for k in range(1, 6):
+            f = k / 6
+            m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+            d.line([iso(*m, GF), iso(*m, BH - FASCIA - 1)], fill=shade(MULLION, light))
+        d.line([iso(*p, GF + 7), iso(*q, GF + 7)], fill=shade(MULLION, light * 0.95))
+        # Doors / windows in the ground floor.
+        for k in (1, 4):
+            f0, f1 = k / 6, (k + 0.8) / 6
+            m0 = (p[0] + (q[0] - p[0]) * f0, p[1] + (q[1] - p[1]) * f0)
+            m1 = (p[0] + (q[0] - p[0]) * f1, p[1] + (q[1] - p[1]) * f1)
+            poly([iso(*m0, 1), iso(*m1, 1), iso(*m1, 4), iso(*m0, 4)], shade((70, 74, 80), light))
+        # Company-coloured stripe under the fascia.
+        cc[face] = (p, q)
     # Roof.
-    d.polygon([T, R, B, L], fill=ROOF)
-    # (No per-tile roof pattern: neighbouring pieces must read as one roof.)
-    # Company-coloured trim on the edges that aren't joined to another concourse piece.
-    edges = {1: (T, R), 2: (R, B), 4: (B, L), 8: (L, T)}  # NE, SE, SW, NW
-    for bit, (a, b) in edges.items():
+    poly([iso(0, 0, BH), iso(16, 0, BH), iso(16, 16, BH), iso(0, 16, BH)], ROOF_C)
+    # Parapet on unjoined edges: NE edge u=0, SE edge v=16, SW edge u=16, NW edge v=0.
+    edges = {1: ((0, 0), (0, 16)), 2: ((0, 16), (16, 16)), 4: ((16, 16), (16, 0)), 8: ((16, 0), (0, 0))}
+    for bit, (p, q) in edges.items():
         if not mask & bit:
-            d.line([a, b], fill=CC_LIGHT, width=2)
-            if bit in (2, 4):
-                d.line([dn(a, 1), dn(b, 1)], fill=CC_DARK)
-    data = bytes(img.tobytes())
-    sprites.append((64, 32 + BH + 1, -31, -BH, data))
+            d.line([iso(*p, BH), iso(*q, BH)], fill=PARAPET)
+    # Skylight ridge along the building's long axis (the axis of its joined neighbours; along Y by default).
+    along_x = bool(mask & 5) and not (mask & 10)
+    if along_x:
+        poly([iso(0, 6.5, BH), iso(16, 6.5, BH), iso(16, 9.5, BH), iso(0, 9.5, BH)], SKY)
+        d.line([iso(0, 8, BH), iso(16, 8, BH)], fill=shade(SKY, 1.25))
+    else:
+        poly([iso(6.5, 0, BH), iso(9.5, 0, BH), iso(9.5, 16, BH), iso(6.5, 16, BH)], SKY)
+        d.line([iso(8, 0, BH), iso(8, 16, BH)], fill=shade(SKY, 1.25))
+    # A small rooftop plant box away from the skylight.
+    bu, bv = (11, 3) if not along_x else (3, 11)
+    s, hh = 3, 3
+    poly([iso(bu + s, bv, BH), iso(bu + s, bv + s, BH), iso(bu + s, bv + s, BH + hh), iso(bu + s, bv, BH + hh)], shade(PLANT, 0.85))
+    poly([iso(bu + s, bv + s, BH), iso(bu, bv + s, BH), iso(bu, bv + s, BH + hh), iso(bu + s, bv + s, BH + hh)], PLANT)
+    poly([iso(bu, bv, BH + hh), iso(bu + s, bv, BH + hh), iso(bu + s, bv + s, BH + hh), iso(bu, bv + s, BH + hh)], shade(PLANT, 1.3))
+
+    data = bytearray(W2 * H2)
+    px, al = rgb.load(), alpha.load()
+    for y in range(H2):
+        for x in range(W2):
+            if al[x, y] > 127:
+                data[y * W2 + x] = to_index(px[x, y])
+    # Company stripe one pixel under the fascia.
+    for face, (p, q) in cc.items():
+        x0, y0 = iso(*p, BH - FASCIA)
+        x1, y1 = iso(*q, BH - FASCIA)
+        n = int(abs(x1 - x0)) + 1
+        for i in range(n + 1):
+            t = i / n
+            x, y = int(x0 + (x1 - x0) * t), int(round(y0 + (y1 - y0) * t))
+            if 0 <= x < W2 and 0 <= y < H2 and data[y * W2 + x]:
+                data[y * W2 + x] = CC_LIGHT if face == 'right' else CC_DARK
+    sprites.append((W2, H2, -31, -BH, bytes(data)))
 
 # 38 cargo stand markings: an orange box outline with a hatched centre (overlay on a stand).
 ORANGE = nearest((228, 128, 24))

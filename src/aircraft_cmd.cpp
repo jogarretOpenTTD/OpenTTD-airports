@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include <map>
+#include <set>
 #include "aircraft.h"
 #include "timer/timer_game_tick.h"
 #include "viewport_func.h"
@@ -643,7 +644,7 @@ void UpdateAircraftCache(Aircraft *v, bool update_range)
 static constexpr uint16_t SPEED_LIMIT_TAXI = 50; ///< Maximum speed of an aircraft while taxiing
 static constexpr uint16_t SPEED_LIMIT_APPROACH = 230; ///< Maximum speed of an aircraft on finals
 static constexpr uint16_t SPEED_LIMIT_BROKEN = 320; ///< Maximum speed of an aircraft that is broken
-static constexpr uint16_t SPEED_LIMIT_ROLLOUT = 240; ///< Player-built airports: speed while rolling out towards a far exit
+static constexpr uint16_t SPEED_LIMIT_ROLLOUT = 400; ///< Player-built airports: speed while rolling out towards a far exit
 static constexpr uint16_t SPEED_LIMIT_HOLD = 425; ///< Maximum speed of an aircraft that flies the holding pattern
 static constexpr uint16_t SPEED_LIMIT_NONE = UINT16_MAX; ///< No environmental speed limit. Speed limit is type dependent
 
@@ -2305,9 +2306,10 @@ static uint GetModularTakeoffRoll(const Aircraft *v, uint len)
  */
 static uint GetModularLandingRoll(const Aircraft *v, uint len)
 {
-	uint frac = 51 + GetModularHeaviness(v) * 77 / 256; // 20% .. 50%, in 1/256ths.
+	/* Pilots brake to make the first usable exit: a bit more than the runway the aircraft needs, a little
+	 * more for heavy ones, whatever the runway's length. */
 	uint need = GetModularRunwayNeed(v);
-	uint roll = std::max(need, std::min(len * frac / 256, need * 2));
+	uint roll = need + need * GetModularHeaviness(v) / 1024;
 	return std::min(roll, len - 1);
 }
 
@@ -2557,6 +2559,7 @@ static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, c
 static std::map<uint32_t, uint64_t> _modular_crossing_demand;
 /** Ticks aircraft wait to cross a runway before the tower holds the next arrival to let them across. */
 static constexpr uint64_t MODULAR_CROSSING_GAP_AFTER = 40;
+static constexpr uint64_t MODULAR_CROSSING_GAP_MAX = 400; ///< Departures stop holding for crossing aircraft after this long, in case those wait for something else.
 
 /**
  * May \a v start its final approach to its runway? Only one aircraft uses a runway at a time: nobody
@@ -2623,6 +2626,16 @@ static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunwa
  */
 static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunway &rwy, const Aircraft *v)
 {
+	/* Aircraft taxiing in have been waiting to cross: let them across between two departures. A cap on the
+	 * wait keeps this from ever blocking both sides for good. */
+	auto demand = _modular_crossing_demand.find(rwy.start.base());
+	if (demand != _modular_crossing_demand.end()) {
+		uint64_t waited = TimerGameTick::counter - demand->second;
+		if (waited >= MODULAR_CROSSING_GAP_AFTER && waited < MODULAR_CROSSING_GAP_AFTER + MODULAR_CROSSING_GAP_MAX) {
+			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: takeoff waits for aircraft crossing runway {}x{}", v->unitnumber, TileX(rwy.start), TileY(rwy.start));
+			return false;
+		}
+	}
 	const ModularTraffic &tr = GetModularTraffic(st);
 	for (const auto &[other, id] : tr.runway_users) {
 		if (id != v->index && RunwaysOverlap(other, rwy)) return false;
@@ -3311,7 +3324,7 @@ static ModularRunwayRoles GetModularRunwayRoles(const Station *st)
 		for (size_t i = 1; i + 1 < group.size(); i++) roles.departures.push_back(group[i]);
 	} else {
 		/* Five or more, like Atlanta: two runways for departures, all others land. */
-		for (size_t i = 0; i < group.size(); i++) (i == 1 || i == 2 ? roles.departures : roles.arrivals).push_back(group[i]);
+		for (size_t i = 0; i < group.size(); i++) (i == 0 || i + 1 == group.size() ? roles.arrivals : roles.departures).push_back(group[i]);
 	}
 	return roles;
 }
@@ -3332,7 +3345,9 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 
 	/* Departure runways without departure demand may take arrivals too. */
 	std::vector<ModularRunway> mixed = roles.arrivals;
-	for (const ModularRunway &rwy : roles.departures) {
+	/* Not at the biggest hubs: their departure runways lie between the arrival runways and the gates, and
+	 * landings there would block the aircraft that need to cross them. */
+	for (const ModularRunway &rwy : roles.departures.size() >= 3 ? std::vector<ModularRunway>{} : roles.departures) {
 		bool demand = false;
 		for (const Aircraft *a : Aircraft::Iterate()) {
 			if (a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::TaxiOut) || !IsValidTile(a->modular_runway)) continue;
@@ -3341,6 +3356,8 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 				break;
 			}
 		}
+		/* Nor while aircraft taxiing in are waiting to cross it to their gates. */
+		if (!demand && _modular_crossing_demand.contains(rwy.start.base())) demand = true;
 		if (!demand) mixed.push_back(rwy);
 	}
 
@@ -3724,12 +3741,21 @@ static void UpdateModularWave(Station *st)
 	if (st->airport.modular_hub == 0 || (TimerGameTick::counter + st->index.base()) % 16 != 0) return;
 	if (st->airport.modular_wave_checked == TimerGameTick::counter) return;
 	st->airport.modular_wave_checked = TimerGameTick::counter;
+	/* Gates already assigned to aircraft taxiing in count as taken: they are part of this bank. */
+	std::set<uint32_t> assigned;
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a->IsNormalAircraft() && a->targetairport == st->index && a->modular_phase == to_underlying(ModularPhase::TaxiIn) && IsValidTile(a->modular_target)) assigned.insert(a->modular_target.base());
+	}
 	uint gates = 0, used = 0;
 	for (TileIndex t : st->airport) {
 		if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate) continue;
 		/* Passenger gates at a building count; remote stands and cargo stands are extra. */
 		if (GetGateType(t) != GateType::Passenger || GetModularStandKind(t) == ModularStandKind::Remote) continue;
 		gates++;
+		if (assigned.contains(t.base())) {
+			used++;
+			continue;
+		}
 		for (const Vehicle *u : VehiclesOnTile(t)) {
 			if (u->type == VehicleType::Aircraft && u->IsPrimaryVehicle() && Aircraft::From(u)->modular_phase == to_underlying(ModularPhase::AtGate)) {
 				used++;

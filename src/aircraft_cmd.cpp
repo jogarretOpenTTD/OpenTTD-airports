@@ -2584,6 +2584,10 @@ static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, c
 
 /** Aircraft waiting to cross a runway, by the runway's start tile: since when. The tower then leaves a gap in the arrivals. */
 static std::map<uint32_t, uint64_t> _modular_crossing_demand;
+/** Per runway: first and last tick of the current stream of aircraft crossing it (see IsModularRunwayClearForTakeoff). */
+static std::map<uint32_t, std::pair<uint64_t, uint64_t>> _modular_crossing_stream;
+static constexpr uint64_t MODULAR_CROSSING_STREAM_GAP = 24; ///< A crossing stream ends when nobody crossed for this long.
+static constexpr uint64_t MODULAR_CROSSING_STREAM_MAX = 120; ///< A departure waits at most this long for a crossing stream.
 /** Ticks aircraft wait to cross a runway before the tower holds the next arrival to let them across. */
 static constexpr uint64_t MODULAR_CROSSING_GAP_AFTER = 40;
 static constexpr uint64_t MODULAR_CROSSING_GAP_MAX = 400; ///< Departures stop holding for crossing aircraft after this long, in case those wait for something else.
@@ -2660,6 +2664,15 @@ static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunwa
 		uint64_t waited = TimerGameTick::counter - demand->second;
 		if (waited >= MODULAR_CROSSING_GAP_AFTER && waited < MODULAR_CROSSING_GAP_AFTER + MODULAR_CROSSING_GAP_MAX) {
 			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: takeoff waits for aircraft crossing runway {}x{}", v->unitnumber, TileX(rwy.start), TileY(rwy.start));
+			return false;
+		}
+	}
+	/* Aircraft are crossing behind the last departure: let the whole line across before rolling (within limits). */
+	if (!line_up) {
+		auto stream = _modular_crossing_stream.find(rwy.start.base());
+		if (stream != _modular_crossing_stream.end() && TimerGameTick::counter - stream->second.second <= MODULAR_CROSSING_STREAM_GAP &&
+				TimerGameTick::counter - stream->second.first < MODULAR_CROSSING_STREAM_MAX) {
+			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: takeoff waits for the line crossing runway {}x{}", v->unitnumber, TileX(rwy.start), TileY(rwy.start));
 			return false;
 		}
 	}
@@ -3101,7 +3114,13 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 						return ModularReserve::Blocked;
 					}
 				}
-				if (!crossing_blocked) _modular_crossing_demand.erase(rwy->start.base());
+				if (!crossing_blocked) {
+					_modular_crossing_demand.erase(rwy->start.base());
+					/* Part of a stream of aircraft crossing behind a departure: the next one waits until they're over. */
+					auto &stream = _modular_crossing_stream[rwy->start.base()];
+					if (TimerGameTick::counter - stream.second > MODULAR_CROSSING_STREAM_GAP) stream.first = TimerGameTick::counter;
+					stream.second = TimerGameTick::counter;
+				}
 			}
 		}
 	}
@@ -3117,6 +3136,11 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 		}
 	}
 	if (blocked == end) {
+		/* Don't stop nose to tail with someone standing just past the end of our stretch. */
+		if (!ghost && end >= 2 && end < route.size() && GetModularTileHolder(st, route[end], v) != nullptr &&
+				!IsModularRunwayTile(route[end - 2]) && !IsModularRunwayTile(here)) {
+			end--;
+		}
 		SetModularPath(v, st, route.begin(), route.begin() + end);
 		v->modular_waits_for = VehicleID::Invalid();
 		return ModularReserve::Reserved;
@@ -3172,8 +3196,9 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 	}
 	bool on_runway = IsModularRunwayTile(here);
 	if (same_way && blocked > 0 && !IsModularRunwayTile(route[blocked - 1])) {
-		/* Queue only on clear taxiway: not in a runway exit, nor in front of a gate or hangar door. */
-		size_t stop = blocked;
+		/* Queue only on clear taxiway: not in a runway exit, nor in front of a gate or hangar door. Keep a tile
+		 * free behind the aircraft ahead, so aircraft in a line don't overlap. */
+		size_t stop = (blocked >= 2 && !on_runway) ? blocked - 1 : blocked;
 		while (stop > 0) {
 			bool in_the_way = false;
 			for (DiagDirection d : EnumRange(DiagDirection::End)) {

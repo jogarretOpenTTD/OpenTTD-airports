@@ -255,3 +255,17 @@ people mover, then real passenger transfers between concourses; service vehicles
   the airport's size, so rail stations and bus stops work without raising the setting.
 - Fire engines drawn as fire engines (cab, ladder, light bar, wheels); cargo stands marked in white; no
   "departure wave" pop-ups.
+
+## v13: Atlanta landside and cargo, crossing streams, calmer markings, spacing
+
+- Atlanta-style layout (62 x 32): main terminal at the west end where the west lanes were (concourse T's gates
+  join it), with a road from the west edge and bus stops at the kerb; cargo areas moved out of the middle to
+  beyond the outer north runway and beyond the outermost south runway, reached by the end-around loops (which
+  now start/end there); the old cargo row became remote stands (21 in all).
+- Crossing streams: after a departure rolls past, the next departure waits (up to 120 ticks) while a line of
+  aircraft crosses behind it.
+- Aircraft in a line keep a tile free behind the one ahead, and don't stop nose to tail with an aircraft
+  standing just past their reserved stretch, so they no longer overlap.
+- Taxiways running alongside a runway no longer show hold-short bars on every tile; only taxiways leading onto
+  the runway do.
+- `dbg_rail_link` joins a player-built airport within 3 tiles of its first end.

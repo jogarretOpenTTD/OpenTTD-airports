@@ -719,7 +719,15 @@ static bool ConDbgRailLink(std::span<std::string_view> argv)
 	ret = Command<Commands::BuildRailDepot>::Do(DoCommandFlag::Execute, depot, rt, axis == Axis::X ? DiagDirection::SW : DiagDirection::SE);
 	UpdateSignalsInBuffer();
 	if (ret.Failed()) fail("Depot", ret);
-	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st1, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);
+	/* Join a player-built airport close to the first end, so passengers change between train and plane. */
+	StationID join = StationID::Invalid();
+	for (const Station *st : Station::Iterate()) {
+		if (!st->airport.modular || st->airport.IsEmpty()) continue;
+		TileArea around = st->airport;
+		around.Expand(3);
+		if (around.Contains(st1)) join = st->index;
+	}
+	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st1, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, join, false);
 	UpdateSignalsInBuffer();
 	if (ret.Failed()) fail("Station at the first end", ret);
 	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st2, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);

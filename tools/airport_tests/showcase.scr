@@ -3,8 +3,8 @@
 # Los Angeles-style airport and eight ready-made regional airports around it; 156 passenger planes and 6 mail planes, no supersonic ones.
 # A railway runs from a station joined to the hub (west side) over the river into Cartborough. Needs station_spread 64.
 dbg_airport_piece 98 115 98 115 20
-dbg_airport_piece 110 115 110 115 12
-dbg_airport_piece 110 115 110 115 12
+dbg_airport_piece 110 118 110 118 12
+dbg_airport_piece 110 118 110 118 12
 dbg_airport_piece 40 40 40 40 21
 dbg_airport_piece 110 40 110 40 21
 dbg_airport_piece 180 40 180 40 21
@@ -14,15 +14,15 @@ dbg_airport_piece 125 205 125 205 21
 dbg_airport_piece 50 160 50 160 21
 dbg_airport_piece 30 100 30 100 21
 dbg_airport_piece 160 150 160 150 22
-dbg_air_test 62 41 108 115 18
-dbg_air_test 132 41 108 115 18
-dbg_air_test 202 41 108 115 18
-dbg_air_test 222 121 108 115 18
-dbg_air_test 202 201 108 115 18
-dbg_air_test 147 206 108 115 18
-dbg_air_test 72 161 108 115 18
-dbg_air_test 52 101 108 115 18
-dbg_air_test 219 159 108 115 12
-dbg_air_test 132 41 108 115 3 MAIL
-dbg_air_test 147 206 108 115 3 MAIL
-dbg_rail_link 98 127 98 160
+dbg_air_test 62 41 108 118 18
+dbg_air_test 132 41 108 118 18
+dbg_air_test 202 41 108 118 18
+dbg_air_test 222 121 108 118 18
+dbg_air_test 202 201 108 118 18
+dbg_air_test 147 206 108 118 18
+dbg_air_test 72 161 108 118 18
+dbg_air_test 52 101 108 118 18
+dbg_air_test 219 159 108 118 12
+dbg_air_test 132 41 108 118 3 MAIL
+dbg_air_test 147 206 108 118 3 MAIL
+dbg_rail_link 97 124 97 158

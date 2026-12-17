@@ -3092,7 +3092,7 @@ STR_TOOLBAR_AIRCRAFT_HUB                                        :{BLACK}Hub
 STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP                                :{BLACK}Click a player-built airport to make it a hub, or a normal airport again. At a hub most aircraft wait at their gates until about 80% of the gates are taken, then leave together in a departure wave; a few come and go at any time. The longest time between waves is 15, 30, 60 or 120 days: click again to change it, or to make it a normal airport
 STR_TOOLBAR_AIRCRAFT_READY                                      :{BLACK}Ready-made
 STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP                              :{BLACK}Place a ready-made player-built airport. It is built from the normal pieces, so you can change it afterwards
-STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates, 14 remote stands (60 x 26)
+STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates, 21 remote stands, cargo areas north and south of the runways, main terminal and road at the west end (62 x 32)
 STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS                          :Atlanta-style hub, no runway crossings: lands on the inner runways, takes off from the outer ones; one-way loops around the runway ends (60 x 26)
 STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-style airport: 4 runways, a horseshoe of terminals with piers, the international terminal and a satellite concourse, about 170 gates, the Theme Building and the tower (64 x 36)
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)

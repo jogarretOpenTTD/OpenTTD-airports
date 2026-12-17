@@ -166,6 +166,18 @@ void DrawModularAirportTile(TileInfo *ti)
 					if (is_taxi(TileAddByDiagDir(tile, l)) && is_taxi(TileAddByDiagDir(tile, r)) &&
 							is_taxi(TileAddByDiagDir(n, l)) && is_taxi(TileAddByDiagDir(n, r))) continue;
 				}
+				if (p == AirportPiece::Runway) {
+					/* A taxiway running alongside a runway gets no markings towards it: only a taxiway that leads onto
+					 * the runway (a connector, or the last tile of a parallel taxiway at a runway end) shows the centre
+					 * line turning onto it and the hold-short bars. */
+					auto is_taxi = [sid](TileIndex t) { return IsValidTile(t) && IsModularAirportTileOf(t, sid) && IsTaxiablePiece(GetAirportPiece(t)) && GetAirportPiece(t) != AirportPiece::Runway; };
+					auto is_rwy = [sid](TileIndex t) { return IsValidTile(t) && IsModularAirportTileOf(t, sid) && GetAirportPiece(t) == AirportPiece::Runway; };
+					DiagDirection l = ChangeDiagDir(dir, DiagDirDiff::Left90);
+					DiagDirection r = ChangeDiagDir(dir, DiagDirDiff::Right90);
+					bool alongside = is_taxi(TileAddByDiagDir(tile, l)) && is_taxi(TileAddByDiagDir(tile, r)) &&
+							is_rwy(TileAddByDiagDir(n, l)) && is_rwy(TileAddByDiagDir(n, r));
+					if (alongside) continue;
+				}
 				DrawGroundSprite(SPR_MODAIRPORT_TAXILINE + to_underlying(dir), PAL_NONE);
 				if (p == AirportPiece::Runway) DrawGroundSprite(SPR_MODAIRPORT_HOLDSHORT + to_underlying(dir), PAL_NONE);
 			}
@@ -208,8 +220,9 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 		case AirportTemplate::AtlantaStyle: {
 			/* Inspired by Atlanta: two runway pairs north and south of a field of parallel concourses, a fifth
 			 * runway further south; about a third of the real gates, so it fits a normal map. */
-			width = 60;
-			height = 26;
+			width = 62;
+			height = 32;
+			const size_t first_op = ops.size();
 			const uint8_t L = 1, R = 58;
 			const uint8_t connectors[] = {1, 9, 17, 25, 33, 41, 49, 58};
 			/* Built from north to south, so every piece joins what is already there. */
@@ -249,9 +262,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* South side: two lanes, then the south pair and a fifth runway. */
 			row(14, TWY); row(15, TWY);
 			for (uint8_t x : {50, 52, 54, 56}) ops.push_back({x, 13, x, 13, HGR});
-			/* Cargo apron: stands on the lane, the cargo buildings behind them. */
-			ops.push_back({42, 13, 48, 13, CARGO_STAND});
-			ops.push_back({42, 12, 48, 12, CARGO_BLDG});
+			/* More remote stands where the middle of the field has room. */
+			ops.push_back({42, 13, 48, 13, GATE});
 			row(16, TWY); row(17, RWY); links(18); row(19, TWY); links(20);
 			row(21, RWY); links(22); row(23, TWY); links(24); exits(24); row(25, RWY);
 			/* One-way end-around taxiways past the ends of the departure runways, like Atlanta's: aircraft that
@@ -264,6 +276,32 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({59, 15, 59, 23, ONE_WAY});
 			ops.push_back({58, 23, 1, 23, ONE_WAY});
 			ops.push_back({0, 23, 0, 15, ONE_WAY});
+			/* Everything above is laid out with the runways from row 0; move it to make room for the cargo areas
+			 * north and south of the runways and the landside road on the west. */
+			for (size_t i = first_op; i < ops.size(); i++) {
+				ops[i].x1 += 2; ops[i].x2 += 2;
+				ops[i].y1 += 3; ops[i].y2 += 3;
+			}
+			/* North cargo area, beyond the outer north runway: a taxiway along it, stands and cargo buildings.
+			 * The north end-arounds now start there, so cargo aircraft (and anyone who turns off northwards)
+			 * reach the terminals without crossing a runway. */
+			ops.push_back({3, 2, 60, 2, TWY});
+			ops.push_back({12, 1, 24, 1, CARGO_STAND});
+			ops.push_back({12, 0, 24, 0, CARGO_BLDG});
+			ops.push_back({2, 2, 2, 5, ONE_WAY});
+			ops.push_back({61, 2, 61, 5, ONE_WAY});
+			/* South cargo area, beyond the outermost south runway, on the loop that runs west to the end-around. */
+			ops.push_back({61, 26, 61, 29, ONE_WAY});
+			ops.push_back({60, 29, 3, 29, ONE_WAY});
+			ops.push_back({2, 29, 2, 26, ONE_WAY});
+			ops.push_back({38, 30, 52, 30, CARGO_STAND});
+			ops.push_back({38, 31, 52, 31, CARGO_BLDG});
+			/* Landside at the west end, like Atlanta's domestic terminal: the main terminal building where the
+			 * west lanes were (concourse T's gates join it), with the road from outside and bus stops at the kerb. */
+			ops.push_back({3, 11, 4, 16, TERM});
+			ops.push_back({0, 14, 2, 14, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({2, 11, 2, 16, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({2, 12, 2, 13, AIRPORT_TEMPLATE_BUS_OP});
 			break;
 		}
 

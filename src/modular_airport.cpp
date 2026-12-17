@@ -149,6 +149,7 @@ void DrawModularAirportTile(TileInfo *ti)
 
 		case AirportPiece::Taxiway:
 			if (IsOneWayTaxiway(tile)) DrawGroundSprite(SPR_MODAIRPORT_ONE_WAY + to_underlying(GetOneWayDirection(tile)), PAL_NONE);
+			if (IsDeicingPad(tile)) DrawGroundSprite(SPR_MODAIRPORT_DEICING_PAD, PAL_NONE);
 			/* Centre lines towards every neighbour aircraft can reach, and hold-short bars before runways. */
 			for (DiagDirection dir : EnumRange(DiagDirection::End)) {
 				TileIndex n = TileAddByDiagDir(tile, dir);
@@ -199,6 +200,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 	const uint8_t CARGO_STAND = GATE | AIRPORT_PIECE_CARGO_FLAG;
 	const uint8_t TOWER = TERM | (to_underlying(TerminalStyle::Tower) << AIRPORT_PIECE_STYLE_SHIFT);
 	const uint8_t CARGO_BLDG = TERM | (to_underlying(TerminalStyle::CargoBuilding) << AIRPORT_PIECE_STYLE_SHIFT);
+	const uint8_t DEICE = TWY | (to_underlying(AIRPORT_PIECE_DEICING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT);
+	const uint8_t FIRE = TERM | (to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::FireStation) << AIRPORT_PIECE_LANDMARK_SHIFT);
 
 	std::vector<AirportTemplateOp> ops;
 	switch (t) {
@@ -232,6 +235,12 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({38, 8, 38, 13, GATE});
 			/* Control tower. */
 			ops.push_back({58, 8, 58, 8, TOWER});
+			/* Fire station, between the two rows of remote stands. */
+			ops.push_back({49, 8, 49, 8, FIRE});
+			/* De-icing pads behind the remote stands, with a taxiway round them (used in sub-arctic winters). */
+			ops.push_back({57, 8, 57, 11, TWY});
+			ops.push_back({50, 10, 56, 10, TWY});
+			ops.push_back({50, 9, 56, 9, DEICE});
 			/* Remote stands on the apron east of the terminals, used when the gates are full; buses serve them. */
 			ops.push_back({42, 8, 48, 8, GATE});
 			ops.push_back({50, 8, 56, 8, GATE});
@@ -253,6 +262,91 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({59, 15, 59, 23, ONE_WAY});
 			ops.push_back({58, 23, 1, 23, ONE_WAY});
 			ops.push_back({0, 23, 0, 15, ONE_WAY});
+			break;
+		}
+
+		case AirportTemplate::AtlantaNoCrossings: {
+			/* Inspired by Atlanta: two runway pairs north and south of a field of parallel concourses, a fifth
+			 * runway further south; about a third of the real gates, so it fits a normal map.
+			 * The inner runways, next to the terminals, are for landing: landed aircraft turn off straight
+			 * towards the gates and never cross a runway. The outer runways are for takeoffs; departing aircraft
+			 * reach them on one-way taxiways around the ends of the landing runways. */
+			width = 60;
+			height = 26;
+			const uint8_t L = 1, R = 58;
+			const uint8_t connectors[] = {1, 9, 17, 25, 33, 41, 49, 58};
+			/* Built from north to south, so every piece joins what is already there. */
+			auto row = [&](uint8_t y, uint8_t piece) { ops.push_back({L, y, R, y, piece}); };
+			auto links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
+			/* The landing runways get an exit every four tiles, so landing aircraft clear them quickly. */
+			const uint8_t extra_exits[] = {5, 13, 21, 29, 37, 45, 53};
+			auto exits = [&](uint8_t y) { for (uint8_t x : extra_exits) ops.push_back({x, y, x, y, TWY}); };
+			auto role = [&](uint8_t y, RunwayRole r) { ops.push_back({L, y, L, y, static_cast<uint8_t>(AIRPORT_TEMPLATE_ROLE_OP | to_underlying(r))}); };
+			/* North pair: takeoffs on the outer runway, landings on the inner one, which only has exits towards
+			 * the terminals. */
+			row(0, RWY); links(1); row(2, TWY);
+			row(4, RWY); links(5); exits(5); row(6, TWY); row(7, TWY);
+			/* Concourses T and A to E, two taxi lanes between each. */
+			ops.push_back({1, 8, 2, 13, TWY});
+			for (uint8_t k = 0; k < 7; k++) {
+				uint8_t c = 4 + 5 * k;
+				ops.push_back({c, 8, c, 13, CONC});
+				ops.push_back({static_cast<uint8_t>(c - 1), 8, static_cast<uint8_t>(c - 1), 13, GATE});
+				ops.push_back({static_cast<uint8_t>(c + 1), 8, static_cast<uint8_t>(c + 1), 13, GATE});
+				ops.push_back({static_cast<uint8_t>(c + 2), 8, static_cast<uint8_t>(c + 3), 13, TWY});
+			}
+			/* International terminal (F). */
+			ops.push_back({39, 8, 40, 13, TERM});
+			ops.push_back({38, 8, 38, 13, GATE});
+			/* Control tower. */
+			ops.push_back({58, 8, 58, 8, TOWER});
+			/* Fire station, between the two rows of remote stands. */
+			ops.push_back({49, 8, 49, 8, FIRE});
+			/* De-icing pads behind the remote stands, with a taxiway round them (used in sub-arctic winters). */
+			ops.push_back({57, 8, 57, 11, TWY});
+			ops.push_back({50, 10, 56, 10, TWY});
+			ops.push_back({50, 9, 56, 9, DEICE});
+			/* Remote stands on the apron east of the terminals, used when the gates are full; buses serve them. */
+			ops.push_back({42, 8, 48, 8, GATE});
+			ops.push_back({50, 8, 56, 8, GATE});
+			/* South side: two lanes, then the landing runway, and two takeoff runways further south. */
+			row(14, TWY); row(15, TWY);
+			for (uint8_t x : {50, 52, 54, 56}) ops.push_back({x, 13, x, 13, HGR});
+			/* Cargo apron: stands on the lane, the cargo buildings behind them. */
+			ops.push_back({42, 13, 48, 13, CARGO_STAND});
+			ops.push_back({42, 12, 48, 12, CARGO_BLDG});
+			links(16); exits(16); row(17, RWY); row(19, TWY); links(20);
+			row(21, RWY); row(23, TWY); links(24); row(25, RWY);
+			/* Traffic flows one way everywhere it would otherwise meet head-on: the pairs of lanes along the
+			 * terminals run in opposite directions, like a roundabout, and so do the two lanes between
+			 * neighbouring concourses (down on the west lane, up on the east lane). */
+			ops.push_back({1, 6, 58, 6, ONE_WAY});
+			ops.push_back({58, 7, 1, 7, ONE_WAY});
+			ops.push_back({58, 14, 1, 14, ONE_WAY});
+			ops.push_back({1, 15, 58, 15, ONE_WAY});
+			ops.push_back({2, 8, 2, 13, ONE_WAY});
+			ops.push_back({1, 13, 1, 8, ONE_WAY});
+			for (uint8_t k = 0; k < 7; k++) {
+				uint8_t c = 4 + 5 * k;
+				ops.push_back({static_cast<uint8_t>(c + 2), 8, static_cast<uint8_t>(c + 2), 13, ONE_WAY});
+				ops.push_back({static_cast<uint8_t>(c + 3), 13, static_cast<uint8_t>(c + 3), 8, ONE_WAY});
+			}
+			/* One-way loops around the runway ends, like Atlanta's end-around taxiways: north up to the outer
+			 * takeoff runway, south down to the two takeoff runways. Each starts where its lane leads out. */
+			ops.push_back({0, 7, 0, 0, ONE_WAY});
+			ops.push_back({59, 6, 59, 0, ONE_WAY});
+			ops.push_back({0, 14, 0, 25, ONE_WAY});
+			ops.push_back({59, 15, 59, 25, ONE_WAY});
+			/* The loops pass right behind the runway ends, where departures can line up whichever way the wind
+			 * blows. The single lanes between the takeoff runways run one way only, from the west loop. */
+			ops.push_back({1, 2, 58, 2, ONE_WAY});
+			ops.push_back({1, 19, 58, 19, ONE_WAY});
+			ops.push_back({1, 23, 58, 23, ONE_WAY});
+			role(0, RunwayRole::Takeoff);
+			role(4, RunwayRole::Landing);
+			role(17, RunwayRole::Landing);
+			role(21, RunwayRole::Takeoff);
+			role(25, RunwayRole::Takeoff);
 			break;
 		}
 
@@ -344,6 +438,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* Inside the horseshoe: the Theme Building and the control tower. */
 			rect(40, 17, 40, 17, THEME);
 			rect(47, 18, 47, 18, LAX_TOWER);
+			/* Fire station on the east apron. */
+			rect(59, 21, 59, 21, FIRE);
 			/* South runway pair. */
 			rect(1, 28, 62, 28, TWY); rect(1, 29, 62, 29, TWY); links(30, false);
 			runway(31); links(32, false); rect(1, 33, 62, 33, TWY); links(34, true);

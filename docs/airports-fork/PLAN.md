@@ -221,3 +221,22 @@ people mover, then real passenger transfers between concourses; service vehicles
   horseshoe (new landmark pieces). About 170 gates, 64 x 36.
 - Main terminals redrawn as one long glass building with barrel skylights, joining up with concourses.
 - Fixed: crash on the Hub button (callback not registered for network commands).
+
+## v11: runway use, two Atlantas, departure board, fire station, de-icing
+
+- Runway use: a "Runway use" button; click a runway to cycle automatic / landings only / takeoffs only / both
+  (stored on the runway's tiles). Ready-made airports can set it too.
+- Ready-made "Atlanta-style hub, no runway crossings": the inner runways land, the outer ones take off;
+  one-way loops around the runway ends, one-way lane pairs along the terminals and between concourses.
+  The original Atlanta layout stays (busier, with crossings).
+- Departure metering: aircraft wait at the gate while too many are taxiing out (eight per departure runway);
+  a departure wave releases aircraft even if they then wait for a slot.
+- Departures choose between runways by the whole queue for each runway.
+- Departure board in the airport window: the next flights out with destination and status, and how many
+  aircraft are arriving.
+- Fire station (button and in the ready-made airports): about every 45 days an arriving aircraft declares an
+  emergency, lands first, and two fire trucks drive out to the runway exit and follow it to its gate.
+- De-icing pads (button; in the Atlanta layouts): in sub-arctic games from November to March departing
+  aircraft stop at a free pad for a day while trucks spray them.
+- Test commands: `dbg_airport_piece ... 23` builds the no-crossings Atlanta; new test scenario
+  `atlanta_no_crossings`.

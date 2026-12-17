@@ -53,6 +53,7 @@ enum class TerminalStyle : uint8_t {
 enum class AirportLandmark : uint8_t {
 	LaxTower = 0, ///< A tall control tower with a flared crown, like Los Angeles'.
 	ThemeBuilding = 1, ///< A white saucer on crossed arches, like Los Angeles' Theme Building.
+	FireStation = 2, ///< The airport fire station: its trucks meet aircraft that declare an emergency.
 	End,
 };
 
@@ -64,6 +65,7 @@ enum class AirportTemplate : uint8_t {
 	AtlantaStyle, ///< Five parallel runways, seven concourses, cargo apron, hangars: a big hub.
 	Regional, ///< One runway, a terminal with twelve gates, a cargo corner and a hangar.
 	LosAngelesStyle, ///< Two pairs of parallel runways around a horseshoe of terminals with piers, like LAX.
+	AtlantaNoCrossings, ///< Like AtlantaStyle, but landing on the inner runways and taking off from the outer ones: no runway crossings, long taxis.
 	End,
 };
 
@@ -73,6 +75,9 @@ struct AirportTemplateOp {
 	uint8_t piece; ///< Piece, as passed to the build command (with cargo flag and style).
 };
 
+/** A template op with this piece value (plus the RunwayRole) sets the use of the runway at (x1, y1). */
+static constexpr uint8_t AIRPORT_TEMPLATE_ROLE_OP = 0xF0;
+
 std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width, uint &height);
 
 /** Command parameter: terminal style, shifted into bits 5-6 of the piece byte. */
@@ -80,6 +85,8 @@ static constexpr uint8_t AIRPORT_PIECE_STYLE_SHIFT = 5;
 
 /** Command parameter: on a taxiway, this style value builds a one-way taxiway in the direction of the drag. */
 static constexpr TerminalStyle AIRPORT_PIECE_ONE_WAY_STYLE = TerminalStyle::Tower;
+/** Command parameter: on a taxiway, this style value builds a de-icing pad. */
+static constexpr TerminalStyle AIRPORT_PIECE_DEICING_STYLE = TerminalStyle::CargoBuilding;
 
 /** Command parameter flag: build the cargo variant of a gate (a cargo stand). */
 static constexpr uint8_t AIRPORT_PIECE_CARGO_FLAG = 0x80;
@@ -99,7 +106,17 @@ enum class GateType : uint8_t {
  *  bits 3..4 : hangar / terminal: direction of the entrance / front (DiagDirection)
  *  bit  5    : runway crossing: this runway tile belongs to runways along both axes
  *  bit  6    : taxiway: one-way; bits 3..4 then hold the direction of travel (DiagDirection)
+ *  bits 4, 6 : runway (not a crossing): the use the player chose (RunwayRole; bit 4 low, bit 6 high)
+ *  bit  5    : taxiway: a de-icing pad
  */
+
+/** What a runway is used for. Stored in the map, do not renumber. */
+enum class RunwayRole : uint8_t {
+	Automatic = 0, ///< Decided by the airport's layout.
+	Landing = 1, ///< Landings only.
+	Takeoff = 2, ///< Takeoffs only.
+	Both = 3, ///< Landings and takeoffs.
+};
 
 /**
  * Is this airport tile a piece of a modular airport?
@@ -343,6 +360,52 @@ inline void SetOneWayTaxiway(Tile t, DiagDirection dir)
 		SetBit(t.m4(), 6);
 		SB(t.m4(), 3, 2, to_underlying(dir));
 	}
+}
+
+/**
+ * What did the player choose to use this runway tile's runway for?
+ * @param t Tile to query, a runway piece.
+ * @return The role (automatic for crossings).
+ */
+inline RunwayRole GetRunwayTileRole(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	if (HasBit(t.m4(), 5)) return RunwayRole::Automatic; // A crossing belongs to two runways.
+	return static_cast<RunwayRole>(GB(t.m4(), 4, 1) | (GB(t.m4(), 6, 1) << 1));
+}
+
+/**
+ * Is this taxiway tile a de-icing pad?
+ * @param t Tile to query, a modular airport tile.
+ * @return \c true iff it is a de-icing pad.
+ */
+inline bool IsDeicingPad(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 5);
+}
+
+/**
+ * Make a taxiway tile a de-icing pad, or a plain taxiway again.
+ * @param t Tile to change, a taxiway piece.
+ * @param pad Whether it is a de-icing pad.
+ */
+inline void SetDeicingPad(Tile t, bool pad)
+{
+	assert(IsModularAirportTile(t));
+	AssignBit(t.m4(), 5, pad);
+}
+
+/**
+ * Set the use of a runway tile.
+ * @param t Tile to change, a runway piece that is not a crossing.
+ * @param role The role.
+ */
+inline void SetRunwayTileRole(Tile t, RunwayRole role)
+{
+	assert(IsModularAirportTile(t));
+	SB(t.m4(), 4, 1, to_underlying(role) & 1);
+	SB(t.m4(), 6, 1, to_underlying(role) >> 1);
 }
 
 #endif /* MODULAR_AIRPORT_H */

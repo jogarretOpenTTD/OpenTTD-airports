@@ -2789,7 +2789,8 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 	if (piece == to_underlying(AirportPiece::None) || piece >= to_underlying(AirportPiece::End)) return CMD_ERROR;
 	/* On a taxiway the style bits ask for a one-way taxiway, in the direction of the drag. */
 	bool one_way = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_ONE_WAY_STYLE);
-	if (one_way) style = TerminalStyle::Terminal;
+	bool deicing = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_DEICING_STYLE);
+	if (one_way || deicing) style = TerminalStyle::Terminal;
 	if (style != TerminalStyle::Terminal && piece != to_underlying(AirportPiece::Terminal)) return CMD_ERROR;
 	if (gate_type == GateType::Cargo && piece != to_underlying(AirportPiece::Gate)) return CMD_ERROR;
 	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
@@ -2853,7 +2854,7 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 			ret = EnsureNoVehicleOnGround(t);
 			if (ret.Failed()) return ret;
 			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t)) && (kind != AirportPiece::Gate || GetGateType(t) == gate_type) && (kind != AirportPiece::Terminal || GetTerminalStyle(t) == style) &&
-					(kind != AirportPiece::Taxiway || (IsOneWayTaxiway(t) ? GetOneWayDirection(t) == one_way_dir : !one_way))) continue;
+					(kind != AirportPiece::Taxiway || ((IsOneWayTaxiway(t) ? GetOneWayDirection(t) == one_way_dir : !one_way) && IsDeicingPad(t) == deicing))) continue;
 			if (kind == AirportPiece::Runway && GetAirportPiece(t) == AirportPiece::Runway) {
 				/* A runway across another runway: the tile becomes a crossing of both. */
 				to_cross.push_back(t);
@@ -2927,7 +2928,10 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 			}
 			if (kind == AirportPiece::Terminal && style == TerminalStyle::Landmark) dir = static_cast<DiagDirection>(landmark);
 			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir, gate_type, style);
-			if (kind == AirportPiece::Taxiway) SetOneWayTaxiway(t, one_way_dir);
+			if (kind == AirportPiece::Taxiway) {
+				SetOneWayTaxiway(t, one_way_dir);
+				SetDeicingPad(t, deicing);
+			}
 			SetStationTileRandomBits(t, GB(Random(), 0, 4));
 			st->airport.Add(t);
 			st->spread.Add(TileArea(t, 1, 1));
@@ -3009,6 +3013,23 @@ static void DrawModularPushbackTug(const TileInfo *ti)
 			AddSortableSpriteToDraw(SPR_MODAIRPORT_TUG + (along_x ? 0 : 1), PAL_NONE, ax, ay, ti->z, bounds);
 			return;
 		}
+	}
+}
+
+/**
+ * Draw the airport fire trucks that are on this tile.
+ * @param ti The tile.
+ */
+static void DrawModularFireTrucks(const TileInfo *ti)
+{
+	static std::vector<ModularFireTruckView> trucks;
+	trucks.clear();
+	GetModularFireTrucks(trucks);
+	for (const ModularFireTruckView &t : trucks) {
+		if (TileVirtXY(t.x, t.y) != ti->tile) continue;
+		/* The sprite is centred on (8, 8) of its own tile. */
+		SpriteBounds bounds = t.along_x ? SpriteBounds{{8, 7, 0}, {7, 3, 4}, {-8, -7, 0}} : SpriteBounds{{7, 8, 0}, {3, 7, 4}, {-7, -8, 0}};
+		AddSortableSpriteToDraw(SPR_MODAIRPORT_FIRE_TRUCK + (t.along_x ? 0 : 1), PAL_NONE, t.x - 8, t.y - 8, ti->z, bounds);
 	}
 }
 
@@ -3095,6 +3116,36 @@ CommandCost CmdToggleAirportHub(DoCommandFlags flags, TileIndex tile)
 }
 
 /**
+ * Choose what a runway of a player-built airport is used for: each click moves on to the next use
+ * (automatic, landings only, takeoffs only, both).
+ * @param flags Operation to perform.
+ * @param tile A tile of the runway.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdSetRunwayRole(DoCommandFlags flags, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsModularAirportTile(tile) || GetAirportPiece(tile) != AirportPiece::Runway) return CommandCost(STR_ERROR_NOT_A_RUNWAY);
+	Station *st = Station::GetByTile(tile);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+	if (IsRunwayCrossing(tile)) return CommandCost(STR_ERROR_NOT_A_RUNWAY);
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		std::optional<ModularRunway> rwy = FindModularRunwayAt(tile, GetRunwayAxis(tile));
+		if (!rwy.has_value()) return CMD_ERROR;
+		RunwayRole next = static_cast<RunwayRole>((to_underlying(GetRunwayTileRole(tile)) + 1) % 4);
+		for (uint i = 0; i < rwy->length; i++) {
+			TileIndex t = rwy->GetTile(i);
+			if (!IsRunwayCrossing(t)) SetRunwayTileRole(t, next);
+			MarkTileDirtyByTile(t);
+		}
+		st->airport.modular_layout_version++; // Routes and runway choices depend on it.
+		SetWindowDirty(WindowClass::StationView, st->index);
+	}
+	return CommandCost();
+}
+
+/**
  * Build a ready-made player-built airport: level its footprint, then build it piece by piece.
  * @param flags Operation to perform.
  * @param tile North corner of the footprint.
@@ -3131,6 +3182,15 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 	for (const AirportTemplateOp &op : ops) {
 		TileIndex a = TileXY(TileX(tile) + op.x1, TileY(tile) + op.y1);
 		TileIndex b = TileXY(TileX(tile) + op.x2, TileY(tile) + op.y2);
+		if ((op.piece & 0xF0) == AIRPORT_TEMPLATE_ROLE_OP) {
+			/* Set the use of the runway through a: the role command cycles, so click until it matches. */
+			RunwayRole want = static_cast<RunwayRole>(op.piece & 0x0F);
+			if (!IsModularAirportTile(a) || GetAirportPiece(a) != AirportPiece::Runway) continue;
+			for (int i = 0; i < 4 && GetRunwayTileRole(a) != want; i++) {
+				if (Command<Commands::SetRunwayRole>::Do(flags, a).Failed()) break;
+			}
+			continue;
+		}
 		CommandCost ret = Command<Commands::BuildAirportPiece>::Do(flags, b, a, op.piece, any ? st_id : StationID::Invalid(), false);
 		if (ret.Failed()) {
 			if (!any) return ret; // The first runway can't be built: give up.
@@ -3146,7 +3206,7 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 	if (any) {
 		Station *st = Station::Get(st_id);
 		st->airport.modular_fenced = true;
-		st->airport.modular_hub = (template_id == to_underlying(AirportTemplate::AtlantaStyle)) ? 30 : 0;
+		st->airport.modular_hub = (template_id == to_underlying(AirportTemplate::AtlantaStyle) || template_id == to_underlying(AirportTemplate::AtlantaNoCrossings)) ? 30 : 0;
 		/* Fresh green grass between the runways instead of bare earth after the levelling. */
 		uint gx = std::max<uint>(TileX(tile), 1) - 1, gy = std::max<uint>(TileY(tile), 1) - 1;
 		for (TileIndex t : TileArea(TileXY(gx, gy), std::min<uint>(w + 3, Map::MaxX() - gx), std::min<uint>(h + 3, Map::MaxY() - gy))) {
@@ -3826,6 +3886,23 @@ static void DrawTile_Station(TileInfo *ti)
 			}
 		}
 
+		DrawModularFireTrucks(ti);
+		if (GetAirportPiece(ti->tile) == AirportPiece::Taxiway && IsDeicingPad(ti->tile) && !IsInvisibilitySet(TransparencyOption::Buildings)) {
+			for (const Vehicle *u : VehiclesOnTile(ti->tile)) {
+				if (u->type != VehicleType::Aircraft || !u->IsPrimaryVehicle() || Aircraft::From(u)->modular_deice_state != 2) continue;
+				/* Two trucks, one on each side of the aircraft, booms up. */
+				bool along_x = DirToDiagDir(u->direction) == DiagDirection::NE || DirToDiagDir(u->direction) == DiagDirection::SW;
+				int bx = TileX(ti->tile) * TILE_SIZE, by = TileY(ti->tile) * TILE_SIZE;
+				for (int side : {-1, 1}) {
+					int x = bx + 8 + (along_x ? 0 : side * 6);
+					int y = by + 8 + (along_x ? side * 6 : 0);
+					SpriteBounds bounds = along_x ? SpriteBounds{{8, 7, 0}, {7, 3, 4}, {-8, -7, 0}} : SpriteBounds{{7, 8, 0}, {3, 7, 4}, {-7, -8, 0}};
+					AddSortableSpriteToDraw(SPR_MODAIRPORT_DEICING_TRUCK + (along_x ? 0 : 1), PAL_NONE, x - 8, y - 8, ti->z, bounds);
+				}
+				break;
+			}
+		}
+
 		/* Buildings on top of the ground. */
 		std::span<const DrawTileSeqStruct> seq;
 		DrawTileSeqStruct concourse_seq[1];
@@ -3865,6 +3942,8 @@ static void DrawTile_Station(TileInfo *ti)
 					case TerminalStyle::Landmark:
 						if (GetAirportLandmark(ti->tile) == AirportLandmark::LaxTower) {
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 96, PalSpriteID{SPR_MODAIRPORT_LAX_TOWER, PAL_NONE});
+						} else if (GetAirportLandmark(ti->tile) == AirportLandmark::FireStation) {
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 32, PalSpriteID{SPR_MODAIRPORT_FIRE_STATION, PAL_NONE});
 						} else {
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 40, PalSpriteID{SPR_MODAIRPORT_THEME_BUILDING, PAL_NONE});
 						}

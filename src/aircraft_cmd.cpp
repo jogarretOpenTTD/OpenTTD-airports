@@ -2143,10 +2143,10 @@ static constexpr uint MODULAR_CLIMB_TILES = 10;   ///< Distance past the lift-of
 static constexpr uint MODULAR_HOLD_TILES = 4;     ///< Size of the holding pattern.
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
 static constexpr bool MODULAR_INTERSECTION_TAKEOFFS = false; ///< Like real hubs, departures line up at the runway end rather than at intersections.
-static constexpr uint MODULAR_RUNWAY_CROSS_COST = 12;
+static constexpr uint MODULAR_RUNWAY_CROSS_COST = 12; ///< Extra path cost of crossing a runway, so end-around taxiways are preferred.
 static constexpr uint MODULAR_END_ENTRY_PERCENT = 60; ///< Departures enter the runway where at least this share of it lies ahead (the end and the first entries).
-static constexpr uint MODULAR_METER_PER_RUNWAY = 4;
-static constexpr bool MODULAR_DEPARTURE_METERING = false; ///< Hold aircraft at the gate when the lines to the runways are long (off: it can fill every gate). ///< Departure metering: at most this many aircraft taxiing out per departure runway. ///< Extra path cost of crossing a runway, so end-around taxiways are preferred.
+static constexpr uint MODULAR_METER_PER_RUNWAY = 8; ///< Departure metering: at most this many aircraft taxiing out per departure runway.
+static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
 static constexpr uint MODULAR_TRAIL_TILES = 5;
@@ -2193,6 +2193,11 @@ static void SetModularPhase(Aircraft *v, ModularPhase phase)
 {
 	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} phase {} -> {} at tile {}x{} z {} speed {} order {}:{}", TimerGameTick::counter, v->unitnumber, v->modular_phase, to_underlying(phase), v->x_pos / TILE_SIZE, v->y_pos / TILE_SIZE, v->z_pos, v->cur_speed, to_underlying(v->current_order.GetType()), v->current_order.GetDestination().ToStationID().base());
 	v->modular_phase = to_underlying(phase);
+	if (phase == ModularPhase::AtGate) {
+		v->modular_wave_released = false;
+		v->modular_deice_state = 0;
+		v->modular_deice_pad = INVALID_TILE;
+	}
 	switch (phase) {
 		case ModularPhase::None:
 		case ModularPhase::Approach:    v->state = FLYING; break;
@@ -2499,9 +2504,14 @@ static ModularTraffic &GetModularTraffic(const Station *st)
 		tr.departure_runways = CountModularDepartureRunways(st);
 	}
 	for (const Aircraft *a : Aircraft::Iterate()) {
-		if (!a->IsNormalAircraft() || a->targetairport != st->index) continue;
+		if (!a->IsNormalAircraft()) continue;
 		ModularPhase phase = GetModularPhase(a);
-		if (phase == ModularPhase::TaxiOut) tr.taxi_out++;
+		/* Departing aircraft already head for their next airport: count them by where they are. */
+		if (phase == ModularPhase::TaxiOut) {
+			TileIndex here = TileVirtXY(a->x_pos, a->y_pos);
+			if (IsModularAirportTileOf(here, st->index)) tr.taxi_out++;
+		}
+		if (a->targetairport != st->index) continue;
 		if (IsModularGroundPhase(a)) tr.taken[TileVirtXY(a->x_pos, a->y_pos).base()] = a->index;
 		for (TileIndex t : a->modular_path) tr.taken[t.base()] = a->index;
 		if (IsModularGroundPhase(a)) NoteModularFlow(tr, a);
@@ -3316,7 +3326,56 @@ struct ModularRunwayRoles {
  * @param st The airport.
  * @return The roles.
  */
+/**
+ * What did the player choose to use a runway for?
+ * @param rwy The runway.
+ * @return The role of its first tile that is not a crossing.
+ */
+static RunwayRole GetModularRunwayRole(const ModularRunway &rwy)
+{
+	for (uint i = 0; i < rwy.length; i++) {
+		TileIndex t = rwy.GetTile(i);
+		if (!IsRunwayCrossing(t)) return GetRunwayTileRole(t);
+	}
+	return RunwayRole::Automatic;
+}
+
+static ModularRunwayRoles GetAutomaticModularRunwayRoles(const Station *st);
+
+/**
+ * Work out which runways are for arrivals and which for departures: the automatic choice (see
+ * #GetAutomaticModularRunwayRoles), with the uses the player set on runways taking precedence.
+ * If that leaves no runway for landing or none for taking off, the automatic choice stands.
+ * @param st The airport.
+ * @return The roles.
+ */
 static ModularRunwayRoles GetModularRunwayRoles(const Station *st)
+{
+	ModularRunwayRoles automatic = GetAutomaticModularRunwayRoles(st);
+	bool any_set = false;
+	ModularRunwayRoles roles;
+	auto place = [&](const ModularRunway &rwy, bool was_arrival) {
+		switch (GetModularRunwayRole(rwy)) {
+			case RunwayRole::Landing: roles.arrivals.push_back(rwy); any_set = true; break;
+			case RunwayRole::Takeoff: roles.departures.push_back(rwy); any_set = true; break;
+			case RunwayRole::Both: roles.arrivals.push_back(rwy); roles.departures.push_back(rwy); any_set = true; break;
+			default: (was_arrival ? roles.arrivals : roles.departures).push_back(rwy); break;
+		}
+	};
+	for (const ModularRunway &rwy : automatic.arrivals) place(rwy, true);
+	for (const ModularRunway &rwy : automatic.departures) {
+		/* With one runway it is in both lists; don't place it twice. */
+		if (std::ranges::find(automatic.arrivals, rwy.start, &ModularRunway::start) != automatic.arrivals.end()) {
+			if (GetModularRunwayRole(rwy) == RunwayRole::Automatic) roles.departures.push_back(rwy);
+			continue;
+		}
+		place(rwy, false);
+	}
+	if (!any_set || roles.arrivals.empty() || roles.departures.empty()) return automatic;
+	return roles;
+}
+
+static ModularRunwayRoles GetAutomaticModularRunwayRoles(const Station *st)
 {
 	ModularRunwayRoles roles;
 	std::vector<ModularRunway> runways = FindModularRunways(st);
@@ -3396,6 +3455,7 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 		}
 		/* Nor while aircraft taxiing in are waiting to cross it to their gates. */
 		if (!demand && _modular_crossing_demand.contains(rwy.start.base())) demand = true;
+		if (GetModularRunwayRole(rwy) != RunwayRole::Automatic) demand = true; // The player chose its use.
 		if (!demand) mixed.push_back(rwy);
 	}
 
@@ -3460,6 +3520,11 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex
 			if (rwy.length < need) continue;
 			DiagDirection dir = GetRunwayFlowDir(st, rwy.axis);
 			TileIndex threshold = GetRunwayThreshold(rwy, dir);
+			/* Aircraft already queuing for any entry of this runway: they share its taxiways. */
+			uint runway_queue = 0;
+			for (const auto &[t, n] : queued) {
+				if (rwy.Contains(t)) runway_queue += n;
+			}
 			for (uint i = 0; i < rwy.length; i++) {
 				TileIndex entry = rwy.GetTile(i);
 				if (entry != threshold) {
@@ -3478,7 +3543,7 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex
 				uint d = ModularRouteLength(st, here, entry);
 				if (d == UINT_MAX || d >= UINT16_MAX) continue;
 				auto it = queued.find(entry);
-				d += (it == queued.end() ? 0 : it->second) * MODULAR_QUEUE_PENALTY;
+				d += ((it == queued.end() ? 0 : it->second) + runway_queue) * MODULAR_QUEUE_PENALTY;
 				if (d < best) {
 					best = d;
 					v->modular_runway = entry;
@@ -3706,6 +3771,11 @@ static bool IsModularRunwayEmptyForTouchdown(const Station *st, const Aircraft *
  */
 static bool HasModularSeniorArrival(const Aircraft *v, const Station *st)
 {
+	if (v->modular_emergency) return false; // Priority over everyone.
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a != v && a->modular_emergency && a->targetairport == st->index && a->modular_phase == to_underlying(ModularPhase::Approach) && a->modular_runway == v->modular_runway) return true;
+	}
+
 	for (const Aircraft *a : Aircraft::Iterate()) {
 		if (a == v || a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::Approach)) continue;
 		if (a->modular_runway != v->modular_runway || a->modular_wait == 0) continue;
@@ -3728,6 +3798,8 @@ static bool HasModularSeniorArrival(const Aircraft *v, const Station *st)
  */
 static bool HasModularParkingFor(const Aircraft *v, const Station *st)
 {
+	if (v->modular_emergency) return true; // Lands first, whatever.
+
 	if (!v->current_order.IsType(OT_GOTO_STATION) || v->current_order.GetDestination() != st->index) return true; // Going to a hangar.
 	if (st->airport.modular_hub == 0) return true;
 	GateType wanted = IsModularFreighter(v) ? GateType::Cargo : GateType::Passenger;
@@ -3838,13 +3910,22 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v)
 	if (st == nullptr || !st->airport.modular) return false;
 	/* Departure metering, like real hubs: when the lines to the runways are long, wait at the gate rather
 	 * than block the taxiways. */
-	if (MODULAR_DEPARTURE_METERING) {
-		const ModularTraffic &tr = GetModularTraffic(st);
-		if (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY) return true;
+	/* At a hub, wait for the next departure wave (a few aircraft come and go any time). */
+	if (st->airport.modular_hub != 0 && !v->modular_wave_released && v->index.base() % MODULAR_BANK_FREE_ONE_IN != 0) {
+		if (!IsModularDepartureWave(st)) return true;
+		const_cast<Aircraft *>(v)->modular_wave_released = true; // Released by this wave, even if it has to wait below.
 	}
-	if (st->airport.modular_hub == 0) return false;
-	if (v->index.base() % MODULAR_BANK_FREE_ONE_IN == 0) return false; // Off-wave traffic.
-	return !IsModularDepartureWave(st);
+	/* Departure metering, like real hubs: when the lines to the runways are long, wait at the gate rather
+	 * than block the taxiways. */
+	if (MODULAR_DEPARTURE_METERING) {
+		ModularTraffic &tr = GetModularTraffic(st);
+		if (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY) {
+			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: metering, {} taxiing out", v->unitnumber, tr.taxi_out);
+			return true;
+		}
+		tr.taxi_out++; // This one goes now: count it, so a whole wave isn't let go in the same tick.
+	}
+	return false;
 }
 
 /** Chance per day that the wind at a player-built airport shifts, so the runways are used the other way: 1 in this many. */
@@ -3869,10 +3950,311 @@ static void UpdateModularWind(Station *st)
 	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} wind change at station {}: {} -> {}", TimerGameTick::counter, st->index, old_wind, st->airport.modular_wind);
 }
 
+/** Chance per day that an arriving aircraft at an airport with a fire station declares an emergency: 1 in this many. */
+static constexpr uint MODULAR_EMERGENCY_DAYS = 45;
+/** Fire truck speed in pixels per tick. */
+static constexpr int MODULAR_FIRE_TRUCK_SPEED = 2;
+
+/** An airport fire truck: scenery that drives the taxiways to meet an aircraft in trouble. */
+struct ModularFireTruck {
+	enum class State : uint8_t { Out, Waiting, Following, Return };
+	StationID st;
+	TileIndex home; ///< Taxiway tile in front of the fire station.
+	VehicleID follow; ///< The aircraft in trouble.
+	std::vector<TileIndex> route;
+	size_t next = 0;
+	int x = 0, y = 0; ///< World pixel position of the centre.
+	bool along_x = true;
+	State state = State::Out;
+	uint64_t since = 0;
+	uint8_t slot = 0; ///< Which truck of the pair: the second keeps a tile further back.
+};
+static std::vector<ModularFireTruck> _modular_fire_trucks;
+
+void GetModularFireTrucks(std::vector<ModularFireTruckView> &out)
+{
+	for (const ModularFireTruck &t : _modular_fire_trucks) out.push_back({t.x, t.y, t.along_x});
+}
+
+/**
+ * Find the fire station of a player-built airport, and the taxiway in front of it.
+ * @param st The airport.
+ * @return The taxiway tile the trucks leave from, or INVALID_TILE without a fire station.
+ */
+static TileIndex FindModularFireStationExit(const Station *st)
+{
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Terminal) continue;
+		if (GetTerminalStyle(t) != TerminalStyle::Landmark || GetAirportLandmark(t) != AirportLandmark::FireStation) continue;
+		for (DiagDirection d : EnumRange(DiagDirection::End)) {
+			TileIndex n = TileAddByDiagDir(t, d);
+			if (IsModularAirportTileOf(n, st->index) && GetAirportPiece(n) == AirportPiece::Taxiway) return n;
+		}
+	}
+	return INVALID_TILE;
+}
+
+/**
+ * Send a fire truck along a new route.
+ * @param truck The truck.
+ * @param st The airport.
+ * @param goal Where to drive to.
+ */
+static void RouteModularFireTruck(ModularFireTruck &truck, const Station *st, TileIndex goal)
+{
+	TileIndex here = TileVirtXY(truck.x, truck.y);
+	truck.route = (here == goal) ? std::vector<TileIndex>{} : PlanModularRoute(st, here, goal);
+	truck.next = 0;
+}
+
+/**
+ * Move a fire truck one tick along its route.
+ * @param truck The truck.
+ * @return \c true when it has reached the end of its route.
+ */
+static bool MoveModularFireTruck(ModularFireTruck &truck)
+{
+	if (truck.next >= truck.route.size()) return true;
+	TileIndex goal = truck.route[truck.next];
+	int gx = TileX(goal) * TILE_SIZE + TILE_SIZE / 2;
+	int gy = TileY(goal) * TILE_SIZE + TILE_SIZE / 2;
+	TileIndex before = TileVirtXY(truck.x, truck.y);
+	int dx = Clamp(gx - truck.x, -MODULAR_FIRE_TRUCK_SPEED, MODULAR_FIRE_TRUCK_SPEED);
+	int dy = Clamp(gy - truck.y, -MODULAR_FIRE_TRUCK_SPEED, MODULAR_FIRE_TRUCK_SPEED);
+	if (dx != 0) {
+		truck.x += dx;
+		truck.along_x = true;
+	} else if (dy != 0) {
+		truck.y += dy;
+		truck.along_x = false;
+	}
+	TileIndex after = TileVirtXY(truck.x, truck.y);
+	MarkTileDirtyByTile(before);
+	if (after != before) MarkTileDirtyByTile(after);
+	if (truck.x == gx && truck.y == gy) truck.next++;
+	return truck.next >= truck.route.size();
+}
+
+/**
+ * Emergencies at a player-built airport with a fire station: now and then an arriving aircraft declares
+ * one; it lands first and two fire trucks drive out to meet it at the runway exit, follow it to its gate,
+ * wait a while and go home. Runs every tick; once per airport per tick.
+ * @param st The airport.
+ */
+static void UpdateModularEmergencies(Station *st)
+{
+	static std::map<uint32_t, uint64_t> checked;
+	uint64_t &last = checked[st->index.base()];
+	if (last == TimerGameTick::counter) return;
+	last = TimerGameTick::counter;
+
+	/* Move the trucks of this airport. */
+	for (auto it = _modular_fire_trucks.begin(); it != _modular_fire_trucks.end(); ) {
+		ModularFireTruck &truck = *it;
+		if (truck.st != st->index) {
+			++it;
+			continue;
+		}
+		const Aircraft *a = Aircraft::GetIfValid(truck.follow);
+		bool plane_ok = a != nullptr && a->IsNormalAircraft() && a->targetairport == st->index && a->modular_emergency;
+		bool arrived = MoveModularFireTruck(truck);
+		switch (truck.state) {
+			case ModularFireTruck::State::Out:
+				if (arrived) truck.state = ModularFireTruck::State::Waiting;
+				if (!plane_ok) {
+					truck.state = ModularFireTruck::State::Return;
+					RouteModularFireTruck(truck, st, truck.home);
+				}
+				break;
+			case ModularFireTruck::State::Waiting:
+				if (!plane_ok) {
+					truck.state = ModularFireTruck::State::Return;
+					RouteModularFireTruck(truck, st, truck.home);
+				} else if (a->modular_phase == to_underlying(ModularPhase::TaxiIn) || a->modular_phase == to_underlying(ModularPhase::AtGate)) {
+					truck.state = ModularFireTruck::State::Following;
+				}
+				break;
+			case ModularFireTruck::State::Following: {
+				if (!plane_ok) {
+					truck.state = ModularFireTruck::State::Return;
+					RouteModularFireTruck(truck, st, truck.home);
+					break;
+				}
+				if (a->modular_phase == to_underlying(ModularPhase::AtGate)) {
+					if (truck.since == 0) truck.since = TimerGameTick::counter;
+					/* Stand by at the gate for a day, then the all-clear. */
+					if (TimerGameTick::counter - truck.since > Ticks::DAY_TICKS) {
+						const_cast<Aircraft *>(a)->modular_emergency = false;
+						truck.state = ModularFireTruck::State::Return;
+						RouteModularFireTruck(truck, st, truck.home);
+					}
+					break;
+				}
+				/* Keep a tile or two behind the aircraft. */
+				if (IsModularRetryTick(a, 16)) {
+					RouteModularFireTruck(truck, st, TileVirtXY(a->x_pos, a->y_pos));
+					size_t keep = 2 + truck.slot;
+					if (truck.route.size() > keep) {
+						truck.route.resize(truck.route.size() - keep);
+					} else {
+						truck.route.clear();
+					}
+				}
+				break;
+			}
+			case ModularFireTruck::State::Return:
+				if (arrived) {
+					MarkTileDirtyByTile(TileVirtXY(truck.x, truck.y));
+					it = _modular_fire_trucks.erase(it);
+					continue;
+				}
+				break;
+		}
+		++it;
+	}
+
+	/* Once a day, maybe an emergency. */
+	if ((TimerGameTick::counter + st->index.base()) % Ticks::DAY_TICKS != 0) return;
+	for (const ModularFireTruck &truck : _modular_fire_trucks) {
+		if (truck.st == st->index) return; // One at a time.
+	}
+	if (!Chance16(1, MODULAR_EMERGENCY_DAYS)) return;
+	TileIndex home = FindModularFireStationExit(st);
+	if (home == INVALID_TILE) return;
+	std::vector<Aircraft *> candidates;
+	for (Aircraft *a : Aircraft::Iterate()) {
+		if (a->IsNormalAircraft() && a->targetairport == st->index && a->modular_phase == to_underlying(ModularPhase::Approach) && IsValidTile(a->modular_runway)) candidates.push_back(a);
+	}
+	if (candidates.empty()) return;
+	Aircraft *v = candidates[RandomRange(static_cast<uint32_t>(candidates.size()))];
+	std::optional<ModularRunway> rwy = FindModularRunwayAt(v->modular_runway, DiagDirToAxis(v->modular_runway_dir));
+	if (!rwy.has_value()) return;
+	TileIndex exit = ChooseModularRunwayExit(v, st, *rwy);
+	TileIndex meet = INVALID_TILE;
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(exit, d);
+		if (IsValidTile(n) && IsModularAirportTileOf(n, st->index) && GetAirportPiece(n) == AirportPiece::Taxiway) {
+			meet = n;
+			break;
+		}
+	}
+	if (meet == INVALID_TILE) return;
+
+	v->modular_emergency = true;
+	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} declares an emergency at station {}", TimerGameTick::counter, v->unitnumber, st->index);
+	TileIndex centre = st->airport.GetCentreTile();
+	Point pt = RemapCoords(TileX(centre) * TILE_SIZE + TILE_SIZE / 2, TileY(centre) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(centre));
+	AddTextEffect(GetEncodedString(STR_AIRPORT_EMERGENCY, v->index), pt.x, pt.y, Ticks::DAY_TICKS * 4, TextEffectMode::Rising);
+	for (uint8_t slot = 0; slot < 2; slot++) {
+		ModularFireTruck truck;
+		truck.st = st->index;
+		truck.home = home;
+		truck.follow = v->index;
+		truck.slot = slot;
+		truck.x = TileX(home) * TILE_SIZE + TILE_SIZE / 2;
+		truck.y = TileY(home) * TILE_SIZE + TILE_SIZE / 2;
+		RouteModularFireTruck(truck, st, meet);
+		/* The second truck waits a tile short of the first. */
+		if (slot == 1 && !truck.route.empty()) truck.route.pop_back();
+		_modular_fire_trucks.push_back(std::move(truck));
+	}
+}
+
+/** Ticks an aircraft stands on a de-icing pad while the trucks spray it. */
+static constexpr uint16_t MODULAR_DEICE_TICKS = Ticks::DAY_TICKS;
+
+/**
+ * Is it de-icing weather at this airport: winter in a sub-arctic game?
+ * @return \c true from November to March in sub-arctic climates.
+ */
+static bool IsModularDeicingSeason()
+{
+	if (_settings_game.game_creation.landscape != LandscapeType::Arctic) return false;
+	TimerGameCalendar::YearMonthDay ymd = TimerGameCalendar::ConvertDateToYMD(TimerGameCalendar::date);
+	return ymd.month >= 10 || ymd.month <= 2; // Months count from 0.
+}
+
+/**
+ * Choose a free de-icing pad for a departing aircraft: the one with the shortest taxi route.
+ * @param v The aircraft.
+ * @param st The airport.
+ * @return The pad, or INVALID_TILE if there is none it can reach.
+ */
+static TileIndex ChooseModularDeicingPad(const Aircraft *v, const Station *st)
+{
+	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+	TileIndex best = INVALID_TILE;
+	uint best_dist = UINT_MAX;
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || !IsDeicingPad(t)) continue;
+		bool taken = false;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (a != v && a->modular_deice_pad == t && (a->modular_deice_state == 1 || a->modular_deice_state == 2)) {
+				taken = true;
+				break;
+			}
+		}
+		if (taken) continue;
+		uint d = ModularRouteLength(st, here, t);
+		if (d < best_dist) {
+			best_dist = d;
+			best = t;
+		}
+	}
+	return best;
+}
+
+/**
+ * De-icing on the way out: in winter in sub-arctic games, departing aircraft first go to a de-icing pad
+ * and wait there while trucks spray them.
+ * @param v The aircraft, taxiing out.
+ * @param st The airport.
+ * @return \c true while de-icing takes over the aircraft's movement.
+ */
+static bool HandleModularDeicing(Aircraft *v, const Station *st)
+{
+	switch (v->modular_deice_state) {
+		case 0: {
+			v->modular_deice_state = 3;
+			if (!IsModularDeicingSeason()) return false;
+			TileIndex pad = ChooseModularDeicingPad(v, st);
+			if (pad == INVALID_TILE) return false;
+			v->modular_deice_pad = pad;
+			v->modular_deice_state = 1;
+			v->modular_runway = INVALID_TILE;
+			if (v->modular_path.size() > 1) {
+				v->modular_path.resize(1);
+				GetModularTraffic(st).tick = UINT64_MAX;
+			}
+			Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} heads for de-icing pad {}x{}", TimerGameTick::counter, v->unitnumber, TileX(pad), TileY(pad));
+			return true;
+		}
+		case 1:
+			if (ModularTaxiTowards(v, st, v->modular_deice_pad, Direction::Invalid)) {
+				v->modular_deice_state = 2;
+				v->modular_deice_ticks = MODULAR_DEICE_TICKS;
+				MarkTileDirtyByTile(v->modular_deice_pad);
+			}
+			return true;
+		case 2:
+			if (v->modular_deice_ticks > 0) {
+				v->modular_deice_ticks--;
+				return true;
+			}
+			v->modular_deice_state = 3;
+			MarkTileDirtyByTile(v->modular_deice_pad);
+			Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} de-iced", TimerGameTick::counter, v->unitnumber);
+			return false;
+		default:
+			return false;
+	}
+}
+
 static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 {
 	UpdateModularWind(st);
 	UpdateModularWave(st);
+	UpdateModularEmergencies(st);
 	switch (GetModularPhase(v)) {
 		case ModularPhase::None:
 			if (v->state == HANGAR) {
@@ -4060,6 +4442,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			break;
 
 		case ModularPhase::TaxiOut: {
+			if (HandleModularDeicing(v, st)) break;
 			/* The wind changed: head for the other end of a runway instead. Keep only the tile we're driving onto. */
 			if (std::optional<ModularRunway> r = GetAircraftRunway(v); r.has_value() && GetRunwayFlowDir(st, r->axis) != v->modular_runway_dir) {
 				v->modular_runway = INVALID_TILE;

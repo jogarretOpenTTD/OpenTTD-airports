@@ -1941,8 +1941,85 @@ struct StationViewWindow : public Window {
 			} else if (to_wave > 0) {
 				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_NEXT_WAVE, st->airport.modular_gates_used, st->airport.modular_gates, CeilDiv(to_wave, Ticks::DAY_TICKS), waiting));
 			}
+			bottom = this->DrawModularDepartureBoard(st, tr, bottom);
 		}
 		return CeilDiv(bottom - r.top - WidgetDimensions::scaled.framerect.top, GetCharacterHeight(FontSize::Normal));
+	}
+
+	/**
+	 * Draw the departure board of a player-built airport: the next flights out, the ones closest to
+	 * leaving first, with where they go and what they are doing.
+	 * @param st The airport.
+	 * @param tr Rectangle to draw in.
+	 * @param top Where to start.
+	 * @return Where drawing ended.
+	 */
+	int DrawModularDepartureBoard(const Station *st, const Rect &tr, int top) const
+	{
+		struct Flight {
+			const Aircraft *a;
+			uint rank; ///< Lower leaves sooner.
+			StringID status;
+		};
+		std::vector<Flight> flights;
+		uint in_air = 0, landing = 0;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (!a->IsNormalAircraft() || a->targetairport != st->index) continue;
+			switch (static_cast<ModularPhase>(a->modular_phase)) {
+				case ModularPhase::Approach: in_air++; break;
+				case ModularPhase::Final: case ModularPhase::Rollout: case ModularPhase::TaxiIn: landing++; break;
+				case ModularPhase::TakeoffRoll: flights.push_back({a, 0, STR_STATION_VIEW_DEPARTURE_TAKING_OFF}); break;
+				case ModularPhase::TaxiOut:
+					flights.push_back({a, 1, IsValidTile(a->modular_pushback_from) ? STR_STATION_VIEW_DEPARTURE_PUSHBACK :
+							a->modular_deice_state == 2 ? STR_STATION_VIEW_DEPARTURE_DEICING :
+							a->modular_deice_state == 1 ? STR_STATION_VIEW_DEPARTURE_TO_DEICING : STR_STATION_VIEW_DEPARTURE_TAXIING});
+					break;
+				case ModularPhase::AtGate: {
+					StringID status;
+					uint rank;
+					if (a->modular_hold != 0) {
+						status = STR_STATION_VIEW_DEPARTURE_BOARDING;
+						rank = 3 + a->modular_hold;
+					} else if (!ModularAircraftHoldsAtGate(a)) {
+						status = STR_STATION_VIEW_DEPARTURE_READY;
+						rank = 2;
+					} else if (a->modular_wave_released) {
+						status = STR_STATION_VIEW_DEPARTURE_HELD;
+						rank = 2;
+					} else {
+						status = STR_STATION_VIEW_DEPARTURE_BANK;
+						rank = 3;
+					}
+					flights.push_back({a, rank, status});
+					break;
+				}
+				default: break;
+			}
+		}
+		std::ranges::sort(flights, [](const Flight &x, const Flight &y) { return x.rank != y.rank ? x.rank < y.rank : x.a->unitnumber < y.a->unitnumber; });
+
+		top += WidgetDimensions::scaled.vsep_normal;
+		top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_DEPARTURES_TITLE, in_air, landing));
+		static constexpr size_t MAX_LINES = 8;
+		for (size_t i = 0; i < std::min(flights.size(), MAX_LINES); i++) {
+			const Aircraft *a = flights[i].a;
+			std::vector<StationID> next;
+			a->GetNextStoppingStation(next);
+			StationID to = StationID::Invalid();
+			for (StationID s : next) {
+				if (s != st->index && Station::IsValidID(s)) {
+					to = s;
+					break;
+				}
+			}
+			if (to == StationID::Invalid()) {
+				top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_DEPARTURE_NO_DESTINATION, a->index, flights[i].status));
+			} else {
+				top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_DEPARTURE, a->index, to, flights[i].status));
+			}
+		}
+		if (flights.empty()) top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_DEPARTURES_NONE));
+		return top;
 	}
 
 	/**

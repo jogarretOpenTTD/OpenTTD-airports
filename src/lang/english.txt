@@ -3071,6 +3071,12 @@ STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY                              :{BLACK}Twy
 STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP                      :{BLACK}Build taxiway or apron pieces of a player-built airport. Drag to build an area. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY                              :{BLACK}One-way
 STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY_TOOLTIP                      :{BLACK}Build a one-way taxiway: drag a straight line in the direction aircraft should go. Use them for end-around taxiways and for queues to the runway end, so traffic doesn't meet head-on
+STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE                                :{BLACK}Runway use
+STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE_TOOLTIP                        :{BLACK}Click a runway of a player-built airport to choose what it is used for: each click moves on through automatic, landings only, takeoffs only, and both
+STR_TOOLBAR_AIRCRAFT_FIRE_STATION                               :{BLACK}Fire station
+STR_TOOLBAR_AIRCRAFT_FIRE_STATION_TOOLTIP                       :{BLACK}Build the airport fire station next to a taxiway. Now and then an arriving aircraft declares an emergency: it lands first, and two fire trucks drive out to meet it and follow it to its gate
+STR_TOOLBAR_AIRCRAFT_DEICING_PAD                                :{BLACK}De-icing
+STR_TOOLBAR_AIRCRAFT_DEICING_PAD_TOOLTIP                        :{BLACK}Build de-icing pads on a taxiway area. In winter in sub-arctic games, departing aircraft stop at a pad first while trucks spray them
 STR_TOOLBAR_AIRCRAFT_BUILD_GATE                                 :{BLACK}Gate
 STR_TOOLBAR_AIRCRAFT_BUILD_CARGO                                :{BLACK}Cargo
 STR_TOOLBAR_AIRCRAFT_BUILD_CARGO_TOOLTIP                        :{BLACK}Build cargo stands of a player-built airport. Freighters and mail planes park here; passenger planes use the gates. Drag to build several. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
@@ -3087,14 +3093,33 @@ STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP                                :{BLACK}Click a 
 STR_TOOLBAR_AIRCRAFT_READY                                      :{BLACK}Ready-made
 STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP                              :{BLACK}Place a ready-made player-built airport. It is built from the normal pieces, so you can change it afterwards
 STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates, 14 remote stands (60 x 26)
+STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS                          :Atlanta-style hub, no runway crossings: lands on the inner runways, takes off from the outer ones; one-way loops around the runway ends (60 x 26)
 STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-style airport: 4 runways, a horseshoe of terminals with piers, the international terminal and a satellite concourse, about 170 gates, the Theme Building and the tower (64 x 36)
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
 STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub: {GREEN}departure wave now
 STR_STATION_VIEW_HUB_NEXT_WAVE                                  :{BLACK}Hub: next departure wave when 80% of the gates are taken (now {GOLD}{NUM}{BLACK} of {GOLD}{NUM}{BLACK}), at the latest in {GOLD}{NUM} day{P "" s}{BLACK}; {GOLD}{NUM}{BLACK} aircraft ready and waiting
+STR_STATION_VIEW_DEPARTURES_TITLE                               :{BLACK}Departures ({GOLD}{NUM}{BLACK} arriving aircraft in the air, {GOLD}{NUM}{BLACK} landing or taxiing in):
+STR_STATION_VIEW_DEPARTURES_NONE                                :{BLACK}  No departures right now
+STR_STATION_VIEW_DEPARTURE                                      :{BLACK}  {VEHICLE} to {STATION}: {STRING}
+STR_STATION_VIEW_DEPARTURE_NO_DESTINATION                       :{BLACK}  {VEHICLE}: {STRING}
+STR_STATION_VIEW_DEPARTURE_TAKING_OFF                           :{GREEN}taking off
+STR_STATION_VIEW_DEPARTURE_TAXIING                              :{GREEN}taxiing to the runway
+STR_STATION_VIEW_DEPARTURE_PUSHBACK                             :{GREEN}pushing back
+STR_STATION_VIEW_DEPARTURE_DEICING                              :{LTBLUE}de-icing
+STR_STATION_VIEW_DEPARTURE_TO_DEICING                           :{LTBLUE}taxiing to de-icing
+STR_STATION_VIEW_DEPARTURE_READY                                :{GREEN}boarding complete
+STR_STATION_VIEW_DEPARTURE_HELD                                 :{ORANGE}held at the gate, taxiways busy
+STR_STATION_VIEW_DEPARTURE_BANK                                 :{YELLOW}waiting for the next bank
+STR_STATION_VIEW_DEPARTURE_BOARDING                             :{WHITE}boarding
 STR_AIRPORT_DEPARTURE_WAVE                                      :{WHITE}Departure wave: {NUM} flight{P "" s}
+STR_AIRPORT_EMERGENCY                                           :{WHITE}{VEHICLE} declares an emergency: fire trucks rolling
 STR_AIRPORT_HUB_ON                                              :{WHITE}{STATION}: hub, departure wave at least every {NUM} days
 STR_AIRPORT_HUB_OFF                                             :{WHITE}{STATION} is no longer a hub
+STR_AIRPORT_RUNWAY_ROLE_AUTOMATIC                               :{WHITE}Runway: automatic
+STR_AIRPORT_RUNWAY_ROLE_LANDING                                 :{WHITE}Runway: landings only
+STR_AIRPORT_RUNWAY_ROLE_TAKEOFF                                 :{WHITE}Runway: takeoffs only
+STR_AIRPORT_RUNWAY_ROLE_BOTH                                    :{WHITE}Runway: landings and takeoffs
 STR_TOOLBAR_AIRCRAFT_BUILD_GATE_TOOLTIP                         :{BLACK}Build gates of a player-built airport, where aircraft load and unload. Drag to build several. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 
 # Airport construction window
@@ -5285,6 +5310,7 @@ STR_ERROR_TOO_CLOSE_TO_ANOTHER_AIRPORT                          :too close to an
 STR_ERROR_CAN_T_BUILD_AIRPORT_PIECE_HERE                        :Can't build airport piece here...
 STR_ERROR_RUNWAY_MUST_BE_STRAIGHT                               :runway must be a straight line
 STR_ERROR_ONE_WAY_TAXIWAY_STRAIGHT                              :drag a one-way taxiway as a straight line in the direction aircraft should go
+STR_ERROR_NOT_A_RUNWAY                                          :click on a runway (not where two runways cross)
 STR_ERROR_CAN_T_MIX_AIRPORT_KINDS                               :can't mix a ready-made airport with player-built airport pieces
 STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT                            :all pieces of an airport must be at the same height
 STR_ERROR_CAN_T_RENAME_STATION                                  :Can't rename station...

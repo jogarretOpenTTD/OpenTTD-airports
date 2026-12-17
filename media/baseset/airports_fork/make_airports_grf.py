@@ -22,6 +22,10 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   75    landmark: tall control tower with a flared crown (after Los Angeles)
   76    landmark: saucer on crossed arches (after the Los Angeles Theme Building)
   77-92 main terminal building, + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW)
+  93    fire station
+  94-95 fire truck, along X, Y
+  96    de-icing pad markings
+  97-98 de-icing truck, along X, Y
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
 (fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
@@ -481,6 +485,61 @@ BH, GF = 30, 9
 for mask in range(16):
     sprites.append(make_building(mask, terminal=True))
 BH, GF = 22, 6
+
+
+# 93 fire station: red-brick hall with three garage doors, a flat roof and a hose-drying tower.
+def fire_station(poly, ell, ln, gx, gy):
+    BRICK, BRICK_D, ROOF, DOOR = (178, 64, 48), (138, 48, 36), (150, 150, 146), (226, 210, 190)
+    h = 14
+    # Footprint: most of the tile. Corners in screen space: top, right, bottom, left of the box base.
+    T, R, B, L = (gx, gy - 13), (gx + 26, gy), (gx, gy + 13), (gx - 26, gy)
+    poly([L, B, (B[0], B[1] - h), (L[0], L[1] - h)], BRICK_D)    # SW face
+    poly([B, R, (R[0], R[1] - h), (B[0], B[1] - h)], BRICK)      # SE face (front with doors)
+    poly([(T[0], T[1] - h), (R[0], R[1] - h), (B[0], B[1] - h), (L[0], L[1] - h)], ROOF)
+    for k in range(3):
+        x0 = B[0] + 3 + k * 8
+        y0 = B[1] - 1 - (k * 8 + 3) / 2
+        poly([(x0, y0), (x0 + 6, y0 - 3), (x0 + 6, y0 - 12), (x0, y0 - 9)], DOOR)
+        ln([(x0, y0 - 5), (x0 + 6, y0 - 8)], (180, 160, 140))
+    # Hose-drying tower at the back corner.
+    tx, ty = gx - 14, gy - 6
+    poly([(tx - 4, ty - h), (tx + 4, ty - h), (tx + 4, ty - h - 18), (tx - 4, ty - h - 18)], BRICK)
+    poly([(tx - 4, ty - h - 18), (tx, ty - h - 21), (tx + 4, ty - h - 18)], ROOF)
+    # A white sign band.
+    ln([(B[0] + 2, B[1] - h + 2), (R[0] - 2, R[1] - h + 2)], (240, 240, 236))
+
+
+sprites.append(landmark(fire_station, 42))
+
+# 94-95 airport fire truck, along X, Y: red with a white stripe. Centred on world (8, 8).
+RED, RED_D, STRIPE = nearest((200, 32, 28)), nearest((150, 24, 20)), nearest((240, 240, 236))
+sprites.append(iso_box(7, 3, 3, 8, 8, RED, RED_D, RED, STRIPE))
+sprites.append(iso_box(3, 7, 3, 8, 8, RED, RED, RED_D, STRIPE))
+
+# 96 de-icing pad markings: an orange box outline with green-tinted (glycol) hatching.
+b = blank()
+OR2, GLY = nearest((232, 140, 32)), nearest((96, 160, 96))
+for a2, c2 in ((1.5, 14.5),):
+    line(b, a2, a2, a2, c2, OR2); line(b, a2, c2, c2, c2, OR2)
+    line(b, c2, c2, c2, a2, OR2); line(b, c2, a2, a2, a2, OR2)
+for k in range(4, 13, 3):
+    line(b, k, 3, k, 13, GLY, 1)
+sprites.append((W, H, XO, YO, bytes(b)))
+
+# 97-98 de-icing truck with a raised boom, along X, Y: white body, orange boom. Centred on world (8, 8).
+def deicer(lx, ly):
+    w, h, xo, yo, data = iso_box(lx, ly, 3, 8, 8, nearest((236, 236, 230)), nearest((180, 180, 176)), nearest((236, 236, 230)), nearest((232, 140, 32)))
+    # Extend upwards for the boom: add 10 rows on top with a diagonal orange line.
+    nh = h + 10
+    nd = bytearray(w * nh)
+    nd[10 * w:] = data
+    boom = nearest((232, 140, 32))
+    for k in range(10):
+        x = min(w - 1, w // 2 + k // 2)
+        nd[(10 - k) * w + x] = boom
+    return (w, nh, xo, yo - 10, bytes(nd))
+sprites.append(deicer(7, 3))
+sprites.append(deicer(3, 7))
 
 
 def compress(data):

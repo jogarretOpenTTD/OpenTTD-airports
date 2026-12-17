@@ -58,6 +58,9 @@ void UpdateAircraftCache(Aircraft *v, bool update_range = false);
 void AircraftLeaveHangar(Aircraft *v, Direction exit_dir);
 void AircraftNextAirportPos_and_Order(Aircraft *v);
 bool ModularAircraftHoldsAtGate(const Aircraft *v);
+/** Where an airport fire truck is: world pixel position and heading. */
+struct ModularFireTruckView { int x, y; bool along_x; };
+void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
 int GetModularServiceProgress(const Aircraft *v);
 int GetModularTicksToNextWave(const struct Station *st);
 void SetAircraftPosition(Aircraft *v, int x, int y, int z);
@@ -96,6 +99,11 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	uint16_t modular_wait = 0; ///< NOSAVE: Ticks spent waiting on the ground for the way to clear (watchdog).
 	VehicleID modular_waits_for = VehicleID::Invalid(); ///< NOSAVE: The aircraft in the way while waiting (watchdog deadlock check).
 	TileIndex modular_pushback_from = INVALID_TILE; ///< NOSAVE: Gate the aircraft is being pushed back from by a tug.
+	TileIndex modular_deice_pad = INVALID_TILE; ///< NOSAVE: De-icing pad the aircraft is heading for or standing on.
+	uint16_t modular_deice_ticks = 0; ///< NOSAVE: Ticks left being sprayed on the pad.
+	uint8_t modular_deice_state = 0; ///< NOSAVE: 0 not decided, 1 heading for a pad, 2 being sprayed, 3 done or not needed.
+	bool modular_emergency = false; ///< NOSAVE: Declared an emergency: lands first, fire trucks meet it.
+	bool modular_wave_released = false; ///< NOSAVE: A departure wave let this aircraft go; it may still wait for a free taxiway (metering).
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 
 	AircraftCache acache{};

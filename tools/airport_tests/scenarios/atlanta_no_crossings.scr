@@ -1,0 +1,7 @@
+# Map 128x256, seed 3. The ready-made Atlanta-style hub without runway crossings (inner runways land, outer ones take off,
+# one-way loops around the runway ends) at 30,30, two ready-made regional airports, 40 planes.
+dbg_airport_piece 30 30 30 30 23
+dbg_airport_piece 20 150 20 150 21
+dbg_airport_piece 70 200 70 200 21
+dbg_air_test 42 151 40 30 20
+dbg_air_test 92 201 40 30 20

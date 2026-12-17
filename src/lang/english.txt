@@ -3069,6 +3069,8 @@ STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY                               :{BLACK}Rwy
 STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY_TOOLTIP                       :{BLACK}Build runway pieces of a player-built airport. Drag along a line to build a runway of any length. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
 STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY                              :{BLACK}Twy
 STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP                      :{BLACK}Build taxiway or apron pieces of a player-built airport. Drag to build an area. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
+STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY                              :{BLACK}One-way
+STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY_TOOLTIP                      :{BLACK}Build a one-way taxiway: drag a straight line in the direction aircraft should go. Use them for end-around taxiways and for queues to the runway end, so traffic doesn't meet head-on
 STR_TOOLBAR_AIRCRAFT_BUILD_GATE                                 :{BLACK}Gate
 STR_TOOLBAR_AIRCRAFT_BUILD_CARGO                                :{BLACK}Cargo
 STR_TOOLBAR_AIRCRAFT_BUILD_CARGO_TOOLTIP                        :{BLACK}Build cargo stands of a player-built airport. Freighters and mail planes park here; passenger planes use the gates. Drag to build several. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only
@@ -3085,7 +3087,7 @@ STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP                                :{BLACK}Click a 
 STR_TOOLBAR_AIRCRAFT_READY                                      :{BLACK}Ready-made
 STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP                              :{BLACK}Place a ready-made player-built airport. It is built from the normal pieces, so you can change it afterwards
 STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates, 14 remote stands (60 x 26)
-STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-style airport: 4 runways, 75 gates in a horseshoe (56 x 33)
+STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-style airport: 4 runways, a horseshoe of terminals with piers, the international terminal and a satellite concourse, about 170 gates, the Theme Building and the tower (64 x 36)
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
 STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub: {GREEN}departure wave now
@@ -5282,6 +5284,7 @@ STR_ERROR_TOO_CLOSE_TO_ANOTHER_DOCK                             :too close to an
 STR_ERROR_TOO_CLOSE_TO_ANOTHER_AIRPORT                          :too close to another airport
 STR_ERROR_CAN_T_BUILD_AIRPORT_PIECE_HERE                        :Can't build airport piece here...
 STR_ERROR_RUNWAY_MUST_BE_STRAIGHT                               :runway must be a straight line
+STR_ERROR_ONE_WAY_TAXIWAY_STRAIGHT                              :drag a one-way taxiway as a straight line in the direction aircraft should go
 STR_ERROR_CAN_T_MIX_AIRPORT_KINDS                               :can't mix a ready-made airport with player-built airport pieces
 STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT                            :all pieces of an airport must be at the same height
 STR_ERROR_CAN_T_RENAME_STATION                                  :Can't rename station...

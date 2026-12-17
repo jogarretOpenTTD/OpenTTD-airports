@@ -148,6 +148,7 @@ void DrawModularAirportTile(TileInfo *ti)
 		}
 
 		case AirportPiece::Taxiway:
+			if (IsOneWayTaxiway(tile)) DrawGroundSprite(SPR_MODAIRPORT_ONE_WAY + to_underlying(GetOneWayDirection(tile)), PAL_NONE);
 			/* Centre lines towards every neighbour aircraft can reach, and hold-short bars before runways. */
 			for (DiagDirection dir : EnumRange(DiagDirection::End)) {
 				TileIndex n = TileAddByDiagDir(tile, dir);
@@ -190,6 +191,7 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 {
 	const uint8_t RWY = to_underlying(AirportPiece::Runway);
 	const uint8_t TWY = to_underlying(AirportPiece::Taxiway);
+	const uint8_t ONE_WAY = TWY | (to_underlying(AIRPORT_PIECE_ONE_WAY_STYLE) << AIRPORT_PIECE_STYLE_SHIFT); // Driven from (x1, y1) towards (x2, y2).
 	const uint8_t GATE = to_underlying(AirportPiece::Gate);
 	const uint8_t HGR = to_underlying(AirportPiece::Hangar);
 	const uint8_t TERM = to_underlying(AirportPiece::Terminal);
@@ -241,6 +243,16 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({42, 12, 48, 12, CARGO_BLDG});
 			links(16); row(17, RWY); links(18); row(19, TWY); links(20);
 			row(21, RWY); links(22); row(23, TWY); links(24); exits(24); row(25, RWY);
+			/* One-way end-around taxiways past the ends of the departure runways, like Atlanta's: aircraft that
+			 * landed on an outer runway reach the terminals without crossing a runway, and traffic never meets
+			 * head-on. North: both ends lead from the arrival side (row 2) down to the terminal lanes (row 6).
+			 * South: landed aircraft go west along row 23 and up the west end-around; the east end-around takes
+			 * departures down to the south runways. */
+			ops.push_back({0, 2, 0, 6, ONE_WAY});
+			ops.push_back({59, 2, 59, 6, ONE_WAY});
+			ops.push_back({59, 15, 59, 23, ONE_WAY});
+			ops.push_back({58, 23, 1, 23, ONE_WAY});
+			ops.push_back({0, 23, 0, 15, ONE_WAY});
 			break;
 		}
 
@@ -260,40 +272,82 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			break;
 
 		case AirportTemplate::LosAngelesStyle: {
-			/* Inspired by Los Angeles: a runway pair north and south (outer ones land, inner ones take off) and
-			 * a horseshoe of terminals between them, open to the east, with a cargo apron and hangars. */
-			width = 56;
-			height = 33;
-			const uint8_t L = 1, R = 54;
-			const uint8_t connectors[] = {1, 9, 17, 25, 33, 41, 49, 54};
-			auto row = [&](uint8_t y, uint8_t piece) { ops.push_back({L, y, R, y, piece}); };
-			auto links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
-			/* North runway pair. */
-			row(0, RWY); links(1); row(2, TWY); links(3);
-			row(4, RWY); links(5); row(6, TWY); row(7, TWY);
-			/* Two-lane taxiways down the west and east sides of the terminal area. */
-			ops.push_back({5, 8, 6, 26, TWY});
-			ops.push_back({46, 8, 47, 26, TWY});
-			/* North arm of the horseshoe: gates on the inside, along the inner taxiway. */
-			ops.push_back({10, 8, 43, 8, TERM});
-			ops.push_back({10, 9, 43, 9, GATE});
-			ops.push_back({7, 10, 45, 10, TWY});
-			/* West end: the international terminal. */
-			ops.push_back({7, 12, 8, 20, TERM});
-			ops.push_back({9, 12, 9, 20, GATE});
-			ops.push_back({10, 11, 10, 21, TWY});
-			ops.push_back({7, 22, 45, 22, TWY});
-			ops.push_back({28, 11, 28, 11, TOWER});
-			/* South arm: gates on the outside, along the south taxiways. */
-			ops.push_back({12, 23, 43, 23, TERM});
-			row(25, TWY); row(26, TWY);
-			ops.push_back({12, 24, 43, 24, GATE});
-			for (uint8_t x : {49, 51, 53}) ops.push_back({x, 24, x, 24, HGR});
-			/* Cargo apron by the west taxiways. */
-			ops.push_back({4, 12, 4, 20, CARGO_STAND});
-			ops.push_back({3, 12, 3, 20, CARGO_BLDG});
+			/* Inspired by Los Angeles (LAX): a runway pair north and south (outer ones land, inner ones take off)
+			 * around the horseshoe of the central terminal area, open to the east. Separate terminals sit on
+			 * both arms with short concourses ("piers") reaching out towards the runways; at the closed west end
+			 * the international terminal with its two long concourses, and beyond it the midfield satellite
+			 * concourse. Inside the horseshoe: the Theme Building and the control tower. */
+			width = 64;
+			height = 36;
+			const uint8_t L = 2, R = 61;
+			const uint8_t connectors[] = {2, 10, 18, 26, 34, 42, 50, 58, 61};
+			const uint8_t extra_exits[] = {6, 14, 22, 30, 38, 46, 54};
+			const uint8_t LAX_TOWER = TERM | (to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::LaxTower) << AIRPORT_PIECE_LANDMARK_SHIFT);
+			const uint8_t THEME = TERM | (to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::ThemeBuilding) << AIRPORT_PIECE_LANDMARK_SHIFT);
+			auto rect = [&](uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t piece) { ops.push_back({x1, y1, x2, y2, piece}); };
+			auto runway = [&](uint8_t y) { rect(L, y, R, y, RWY); };
+			auto links = [&](uint8_t y, bool exits) {
+				for (uint8_t x : connectors) rect(x, y, x, y, TWY);
+				if (exits) for (uint8_t x : extra_exits) rect(x, y, x, y, TWY);
+			};
+			/* North runway pair and its taxiways. */
+			runway(0); links(1, true); rect(1, 2, 62, 2, TWY); links(3, false);
+			runway(4); links(5, false); rect(1, 6, 62, 6, TWY); rect(1, 7, 62, 7, TWY);
+			/* West side: two-lane taxiway down to the south, and the taxiways around the international terminal. */
+			rect(1, 8, 2, 27, TWY);
+			rect(3, 8, 31, 9, TWY);
+			rect(3, 10, 3, 25, TWY);
+			rect(7, 10, 11, 12, TWY);
+			rect(7, 13, 8, 22, TWY);
+			rect(7, 23, 11, 25, TWY);
+			rect(3, 26, 31, 27, TWY);
+			/* Midfield satellite concourse. */
+			rect(5, 12, 5, 23, CONC);
+			rect(4, 12, 4, 23, GATE);
+			rect(6, 12, 6, 23, GATE);
+			/* International terminal: the core, with a long concourse west on each side. */
+			rect(24, 11, 27, 24, TERM);
+			rect(12, 10, 23, 10, GATE);
+			rect(12, 11, 23, 11, CONC);
+			rect(12, 12, 23, 12, GATE);
+			rect(12, 23, 23, 23, GATE);
+			rect(12, 24, 23, 24, CONC);
+			rect(12, 25, 23, 25, GATE);
+			/* Apron between the concourses, with two rows of remote stands. */
+			rect(9, 13, 23, 22, TWY);
+			rect(11, 16, 22, 16, GATE);
+			rect(11, 19, 22, 19, GATE);
+			/* North arm: a terminal along the horseshoe, with five piers reaching north. */
+			rect(28, 10, 31, 12, TWY);
+			rect(32, 13, 54, 13, TERM);
+			for (uint8_t c = 33; c <= 53; c += 5) {
+				rect(c, 8, c, 12, CONC);
+				rect(c - 1, 8, c - 1, 12, GATE);
+				rect(c + 1, 8, c + 1, 12, GATE);
+				rect(c + 2, 8, c + 3, 12, TWY);
+			}
+			/* East side: two-lane taxiway between north and south, hangars and the cargo apron. */
+			rect(57, 8, 58, 27, TWY);
+			for (uint8_t y : {10, 12, 23, 25}) rect(59, y, 59, y, HGR);
+			rect(59, 14, 59, 20, CARGO_STAND);
+			rect(60, 14, 60, 20, CARGO_BLDG);
+			/* South arm: terminal along the horseshoe, five piers reaching south. */
+			rect(32, 22, 54, 22, TERM);
+			rect(28, 23, 31, 25, TWY);
+			for (uint8_t c = 33; c <= 53; c += 5) {
+				rect(c, 23, c, 27, CONC);
+				rect(c - 1, 23, c - 1, 27, GATE);
+				rect(c + 1, 23, c + 1, 27, GATE);
+				rect(c + 2, 23, c + 3, 27, TWY);
+			}
+			rect(28, 26, 31, 27, TWY);
+			/* Inside the horseshoe: the Theme Building and the control tower. */
+			rect(40, 17, 40, 17, THEME);
+			rect(47, 18, 47, 18, LAX_TOWER);
 			/* South runway pair. */
-			links(27); row(28, RWY); links(29); row(30, TWY); links(31); row(32, RWY);
+			rect(1, 28, 62, 28, TWY); rect(1, 29, 62, 29, TWY); links(30, false);
+			runway(31); links(32, false); rect(1, 33, 62, 33, TWY); links(34, true);
+			runway(35);
 			break;
 		}
 

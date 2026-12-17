@@ -421,7 +421,7 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport).");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 13 = one-way taxiway from x1,y1 to x2,y2, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport).");
 		return true;
 	}
 	if (argv.size() != 6) return false;
@@ -480,7 +480,9 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 	} else {
 		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level);
 		/* Piece 11: cargo stand (a gate with the cargo flag). */
-		uint8_t p = (*piece == 11) ? (to_underlying(AirportPiece::Gate) | AIRPORT_PIECE_CARGO_FLAG) : static_cast<uint8_t>(*piece);
+		/* Piece 13: one-way taxiway, driven from x1,y1 towards x2,y2. */
+		uint8_t p = (*piece == 11) ? (to_underlying(AirportPiece::Gate) | AIRPORT_PIECE_CARGO_FLAG) :
+				(*piece == 13) ? static_cast<uint8_t>(to_underlying(AirportPiece::Taxiway) | (to_underlying(AIRPORT_PIECE_ONE_WAY_STYLE) << AIRPORT_PIECE_STYLE_SHIFT)) : static_cast<uint8_t>(*piece);
 		ret = Command<Commands::BuildAirportPiece>::Do(DoCommandFlag::Execute, end, start, p, StationID::Invalid(), false);
 	}
 	cur_company.Restore();

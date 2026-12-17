@@ -2142,6 +2142,11 @@ static constexpr uint MODULAR_APPROACH_TILES = 8; ///< Distance of the final app
 static constexpr uint MODULAR_CLIMB_TILES = 10;   ///< Distance past the lift-off point where the aircraft leaves the airport.
 static constexpr uint MODULAR_HOLD_TILES = 4;     ///< Size of the holding pattern.
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
+static constexpr bool MODULAR_INTERSECTION_TAKEOFFS = false; ///< Like real hubs, departures line up at the runway end rather than at intersections.
+static constexpr uint MODULAR_RUNWAY_CROSS_COST = 12;
+static constexpr uint MODULAR_END_ENTRY_PERCENT = 60; ///< Departures enter the runway where at least this share of it lies ahead (the end and the first entries).
+static constexpr uint MODULAR_METER_PER_RUNWAY = 4;
+static constexpr bool MODULAR_DEPARTURE_METERING = false; ///< Hold aircraft at the gate when the lines to the runways are long (off: it can fill every gate). ///< Departure metering: at most this many aircraft taxiing out per departure runway. ///< Extra path cost of crossing a runway, so end-around taxiways are preferred.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
 static constexpr uint MODULAR_TRAIL_TILES = 5;
@@ -2419,7 +2424,12 @@ struct ModularTraffic {
 	std::vector<std::pair<ModularRunway, VehicleID>> runway_users; ///< Aircraft landing, rolling out or taking off.
 	std::unordered_map<uint32_t, VehicleID> gates; ///< Gate tile -> aircraft that claimed it.
 	std::unordered_map<uint32_t, uint8_t> flow; ///< Tile -> direction its holder drives through it (0xFF: stops there).
+	uint taxi_out = 0; ///< Aircraft taxiing out to take off.
+	uint departure_runways = 0; ///< Runways for departures (cached per layout).
+	uint32_t roles_version = UINT32_MAX; ///< Layout version #departure_runways was counted for.
 };
+
+static uint CountModularDepartureRunways(const Station *st);
 
 /**
  * Where is an aircraft taxiing to?
@@ -2483,9 +2493,15 @@ static ModularTraffic &GetModularTraffic(const Station *st)
 	tr.runway_users.clear();
 	tr.gates.clear();
 	tr.flow.clear();
+	tr.taxi_out = 0;
+	if (tr.roles_version != st->airport.modular_layout_version) {
+		tr.roles_version = st->airport.modular_layout_version;
+		tr.departure_runways = CountModularDepartureRunways(st);
+	}
 	for (const Aircraft *a : Aircraft::Iterate()) {
 		if (!a->IsNormalAircraft() || a->targetairport != st->index) continue;
 		ModularPhase phase = GetModularPhase(a);
+		if (phase == ModularPhase::TaxiOut) tr.taxi_out++;
 		if (IsModularGroundPhase(a)) tr.taken[TileVirtXY(a->x_pos, a->y_pos).base()] = a->index;
 		for (TileIndex t : a->modular_path) tr.taken[t.base()] = a->index;
 		if (IsModularGroundPhase(a)) NoteModularFlow(tr, a);
@@ -2679,11 +2695,11 @@ static bool IsModularGateFree(const Station *st, TileIndex gate, const Aircraft 
 }
 
 /**
- * Can an aircraft taxi directly between two neighbouring tiles?
- * Hangars can only be entered and left through their entrance.
+ * Can an aircraft taxi directly from one tile to a neighbouring one?
+ * Hangars can only be entered and left through their entrance; one-way taxiways only along their arrows.
  * @param st The airport.
- * @param a One tile.
- * @param b Its neighbour.
+ * @param a The tile it drives from.
+ * @param b The neighbour it drives to.
  * @return \c true iff the move is allowed.
  */
 static bool CanModularTaxiBetween(const Station *st, TileIndex a, TileIndex b)
@@ -2692,6 +2708,10 @@ static bool CanModularTaxiBetween(const Station *st, TileIndex a, TileIndex b)
 	if (!IsTaxiablePiece(GetAirportPiece(a)) || !IsTaxiablePiece(GetAirportPiece(b))) return false;
 	if (GetAirportPiece(a) == AirportPiece::Hangar && TileAddByDiagDir(a, GetAirportPieceDirection(a)) != b) return false;
 	if (GetAirportPiece(b) == AirportPiece::Hangar && TileAddByDiagDir(b, GetAirportPieceDirection(b)) != a) return false;
+	/* One-way taxiways: never drive against the arrows, neither leaving nor entering. */
+	DiagDirection move = DiagdirBetweenTiles(a, b);
+	if (IsOneWayTaxiway(a) && move == ReverseDiagDir(GetOneWayDirection(a))) return false;
+	if (IsOneWayTaxiway(b) && move == ReverseDiagDir(GetOneWayDirection(b))) return false;
 	return true;
 }
 
@@ -2739,11 +2759,11 @@ static constexpr uint MODULAR_LEFT_LANE_COST = 2;
  */
 static bool IsModularLeftLane(const Station *st, TileIndex t, DiagDirection dir)
 {
-	if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Taxiway) return false;
+	if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Taxiway || IsOneWayTaxiway(t)) return false;
 	TileIndex right = TileAddByDiagDir(t, ChangeDiagDir(dir, DiagDirDiff::Right90));
 	TileIndex ahead = TileAddByDiagDir(t, dir);
 	TileIndex ahead_right = TileAddByDiagDir(right, dir);
-	auto is_lane = [&](TileIndex x) { return IsValidTile(x) && IsModularAirportTileOf(x, st->index) && GetAirportPiece(x) == AirportPiece::Taxiway; };
+	auto is_lane = [&](TileIndex x) { return IsValidTile(x) && IsModularAirportTileOf(x, st->index) && GetAirportPiece(x) == AirportPiece::Taxiway && !IsOneWayTaxiway(x); };
 	return is_lane(right) && is_lane(ahead) && is_lane(ahead_right);
 }
 
@@ -2794,10 +2814,17 @@ static const std::vector<uint16_t> &ModularTaxiDistances(const Station *st, Tile
 
 		for (DiagDirection dir : EnumRange(DiagDirection::End)) {
 			TileIndex n = TileAddByDiagDir(t, dir);
-			if (!CanModularTaxiBetween(st, t, n)) continue;
+			if (!CanModularTaxiBetween(st, n, t)) continue; // The aircraft drives from n to t.
 			int ni = index(n);
 			if (ni < 0) continue;
 			uint step = (GetAirportPiece(n) == AirportPiece::Runway) ? MODULAR_RUNWAY_TILE_COST : 1;
+			/* The search runs back from the goal: an aircraft drives from n to t. Driving onto a runway
+			 * sideways to cross it costs extra, so taxiways around the runway ends (end-arounds) get used
+			 * when they are not a long way round. */
+			if (t != goal && GetAirportPiece(t) == AirportPiece::Runway && GetAirportPiece(n) != AirportPiece::Runway &&
+					!IsRunwayCrossing(t) && GetRunwayAxis(t) != DiagDirToAxis(dir)) {
+				step += MODULAR_RUNWAY_CROSS_COST;
+			}
 			/* Keep right: on a two-lane taxiway, driving in the left lane costs extra, so the two
 			 * directions use different lanes and don't meet head-on. */
 			if (IsModularLeftLane(st, n, ReverseDiagDir(dir))) step += MODULAR_LEFT_LANE_COST;
@@ -3330,6 +3357,17 @@ static ModularRunwayRoles GetModularRunwayRoles(const Station *st)
 }
 
 /**
+ * How many runways does this airport use for departures?
+ * @param st The airport.
+ * @return The number of departure runways (with one runway: one).
+ */
+static uint CountModularDepartureRunways(const Station *st)
+{
+	ModularRunwayRoles roles = GetModularRunwayRoles(st);
+	return static_cast<uint>(std::max(roles.departures.size(), roles.arrivals.empty() ? size_t{0} : size_t{1}));
+}
+
+/**
  * Choose a runway to land on: an arrival runway long enough for the aircraft, nearest to it,
  * used in the wind direction. Like real hubs during an arrival bank, a departure runway that no
  * departing aircraft is waiting for helps out when the arrival runways are busy.
@@ -3426,7 +3464,9 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex
 				TileIndex entry = rwy.GetTile(i);
 				if (entry != threshold) {
 					/* An intersection: a taxiway joins here, and there's enough runway ahead. */
+					/* Only near the end, like real hubs where departures line up at the first couple of entries. */
 					if (list != &roles.departures || GetRunwayAhead(rwy, entry, dir) < full_run) continue;
+					if (!MODULAR_INTERSECTION_TAKEOFFS && GetRunwayAhead(rwy, entry, dir) * 100 < rwy.length * MODULAR_END_ENTRY_PERCENT) continue;
 					bool joined = false;
 					for (DiagDirection side : {ChangeDiagDir(dir, DiagDirDiff::Right90), ChangeDiagDir(dir, DiagDirDiff::Left90)}) {
 						TileIndex n = TileAddByDiagDir(entry, side);
@@ -3470,6 +3510,7 @@ static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, c
 		for (DiagDirection side : {side1, side2}) {
 			TileIndex n = TileAddByDiagDir(t, side);
 			if (!IsModularAirportTileOf(n, st->index) || GetAirportPiece(n) == AirportPiece::Runway || !IsTaxiablePiece(GetAirportPiece(n)) || IsModularTileTaken(st, n, v)) continue;
+			if (!CanModularTaxiBetween(st, t, n)) continue; // Not against a one-way taxiway.
 			return t;
 		}
 	}
@@ -3794,7 +3835,14 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v)
 	if (v->modular_phase != to_underlying(ModularPhase::AtGate)) return false;
 	if (v->modular_hold != 0) return true;
 	const Station *st = Station::GetIfValid(v->targetairport);
-	if (st == nullptr || !st->airport.modular || st->airport.modular_hub == 0) return false;
+	if (st == nullptr || !st->airport.modular) return false;
+	/* Departure metering, like real hubs: when the lines to the runways are long, wait at the gate rather
+	 * than block the taxiways. */
+	if (MODULAR_DEPARTURE_METERING) {
+		const ModularTraffic &tr = GetModularTraffic(st);
+		if (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY) return true;
+	}
+	if (st->airport.modular_hub == 0) return false;
 	if (v->index.base() % MODULAR_BANK_FREE_ONE_IN == 0) return false; // Off-wave traffic.
 	return !IsModularDepartureWave(st);
 }

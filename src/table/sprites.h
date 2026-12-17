@@ -380,7 +380,7 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 71;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 93;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
@@ -396,6 +396,10 @@ static const SpriteID SPR_MODAIRPORT_TUG = SPR_MODAIRPORT_BASE + 54; ///< Pushba
 static const SpriteID SPR_MODAIRPORT_JETWAY_SHORT = SPR_MODAIRPORT_BASE + 56; ///< Jet bridge: pulled in, half out, docked (+4 each); + NE, SE, SW, NW.
 static const SpriteID SPR_MODAIRPORT_BUS = SPR_MODAIRPORT_BASE + 68; ///< Apron bus, along X, Y.
 static const SpriteID SPR_MODAIRPORT_ASPHALT = SPR_MODAIRPORT_BASE + 70; ///< Plain asphalt ground (taxiways).
+static const SpriteID SPR_MODAIRPORT_ONE_WAY = SPR_MODAIRPORT_BASE + 71; ///< + DiagDirection: one-way taxiway arrow.
+static const SpriteID SPR_MODAIRPORT_LAX_TOWER = SPR_MODAIRPORT_BASE + 75; ///< Tall control tower with a flared crown.
+static const SpriteID SPR_MODAIRPORT_THEME_BUILDING = SPR_MODAIRPORT_BASE + 76; ///< Saucer on crossed arches.
+static const SpriteID SPR_MODAIRPORT_MAIN_TERMINAL = SPR_MODAIRPORT_BASE + 77; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): main terminal building.
 static const SpriteID SPR_MODAIRPORT_SERVICE = SPR_MODAIRPORT_BASE + 46; ///< Service vehicles: fuel truck X/Y, baggage train X/Y, catering X/Y.
 static const SpriteID SPR_MODAIRPORT_CONCOURSE = SPR_MODAIRPORT_BASE + 22; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): concourse building.
 /** @} */

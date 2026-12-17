@@ -18,6 +18,10 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   56-67 jet bridges, shortened: pulled in / half out / docked, each NE, SE, SW, NW (OpenGFX+ Airports as Objects)
   68-69 apron bus, along X, Y
   70    plain asphalt (taxiways)
+  71-74 one-way taxiway arrows pointing NE, SE, SW, NW
+  75    landmark: tall control tower with a flared crown (after Los Angeles)
+  76    landmark: saucer on crossed arches (after the Los Angeles Theme Building)
+  77-92 main terminal building, + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW)
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
 (fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
@@ -156,7 +160,8 @@ def iso(u, v, h):
     return (31.5 + 2 * (v - u), u + v + BH - h)
 
 
-for mask in range(16):
+def make_building(mask, terminal=False):
+    global BH, GF
     W2, H2 = 64, 32 + BH + 1
     rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
     alpha = Image.new('L', (W2, H2), 0)
@@ -203,7 +208,19 @@ for mask in range(16):
             d.line([iso(*p, BH), iso(*q, BH)], fill=PARAPET)
     # Skylight ridge along the building's long axis (the axis of its joined neighbours; along Y by default).
     along_x = bool(mask & 5) and not (mask & 10)
-    if along_x:
+    if terminal:
+        # Main terminal: a row of barrel skylights across the roof instead of one ridge.
+        for k in (3, 8, 13):
+            if along_x:
+                poly([iso(k - 1, 2, BH), iso(k + 1, 2, BH), iso(k + 1, 14, BH), iso(k - 1, 14, BH)], SKY)
+                d.line([iso(k, 2, BH), iso(k, 14, BH)], fill=shade(SKY, 1.3))
+            else:
+                poly([iso(2, k - 1, BH), iso(2, k + 1, BH), iso(14, k + 1, BH), iso(14, k - 1, BH)], SKY)
+                d.line([iso(2, k, BH), iso(14, k, BH)], fill=shade(SKY, 1.3))
+        along_x = None
+    if along_x is None:
+        pass
+    elif along_x:
         poly([iso(0, 6.5, BH), iso(16, 6.5, BH), iso(16, 9.5, BH), iso(0, 9.5, BH)], SKY)
         d.line([iso(0, 8, BH), iso(16, 8, BH)], fill=shade(SKY, 1.25))
     else:
@@ -211,6 +228,8 @@ for mask in range(16):
         d.line([iso(8, 0, BH), iso(8, 16, BH)], fill=shade(SKY, 1.25))
     # A small rooftop plant box away from the skylight.
     bu, bv = (11, 3) if not along_x else (3, 11)
+    if terminal:
+        bu, bv = 5, 5
     s, hh = 3, 3
     poly([iso(bu + s, bv, BH), iso(bu + s, bv + s, BH), iso(bu + s, bv + s, BH + hh), iso(bu + s, bv, BH + hh)], shade(PLANT, 0.85))
     poly([iso(bu + s, bv + s, BH), iso(bu, bv + s, BH), iso(bu, bv + s, BH + hh), iso(bu + s, bv + s, BH + hh)], PLANT)
@@ -232,7 +251,11 @@ for mask in range(16):
             x, y = int(x0 + (x1 - x0) * t), int(round(y0 + (y1 - y0) * t))
             if 0 <= x < W2 and 0 <= y < H2 and data[y * W2 + x]:
                 data[y * W2 + x] = CC_LIGHT if face == 'right' else CC_DARK
-    sprites.append((W2, H2, -31, -BH, bytes(data)))
+    return (W2, H2, -31, -BH, bytes(data))
+
+
+for mask in range(16):
+    sprites.append(make_building(mask))
 
 # 38 cargo stand markings: an orange box outline with a hatched centre (overlay on a stand).
 ORANGE = nearest((228, 128, 24))
@@ -342,6 +365,122 @@ for y in range(H):
         if abs(x - 31.5) / 2 + abs(y - 15) <= 15.75:
             b[y * W + x] = ASPH[0] if rnd.random() < 0.7 else ASPH[rnd.randrange(1, 3)]
 sprites.append((W, H, XO, YO, bytes(b)))
+
+# 71-74 one-way taxiway arrows pointing NE, SE, SW, NW: a white arrow on the centre line.
+WHITE = nearest((240, 240, 240))
+# Tile-local unit vectors (u along X, v along Y) for NE, SE, SW, NW.
+for du, dv in ((-1, 0), (0, 1), (1, 0), (0, -1)):
+    b = blank()
+    cu, cv = 8, 8
+    tip = (cu + du * 5, cv + dv * 5)
+    tail = (cu - du * 4, cv - dv * 4)
+    line(b, tail[0], tail[1], tip[0], tip[1], WHITE, 2)
+    # Arrow head: two strokes back from the tip, to either side.
+    pu, pv = -dv, du  # perpendicular
+    for side in (1, -1):
+        line(b, tip[0], tip[1], tip[0] - du * 3 + pu * 3 * side, tip[1] - dv * 3 + pv * 3 * side, WHITE, 2)
+    sprites.append((W, H, XO, YO, bytes(b)))
+
+
+def landmark(draw_fn, height):
+    """Draw a landmark into a 64 x (32 + height) image whose bottom 32 rows are the ground tile."""
+    W2, H2 = 64, 32 + height
+    rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
+    alpha = Image.new('L', (W2, H2), 0)
+    d, a = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    gx, gy = 31.5, height + 16  # centre of the ground tile
+
+    def poly(pts, colour):
+        d.polygon(pts, fill=colour)
+        a.polygon(pts, fill=255)
+
+    def ell(box, colour):
+        d.ellipse(box, fill=colour)
+        a.ellipse(box, fill=255)
+
+    def ln(pts, colour, width=1):
+        d.line(pts, fill=colour, width=width)
+        a.line(pts, fill=255, width=width)
+
+    draw_fn(poly, ell, ln, gx, gy)
+    data = bytearray(W2 * H2)
+    px, al = rgb.load(), alpha.load()
+    for y in range(H2):
+        for x in range(W2):
+            if al[x, y] > 127:
+                data[y * W2 + x] = to_index(px[x, y])
+    return (W2, H2, -31, -height, bytes(data))
+
+
+# 75 a tall control tower with a flared crown (drawn for this fork, after the Los Angeles tower).
+def lax_tower(poly, ell, ln, gx, gy):
+    PAVE, PAVE_D = (188, 184, 172), (150, 146, 136)
+    poly([(gx, gy - 9), (gx + 18, gy), (gx, gy + 9), (gx - 18, gy)], PAVE)       # plaza
+    poly([(gx - 18, gy), (gx, gy + 9), (gx, gy + 10), (gx - 18, gy + 1)], PAVE_D)
+    base_y, top_y = gy, gy - 72
+    # Tapering shaft: lit left half, shaded right half, with a dark slot up the middle.
+    for y in range(int(top_y), int(base_y) + 1):
+        t = (base_y - y) / (base_y - top_y)
+        hw = 5.5 - 2.5 * t
+        ln([(gx - hw, y), (gx, y)], (226, 220, 204))
+        ln([(gx, y), (gx + hw, y)], (178, 172, 158))
+    ln([(gx, top_y + 4), (gx, base_y - 2)], (120, 116, 108))
+    # Glass cab.
+    cy = top_y - 2
+    poly([(gx - 9, cy), (gx + 9, cy), (gx + 9, cy - 7), (gx - 9, cy - 7)], (60, 96, 140))
+    ln([(gx - 9, cy - 4), (gx + 9, cy - 4)], (120, 160, 200))
+    for x in range(-8, 9, 3):
+        ln([(gx + x, cy), (gx + x, cy - 7)], (36, 60, 92))
+    poly([(gx - 10, cy), (gx + 10, cy), (gx + 9, cy + 2), (gx - 9, cy + 2)], (236, 236, 230))
+    poly([(gx - 10, cy - 7), (gx + 10, cy - 7), (gx + 10, cy - 9), (gx - 10, cy - 9)], (236, 236, 230))
+    # Flared crown of white fins opening upwards.
+    crown_b, crown_t = cy - 9, cy - 24
+    for i, x0 in enumerate(range(-4, 5, 2)):
+        x1 = x0 * 3.2
+        col = (246, 246, 242) if x0 <= 0 else (206, 206, 200)
+        ln([(gx + x0, crown_b), (gx + x1, crown_t)], col, 2)
+    ln([(gx - 13, crown_t), (gx + 13, crown_t)], (246, 246, 242))
+    # Mast with a red light.
+    ln([(gx, crown_t), (gx, crown_t - 6)], (200, 200, 196))
+    poly([(gx - 1, crown_t - 7), (gx + 1, crown_t - 7), (gx + 1, crown_t - 5), (gx - 1, crown_t - 5)], (212, 40, 32))
+
+
+sprites.append(landmark(lax_tower, 104))
+
+
+# 76 a white saucer on crossed parabolic arches (drawn for this fork, after the Los Angeles Theme Building).
+def theme_building(poly, ell, ln, gx, gy):
+    PAVE, LAWN = (196, 192, 180), (96, 150, 64)
+    poly([(gx, gy - 14), (gx + 28, gy), (gx, gy + 14), (gx - 28, gy)], LAWN)
+    poly([(gx, gy - 9), (gx + 18, gy), (gx, gy + 9), (gx - 18, gy)], PAVE)
+    disc_y = gy - 30
+    WHITE, SHADE = (250, 250, 246), (196, 198, 196)
+    # Central core and the saucer.
+    poly([(gx - 3, gy), (gx + 3, gy), (gx + 3, disc_y), (gx - 3, disc_y)], (230, 230, 226))
+    ell([gx - 18, disc_y - 5, gx + 18, disc_y + 5], (214, 216, 214))
+    ell([gx - 18, disc_y - 6, gx + 18, disc_y + 3], WHITE)
+    ell([gx - 12, disc_y - 5, gx + 12, disc_y + 0], (90, 130, 170))  # restaurant windows
+    ell([gx - 9, disc_y - 7, gx + 9, disc_y - 2], WHITE)
+    # Two crossed parabolic arches from opposite corners, meeting above the saucer.
+    import math
+    for (x0, y0), (x1, y1), col in (((gx - 24, gy), (gx + 24, gy), SHADE), ((gx, gy - 12), (gx, gy + 12), WHITE)):
+        pts = []
+        for k in range(21):
+            t = k / 20
+            x = x0 + (x1 - x0) * t
+            ybase = y0 + (y1 - y0) * t
+            y = ybase - 42 * (1 - (2 * t - 1) ** 2)
+            pts.append((x, y))
+        ln(pts, col, 3)
+
+
+sprites.append(landmark(theme_building, 52))
+
+# 77-92 main terminal building, + neighbour mask like the concourse: taller, with barrel skylights.
+BH, GF = 30, 9
+for mask in range(16):
+    sprites.append(make_building(mask, terminal=True))
+BH, GF = 22, 6
 
 
 def compress(data):

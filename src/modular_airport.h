@@ -46,13 +46,24 @@ enum class TerminalStyle : uint8_t {
 	Terminal = 0, ///< Passenger terminal, with jet bridges to neighbouring gates.
 	Tower = 1, ///< Control tower.
 	CargoBuilding = 2, ///< Cargo terminal building.
+	Landmark = 3, ///< A landmark building (see #AirportLandmark), stored in the direction bits.
 };
+
+/** Landmark buildings, for #TerminalStyle::Landmark. Stored in the map, do not renumber. */
+enum class AirportLandmark : uint8_t {
+	LaxTower = 0, ///< A tall control tower with a flared crown, like Los Angeles'.
+	ThemeBuilding = 1, ///< A white saucer on crossed arches, like Los Angeles' Theme Building.
+	End,
+};
+
+/** Command parameter: for a landmark, which one, in bits 3-4 of the piece byte. */
+static constexpr uint8_t AIRPORT_PIECE_LANDMARK_SHIFT = 3;
 
 /** Ready-made player-built airports. */
 enum class AirportTemplate : uint8_t {
 	AtlantaStyle, ///< Five parallel runways, seven concourses, cargo apron, hangars: a big hub.
 	Regional, ///< One runway, a terminal with twelve gates, a cargo corner and a hangar.
-	LosAngelesStyle, ///< Two pairs of parallel runways around a horseshoe of terminals.
+	LosAngelesStyle, ///< Two pairs of parallel runways around a horseshoe of terminals with piers, like LAX.
 	End,
 };
 
@@ -66,6 +77,9 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 
 /** Command parameter: terminal style, shifted into bits 5-6 of the piece byte. */
 static constexpr uint8_t AIRPORT_PIECE_STYLE_SHIFT = 5;
+
+/** Command parameter: on a taxiway, this style value builds a one-way taxiway in the direction of the drag. */
+static constexpr TerminalStyle AIRPORT_PIECE_ONE_WAY_STYLE = TerminalStyle::Tower;
 
 /** Command parameter flag: build the cargo variant of a gate (a cargo stand). */
 static constexpr uint8_t AIRPORT_PIECE_CARGO_FLAG = 0x80;
@@ -84,6 +98,7 @@ enum class GateType : uint8_t {
  *  bit  4    : gate type (GateType)
  *  bits 3..4 : hangar / terminal: direction of the entrance / front (DiagDirection)
  *  bit  5    : runway crossing: this runway tile belongs to runways along both axes
+ *  bit  6    : taxiway: one-way; bits 3..4 then hold the direction of travel (DiagDirection)
  */
 
 /**
@@ -170,10 +185,21 @@ inline GateType GetGateType(Tile t)
 }
 
 /**
+ * Which landmark is this?
+ * @param t Tile to query.
+ * @pre IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Terminal && GetTerminalStyle(t) == TerminalStyle::Landmark
+ * @return The landmark.
+ */
+inline AirportLandmark GetAirportLandmark(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	return static_cast<AirportLandmark>(GB(t.m4(), 3, 2));
+}
+
+/**
  * Get the side a hangar's entrance (or a terminal's front) faces.
  * @param t Tile to query.
- * @pre IsModularAirportTile(t) && (GetAirportPiece(t) == AirportPiece::Hangar || GetAirportPiece(t) == AirportPiece::Terminal)
- * @return The direction from the tile towards its entrance side.
+ * @return The direction.
  */
 inline DiagDirection GetAirportPieceDirection(Tile t)
 {
@@ -278,5 +304,45 @@ void UpdateModularAirportHangars(struct Station *st);
 std::optional<ModularRunway> FindModularRunwayAt(TileIndex tile, Axis axis);
 
 void DrawModularAirportTile(TileInfo *ti);
+
+/**
+ * Is this taxiway one-way?
+ * @param t Tile to query, a modular airport tile.
+ * @return \c true iff it is a taxiway aircraft may only drive along in one direction.
+ */
+inline bool IsOneWayTaxiway(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 6);
+}
+
+/**
+ * Direction of travel on a one-way taxiway.
+ * @param t Tile to query.
+ * @pre IsOneWayTaxiway(t)
+ * @return The direction aircraft drive in.
+ */
+inline DiagDirection GetOneWayDirection(Tile t)
+{
+	assert(IsOneWayTaxiway(t));
+	return static_cast<DiagDirection>(GB(t.m4(), 3, 2));
+}
+
+/**
+ * Make a taxiway one-way, or two-way again.
+ * @param t Tile to change, a taxiway piece.
+ * @param dir Direction of travel, or DiagDirection::Invalid for two-way.
+ */
+inline void SetOneWayTaxiway(Tile t, DiagDirection dir)
+{
+	assert(IsModularAirportTile(t));
+	if (dir == DiagDirection::Invalid) {
+		ClrBit(t.m4(), 6);
+		SB(t.m4(), 3, 2, 0);
+	} else {
+		SetBit(t.m4(), 6);
+		SB(t.m4(), 3, 2, to_underlying(dir));
+	}
+}
 
 #endif /* MODULAR_AIRPORT_H */

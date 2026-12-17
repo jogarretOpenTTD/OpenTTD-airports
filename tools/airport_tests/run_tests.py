@@ -49,6 +49,9 @@ def make_config(base_cfg: Path, out: Path, map_xy):
     text = re.sub(r"(?m)^map_y = .*$", f"map_y = {map_xy[1]}", text)
     # No industries, so nothing gets in the way of the test layouts.
     text = re.sub(r"(?m)^industry_density = .*$", "industry_density = 0", text)
+    # Several ready-made airports in a row clear more land than one company may clear at once by default.
+    text = re.sub(r"(?m)^clear_frame_burst = .*$", "clear_frame_burst = 32768", text)
+    text = re.sub(r"(?m)^terraform_frame_burst = .*$", "terraform_frame_burst = 32768", text)
     out.write_text(text)
 
 

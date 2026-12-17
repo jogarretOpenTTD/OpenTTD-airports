@@ -205,3 +205,19 @@ people mover, then real passenger transfers between concourses; service vehicles
   from the hub over the river into Cartborough. Test command: `dbg_rail_link x1 y1 x2 y2` (and `dbg_towns`).
 - Plane train along the concourses: not drawn; the real one runs underground, so the rail link is
   the visible people mover for now.
+
+## v10: one-way taxiways, LAX, landmarks
+
+- One-way taxiways: a new "One-way" button; drag a straight line in the direction aircraft should go
+  (white arrows). Routing never drives against them. Console: `dbg_airport_piece x1 y1 x2 y2 13`.
+- Crossing a runway now costs a little extra in taxi routing, so end-around taxiways get used when they
+  are not a long way round. The Atlanta-style layout has one-way end-arounds at both ends.
+- Departures line up at the runway end or the first entries (where at least 60% of the runway lies
+  ahead), not halfway down. Landing roll lengths are unchanged: longer rolls cost about a fifth of the
+  hub's landings in testing (kept as an option in the code).
+- Los Angeles-style layout redone after LAX: horseshoe open to the east with five piers on each arm,
+  the international terminal with two long concourses at the west end, the midfield satellite concourse,
+  remote stands, cargo and hangars at the east end, and the Theme Building and control tower inside the
+  horseshoe (new landmark pieces). About 170 gates, 64 x 36.
+- Main terminals redrawn as one long glass building with barrel skylights, joining up with concourses.
+- Fixed: crash on the Hub button (callback not registered for network commands).

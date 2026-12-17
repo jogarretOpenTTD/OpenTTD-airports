@@ -105,10 +105,10 @@ static void PlaceAirport(TileIndex tile)
  * @param end_tile End of the drag.
  * @param piece Kind of piece to build.
  */
-static void PlaceAirportPieces(TileIndex start_tile, TileIndex end_tile, AirportPiece piece, bool cargo = false)
+static void PlaceAirportPieces(TileIndex start_tile, TileIndex end_tile, AirportPiece piece, bool cargo = false, bool one_way = false)
 {
 	bool adjacent = IsCtrlPressed();
-	uint8_t p = to_underlying(piece) | (cargo ? AIRPORT_PIECE_CARGO_FLAG : 0);
+	uint8_t p = to_underlying(piece) | (cargo ? AIRPORT_PIECE_CARGO_FLAG : 0) | (one_way ? to_underlying(AIRPORT_PIECE_ONE_WAY_STYLE) << AIRPORT_PIECE_STYLE_SHIFT : 0);
 
 	auto proc = [=](bool test, StationID to_join) -> bool {
 		if (test) {
@@ -130,7 +130,8 @@ static AirportPiece GetPieceForWidget(WidgetID widget)
 {
 	switch (widget) {
 		case WID_AT_RUNWAY:  return AirportPiece::Runway;
-		case WID_AT_TAXIWAY: return AirportPiece::Taxiway;
+		case WID_AT_TAXIWAY:
+		case WID_AT_ONE_WAY: return AirportPiece::Taxiway;
 		case WID_AT_GATE:
 		case WID_AT_CARGO:   return AirportPiece::Gate;
 		case WID_AT_HANGAR:  return AirportPiece::Hangar;
@@ -170,7 +171,7 @@ struct BuildAirToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Aircraft);
 		this->SetWidgetDisabledState(WID_AT_AIRPORT, !can_build);
-		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FENCE, WID_AT_HUB, WID_AT_READY);
+		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_ONE_WAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FENCE, WID_AT_HUB, WID_AT_READY);
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildStation, TransportType::Air);
 
@@ -193,6 +194,7 @@ struct BuildAirToolbarWindow : Window {
 
 			case WID_AT_RUNWAY:
 			case WID_AT_TAXIWAY:
+			case WID_AT_ONE_WAY:
 			case WID_AT_GATE:
 			case WID_AT_CARGO:
 			case WID_AT_HANGAR:
@@ -248,6 +250,7 @@ struct BuildAirToolbarWindow : Window {
 				break;
 
 			case WID_AT_RUNWAY:
+			case WID_AT_ONE_WAY:
 				VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_BUILD_STATION);
 				break;
 
@@ -297,7 +300,7 @@ struct BuildAirToolbarWindow : Window {
 			GUIPlaceProcDragXY(select_proc, start_tile, end_tile);
 		} else if (select_proc == DDSP_BUILD_STATION) {
 			AirportPiece piece = GetPieceForWidget(this->last_user_action);
-			if (piece != AirportPiece::None) PlaceAirportPieces(start_tile, end_tile, piece, this->last_user_action == WID_AT_CARGO);
+			if (piece != AirportPiece::None) PlaceAirportPieces(start_tile, end_tile, piece, this->last_user_action == WID_AT_CARGO, this->last_user_action == WID_AT_ONE_WAY);
 		}
 	}
 
@@ -348,6 +351,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_air_toolbar_widgets 
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_AT_AIRPORT), SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_AIRPORT, STR_TOOLBAR_AIRCRAFT_BUILD_AIRPORT_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_RUNWAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY, STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_TAXIWAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY, STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_ONE_WAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY, STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_GATE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_GATE, STR_TOOLBAR_AIRCRAFT_BUILD_GATE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_CARGO), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_CARGO, STR_TOOLBAR_AIRCRAFT_BUILD_CARGO_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HANGAR), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR, STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR_TOOLTIP),

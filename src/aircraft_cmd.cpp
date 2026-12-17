@@ -8,6 +8,7 @@
 /** @file aircraft_cmd.cpp This file deals with aircraft and airport movements functionalities. */
 
 #include "stdafx.h"
+#include <map>
 #include "aircraft.h"
 #include "timer/timer_game_tick.h"
 #include "viewport_func.h"
@@ -2257,6 +2258,8 @@ static constexpr uint MODULAR_TURNAROUND_UNIT = 8;
 static uint8_t GetModularTurnaround(const Aircraft *v)
 {
 	uint ticks = Ticks::DAY_TICKS + 3 * Ticks::DAY_TICKS * GetModularHeaviness(v) / 256;
+	/* Freighters take longer: pallets and containers, not passengers walking off. */
+	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = ticks * 3 / 2;
 	return static_cast<uint8_t>(std::min<uint>(255, ticks / MODULAR_TURNAROUND_UNIT));
 }
 
@@ -2347,6 +2350,30 @@ static DiagDirection GetRunwayFlowDir(const Station *st, Axis axis)
 static TileIndex GetRunwayThreshold(const ModularRunway &rwy, DiagDirection dir)
 {
 	return dir == AxisToDiagDir(rwy.axis) ? rwy.GetTile(0) : rwy.GetTile(rwy.length - 1);
+}
+
+/**
+ * Position of a tile along a runway.
+ * @param rwy The runway.
+ * @param t A tile of the runway.
+ * @return Its index, 0 .. length - 1.
+ */
+static uint GetRunwayIndex(const ModularRunway &rwy, TileIndex t)
+{
+	return rwy.axis == Axis::X ? TileX(t) - TileX(rwy.start) : TileY(t) - TileY(rwy.start);
+}
+
+/**
+ * How much runway is there ahead of a tile, in the direction of travel, counting the tile itself?
+ * @param rwy The runway.
+ * @param from A tile of the runway (the threshold, or an intersection to take off from).
+ * @param dir Direction of travel.
+ * @return Tiles of runway ahead.
+ */
+static uint GetRunwayAhead(const ModularRunway &rwy, TileIndex from, DiagDirection dir)
+{
+	uint idx = GetRunwayIndex(rwy, from);
+	return dir == AxisToDiagDir(rwy.axis) ? rwy.length - idx : idx + 1;
 }
 
 /**
@@ -2580,10 +2607,13 @@ static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunwa
 	for (const auto &[other, id] : tr.runway_users) {
 		if (id != v->index && RunwaysOverlap(other, rwy)) return false;
 	}
+	/* The roll starts where the aircraft lines up: the threshold, or an intersection further down. */
 	bool forward = v->modular_runway_dir == AxisToDiagDir(rwy.axis);
-	uint used = std::min(rwy.length, GetModularTakeoffRoll(v, rwy.length) + 3);
+	uint from = GetRunwayIndex(rwy, v->modular_runway);
+	uint ahead = GetRunwayAhead(rwy, v->modular_runway, v->modular_runway_dir);
+	uint used = std::min(ahead, GetModularTakeoffRoll(v, ahead) + 3);
 	for (uint i = 0; i < used; i++) {
-		TileIndex t = rwy.GetTile(forward ? i : rwy.length - 1 - i);
+		TileIndex t = rwy.GetTile(forward ? from + i : from - i);
 		auto it = tr.taken.find(t.base());
 		if (it != tr.taken.end() && it->second != v->index) return false;
 	}
@@ -3092,6 +3122,31 @@ static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, D
 	st->airport.modular_last_progress = TimerGameTick::counter;
 	TileIndex next = v->modular_path.front();
 	bool last = (v->modular_path.size() == 1 && next == goal);
+
+	/* Leaving a gate: a tug pushes the aircraft back out, nose first towards the terminal, then it taxis off. */
+	ModularPhase phase = GetModularPhase(v);
+	bool at_gate = IsModularAirportTileOf(here, st->index) && GetAirportPiece(here) == AirportPiece::Gate;
+	if (v->modular_pushback_from == INVALID_TILE && at_gate && (phase == ModularPhase::TaxiOut || phase == ModularPhase::TaxiToHangar) &&
+			DistanceManhattan(here, next) == 1 && v->x_pos == static_cast<int>(TileX(here) * TILE_SIZE + TILE_SIZE / 2) && v->y_pos == static_cast<int>(TileY(here) * TILE_SIZE + TILE_SIZE / 2)) {
+		v->modular_pushback_from = here;
+	}
+	if (v->modular_pushback_from != INVALID_TILE) {
+		int tx = TileX(next) * TILE_SIZE + TILE_SIZE / 2;
+		int ty = TileY(next) * TILE_SIZE + TILE_SIZE / 2;
+		v->cur_speed = 8;
+		if ((TimerGameTick::counter + v->index.base()) % 3 == 0) {
+			SetAircraftPosition(v, v->x_pos + Clamp(tx - v->x_pos, -1, 1), v->y_pos + Clamp(ty - v->y_pos, -1, 1), v->z_pos);
+			MarkTileDirtyByTile(v->modular_pushback_from);
+			MarkTileDirtyByTile(next);
+		}
+		if (v->x_pos != tx || v->y_pos != ty) return false;
+		MarkTileDirtyByTile(v->modular_pushback_from);
+		v->modular_pushback_from = INVALID_TILE;
+		v->cur_speed = 0;
+		v->modular_path.erase(v->modular_path.begin());
+		return last;
+	}
+
 	AirportMovingDataFlags flags{};
 	if (last) flags.Set(AirportMovingDataFlag::ExactPosition);
 	AirportMovingData amd = MakeModularTarget(st, TileCentreX(next), TileCentreY(next), flags, (last && final_dir != Direction::Invalid) ? final_dir : v->direction);
@@ -3154,7 +3209,9 @@ static ModularRunwayRoles GetModularRunwayRoles(const Station *st)
 
 /**
  * Choose a runway to land on: an arrival runway long enough for the aircraft, nearest to it,
- * used in the wind direction. If no arrival runway is long enough, any runway that is.
+ * used in the wind direction. Like real hubs during an arrival bank, a departure runway that no
+ * departing aircraft is waiting for helps out when the arrival runways are busy.
+ * If no arrival runway is long enough, any runway that is.
  * @param v The aircraft.
  * @param st The airport.
  * @return \c true iff a runway was chosen.
@@ -3164,9 +3221,23 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 	uint need = GetModularRunwayNeed(v) + 1;
 	ModularRunwayRoles roles = GetModularRunwayRoles(st);
 
+	/* Departure runways without departure demand may take arrivals too. */
+	std::vector<ModularRunway> mixed = roles.arrivals;
+	for (const ModularRunway &rwy : roles.departures) {
+		bool demand = false;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::TaxiOut) || !IsValidTile(a->modular_runway)) continue;
+			if (rwy.Contains(a->modular_runway) && DiagDirToAxis(a->modular_runway_dir) == rwy.axis) {
+				demand = true;
+				break;
+			}
+		}
+		if (!demand) mixed.push_back(rwy);
+	}
+
 	const ModularRunway *chosen = nullptr;
 	uint best = UINT_MAX;
-	for (const std::vector<ModularRunway> *list : {&roles.arrivals, &roles.departures}) {
+	for (const std::vector<ModularRunway> *list : {&mixed, &roles.departures}) {
 		for (const ModularRunway &rwy : *list) {
 			if (rwy.length < need) continue;
 			DiagDirection dir = GetRunwayFlowDir(st, rwy.axis);
@@ -3177,6 +3248,7 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 			/* Prefer a free runway, then the nearest one. */
 			uint d = abs(fx - v->x_pos) + abs(fy - v->y_pos);
 			if (IsModularRunwayBusy(st, rwy, v)) d += 1 << 20;
+			if (list == &mixed && std::ranges::find(roles.arrivals, rwy.start, &ModularRunway::start) == roles.arrivals.end()) d += 1 << 16; // Arrival runways first.
 			if (d < best) {
 				best = d;
 				chosen = &rwy;
@@ -3191,18 +3263,32 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 	return true;
 }
 
+/** Departure choice: one aircraft already queuing for an entry counts as this many tiles of extra taxiing. */
+static constexpr uint MODULAR_QUEUE_PENALTY = 12;
+
 /**
- * Choose a runway to take off from: a departure runway long enough for the aircraft with the
- * shortest taxi route, used in the wind direction; if there is none, an arrival runway.
+ * Choose where to take off: a departure runway in the wind direction, entered at its threshold or at an
+ * intersection further down if enough runway is left for this aircraft's full takeoff run. Among those,
+ * the one with the shortest taxi route, counting the aircraft already queuing for it, so departures spread
+ * over the runways and entries. If there is no departure runway, an arrival runway.
  * @param v The aircraft.
  * @param st The airport.
+ * @param avoid A runway entry not to choose (the watchdog looks for another one).
  * @return \c true iff a runway was chosen.
  */
 static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex avoid = INVALID_TILE)
 {
 	uint need = GetModularRunwayNeed(v) + 1;
+	uint full_run = GetModularRunwayNeed(v) * MODULAR_MAX_ROLL_FACTOR + 2; // Runway ahead needed at an intersection.
 	ModularRunwayRoles roles = GetModularRunwayRoles(st);
 	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+
+	/* Who is queuing for which entry already? */
+	std::map<TileIndex, uint> queued;
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a == v || a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::TaxiOut)) continue;
+		if (IsValidTile(a->modular_runway)) queued[a->modular_runway]++;
+	}
 
 	for (const std::vector<ModularRunway> *list : {&roles.departures, &roles.arrivals}) {
 		uint best = UINT_MAX;
@@ -3210,12 +3296,28 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex
 			if (rwy.length < need) continue;
 			DiagDirection dir = GetRunwayFlowDir(st, rwy.axis);
 			TileIndex threshold = GetRunwayThreshold(rwy, dir);
-			if (threshold == avoid) continue;
-			uint d = ModularRouteLength(st, here, threshold);
-			if (d < best) {
-				best = d;
-				v->modular_runway = threshold;
-				v->modular_runway_dir = dir;
+			for (uint i = 0; i < rwy.length; i++) {
+				TileIndex entry = rwy.GetTile(i);
+				if (entry != threshold) {
+					/* An intersection: a taxiway joins here, and there's enough runway ahead. */
+					if (list != &roles.departures || GetRunwayAhead(rwy, entry, dir) < full_run) continue;
+					bool joined = false;
+					for (DiagDirection side : {ChangeDiagDir(dir, DiagDirDiff::Right90), ChangeDiagDir(dir, DiagDirDiff::Left90)}) {
+						TileIndex n = TileAddByDiagDir(entry, side);
+						if (IsModularAirportTileOf(n, st->index) && GetAirportPiece(n) == AirportPiece::Taxiway) joined = true;
+					}
+					if (!joined) continue;
+				}
+				if (entry == avoid) continue;
+				uint d = ModularRouteLength(st, here, entry);
+				if (d == UINT_MAX || d >= UINT16_MAX) continue;
+				auto it = queued.find(entry);
+				d += (it == queued.end() ? 0 : it->second) * MODULAR_QUEUE_PENALTY;
+				if (d < best) {
+					best = d;
+					v->modular_runway = entry;
+					v->modular_runway_dir = dir;
+				}
 			}
 		}
 		if (best != UINT_MAX) return true;
@@ -3419,6 +3521,19 @@ static bool IsModularDepartureWave(const Station *st)
 }
 
 /**
+ * How long until the next departure wave at a hub?
+ * @param st The airport.
+ * @return 0 while a wave is on, else ticks until the next one; -1 if it isn't a hub.
+ */
+int GetModularTicksToNextWave(const Station *st)
+{
+	if (!st->airport.modular || st->airport.modular_hub == 0) return -1;
+	uint cycle = std::max<uint>(st->airport.modular_hub, 5) * Ticks::DAY_TICKS;
+	uint pos = (TimerGameTick::counter + st->index.base() * 211) % cycle;
+	return pos < MODULAR_BANK_WINDOW ? 0 : static_cast<int>(cycle - pos);
+}
+
+/**
  * Should an aircraft stay at its gate for now: its turnaround isn't done yet, or it is at a hub
  * waiting for the next departure wave? It keeps loading meanwhile, so connecting passengers board.
  * @param v The aircraft.
@@ -3446,6 +3561,7 @@ static void UpdateModularWind(Station *st)
 {
 	if (TimerGameTick::counter % Ticks::DAY_TICKS != 0 || st->airport.modular_wind_checked == TimerGameTick::counter) return;
 	st->airport.modular_wind_checked = TimerGameTick::counter;
+	SetWindowDirty(WindowClass::StationView, st->index); // Hub countdown, aircraft parked.
 	if (!Chance16(1, MODULAR_WIND_CHANGE_DAYS)) return;
 	static const Direction winds[] = {Direction::N, Direction::E, Direction::S, Direction::W};
 	Direction old_wind = st->airport.modular_wind;
@@ -3689,7 +3805,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			bool at_end = AircraftController(v, &amd);
 			/* Lift off once the aircraft has used the runway length it needs. */
 			uint rolled = DistanceManhattan(TileVirtXY(v->x_pos, v->y_pos), v->modular_runway);
-			if (at_end || rolled >= GetModularTakeoffRoll(v, rwy->length)) {
+			if (at_end || rolled >= GetModularTakeoffRoll(v, GetRunwayAhead(*rwy, v->modular_runway, v->modular_runway_dir))) {
 				SetModularPhase(v, ModularPhase::Climb);
 				v->modular_target = TileVirtXY(v->x_pos, v->y_pos);
 				v->UpdateDeltaXY();

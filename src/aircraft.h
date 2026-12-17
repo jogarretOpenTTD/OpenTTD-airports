@@ -59,6 +59,7 @@ void AircraftLeaveHangar(Aircraft *v, Direction exit_dir);
 void AircraftNextAirportPos_and_Order(Aircraft *v);
 bool ModularAircraftHoldsAtGate(const Aircraft *v);
 int GetModularServiceProgress(const Aircraft *v);
+int GetModularTicksToNextWave(const struct Station *st);
 void SetAircraftPosition(Aircraft *v, int x, int y, int z);
 
 void GetAircraftFlightLevelBounds(const Vehicle *v, int *min, int *max);
@@ -94,6 +95,7 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	uint8_t modular_hold = 0; ///< Holding pattern leg while waiting to land.
 	uint16_t modular_wait = 0; ///< NOSAVE: Ticks spent waiting on the ground for the way to clear (watchdog).
 	VehicleID modular_waits_for = VehicleID::Invalid(); ///< NOSAVE: The aircraft in the way while waiting (watchdog deadlock check).
+	TileIndex modular_pushback_from = INVALID_TILE; ///< NOSAVE: Gate the aircraft is being pushed back from by a tug.
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 
 	AircraftCache acache{};

@@ -14,6 +14,7 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   44-45 cargo terminal building (Fake Airport Objects), front along X, Y
   46-51 service vehicles (Fake Airport Objects): fuel truck X/Y, baggage train X/Y, catering X/Y
   52-53 runway threshold stripes (Fake Airport Objects), runway along X, Y
+  54-55 pushback tug (Fake Airport Objects), along X, Y
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
 (fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
@@ -195,6 +196,10 @@ for idx in [2252, 2253, 2352, 2353, 2452, 2453]:
 # 52-53 runway threshold stripes from Fake Airport Objects, runway along X, Y.
 for idx in [54, 55]:
     sprites.append(fao[idx])
+
+# 54-55 pushback tug from Fake Airport Objects, along X, Y.
+for idx in [2552, 2553]:
+    sprites.append(crop(fao[idx]))
 
 
 def compress(data):

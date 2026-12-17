@@ -2955,6 +2955,32 @@ CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile)
 }
 
 /**
+ * Draw the tug pushing an aircraft back from this gate, at the aircraft's nose.
+ * @param ti The gate tile.
+ */
+static void DrawModularPushbackTug(const TileInfo *ti)
+{
+	for (TileIndex t : {ti->tile, TileAddByDiagDir(ti->tile, DiagDirection::NE), TileAddByDiagDir(ti->tile, DiagDirection::SE),
+			TileAddByDiagDir(ti->tile, DiagDirection::SW), TileAddByDiagDir(ti->tile, DiagDirection::NW)}) {
+		if (!IsValidTile(t)) continue;
+		for (const Vehicle *v : VehiclesOnTile(t)) {
+			if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle() || Aircraft::From(v)->modular_pushback_from != ti->tile) continue;
+			/* The tug sits under the nose, which points back towards the gate. */
+			TileIndexDiffC nose = TileIndexDiffCByDir(v->direction);
+			int x = v->x_pos + nose.x * 6;
+			int y = v->y_pos + nose.y * 6;
+			bool along_x = nose.y == 0;
+			/* The sprite is drawn where it sat in its own tile: (12, 7) along X, (7, 12) along Y. */
+			int ax = x - (along_x ? 12 : 7);
+			int ay = y - (along_x ? 7 : 12);
+			SpriteBounds bounds = along_x ? SpriteBounds{{10, 6, 0}, {4, 3, 3}, {-10, -6, 0}} : SpriteBounds{{6, 10, 0}, {3, 4, 3}, {-6, -10, 0}};
+			AddSortableSpriteToDraw(SPR_MODAIRPORT_TUG + (along_x ? 0 : 1), PAL_NONE, ax, ay, ti->z, bounds);
+			return;
+		}
+	}
+}
+
+/**
  * Draw the service vehicles (fuel truck, baggage train, catering) around an aircraft being turned
  * around at this gate. They are scenery: they drive up after it parks and leave before pushback.
  * @param ti The gate tile.
@@ -2962,6 +2988,7 @@ CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile)
 static void DrawModularServiceVehicles(const TileInfo *ti)
 {
 	if (IsInvisibilitySet(TransparencyOption::Buildings)) return;
+	DrawModularPushbackTug(ti);
 	int progress = -1;
 	for (const Vehicle *v : VehiclesOnTile(ti->tile)) {
 		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
@@ -2976,11 +3003,17 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 		int park_x, park_y; ///< Where it parks, relative to where the sprite was drawn.
 		int delay; ///< Arrives this much later than the first (in 1/256 of the turnaround).
 	};
-	static const ServiceVehicle vehicles[] = {
+	static const ServiceVehicle passenger_vehicles[] = {
 		{0, true, 2, -5, 0},  // Fuel truck by the wing.
 		{3, false, -5, 1, 12}, // Baggage train by the hold.
 		{5, false, 6, 2, 24},  // Catering truck at the rear door.
 	};
+	static const ServiceVehicle cargo_vehicles[] = {
+		{0, true, 2, -5, 0},   // Fuel truck by the wing.
+		{3, false, -5, 1, 8},  // Cargo train at the front hold.
+		{3, false, 6, 2, 20},  // Cargo train at the rear hold.
+	};
+	const auto &vehicles = GetGateType(ti->tile) == GateType::Cargo ? cargo_vehicles : passenger_vehicles;
 	for (const ServiceVehicle &sv : vehicles) {
 		/* Drive up during the first part of the turnaround, leave during the last part. */
 		int p = progress - sv.delay;

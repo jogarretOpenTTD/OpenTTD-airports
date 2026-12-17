@@ -380,7 +380,7 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 54;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 56;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
@@ -392,6 +392,7 @@ static const SpriteID SPR_MODAIRPORT_HANGAR = SPR_MODAIRPORT_BASE + 39; ///< Han
 static const SpriteID SPR_MODAIRPORT_TOWER_FAO = SPR_MODAIRPORT_BASE + 43; ///< Control tower.
 static const SpriteID SPR_MODAIRPORT_CARGO_BUILDING = SPR_MODAIRPORT_BASE + 44; ///< Cargo terminal building, front along X, Y.
 static const SpriteID SPR_MODAIRPORT_THRESHOLD = SPR_MODAIRPORT_BASE + 52; ///< Runway threshold stripes, runway along X, Y.
+static const SpriteID SPR_MODAIRPORT_TUG = SPR_MODAIRPORT_BASE + 54; ///< Pushback tug, along X, Y.
 static const SpriteID SPR_MODAIRPORT_SERVICE = SPR_MODAIRPORT_BASE + 46; ///< Service vehicles: fuel truck X/Y, baggage train X/Y, catering X/Y.
 static const SpriteID SPR_MODAIRPORT_CONCOURSE = SPR_MODAIRPORT_BASE + 22; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): concourse building.
 /** @} */

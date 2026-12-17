@@ -20,6 +20,8 @@
 #include "cargotype.h"
 #include "station_func.h"
 #include "station_gui.h"
+#include "aircraft.h"
+#include "modular_airport.h"
 #include "strings_func.h"
 #include "string_func.h"
 #include "window_func.h"
@@ -1915,6 +1917,31 @@ struct StationViewWindow : public Window {
 		Rect tr = r.Shrink(WidgetDimensions::scaled.framerect);
 
 		int bottom = DrawStringMultiLine(tr.left, tr.right, tr.top, INT32_MAX, GetString(STR_STATION_VIEW_ACCEPTS_CARGO, GetAcceptanceMask(st)));
+
+		/* Player-built airports: gates, aircraft parked, and the hub's departure waves. */
+		if (st->facilities.Test(StationFacility::Airport) && st->airport.modular) {
+			uint gates = 0, stands = 0, parked = 0, waiting = 0;
+			for (TileIndex t : st->airport) {
+				if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate) continue;
+				if (GetGateType(t) == GateType::Cargo) {
+					stands++;
+				} else {
+					gates++;
+				}
+			}
+			for (const Aircraft *a : Aircraft::Iterate()) {
+				if (a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::AtGate)) continue;
+				parked++;
+				if (ModularAircraftHoldsAtGate(a) && a->modular_hold == 0) waiting++;
+			}
+			bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_MODULAR_AIRPORT, gates, stands, parked));
+			int to_wave = GetModularTicksToNextWave(st);
+			if (to_wave == 0) {
+				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_WAVE_NOW, st->airport.modular_hub));
+			} else if (to_wave > 0) {
+				bottom = DrawStringMultiLine(tr.left, tr.right, bottom, INT32_MAX, GetString(STR_STATION_VIEW_HUB_NEXT_WAVE, st->airport.modular_hub, CeilDiv(to_wave, Ticks::DAY_TICKS), waiting));
+			}
+		}
 		return CeilDiv(bottom - r.top - WidgetDimensions::scaled.framerect.top, GetCharacterHeight(FontSize::Normal));
 	}
 

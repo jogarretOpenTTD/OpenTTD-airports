@@ -3086,6 +3086,9 @@ STR_TOOLBAR_AIRCRAFT_READY                                      :{BLACK}Ready-ma
 STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP                              :{BLACK}Place a ready-made player-built airport. It is built from the normal pieces, so you can change it afterwards
 STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style hub: 5 runways, 90 gates (60 x 26)
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)
+STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
+STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub, departure wave every {NUM} days: {GREEN}departure wave now
+STR_STATION_VIEW_HUB_NEXT_WAVE                                  :{BLACK}Hub, departure wave every {NUM} days: next wave in {GOLD}{NUM} day{P "" s}{BLACK}, {GOLD}{NUM}{BLACK} aircraft ready and waiting for it
 STR_AIRPORT_HUB_ON                                              :{WHITE}{STATION}: hub, departure wave every {NUM} days
 STR_AIRPORT_HUB_OFF                                             :{WHITE}{STATION} is no longer a hub
 STR_TOOLBAR_AIRCRAFT_BUILD_GATE_TOOLTIP                         :{BLACK}Build gates of a player-built airport, where aircraft load and unload. Drag to build several. Ctrl+Click to select another station to join. Also press Shift to show cost estimate only

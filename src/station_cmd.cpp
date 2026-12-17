@@ -8,6 +8,7 @@
 /** @file station_cmd.cpp Handling of station tiles. */
 
 #include "stdafx.h"
+#include "clear_map.h"
 #include "core/flatset_type.hpp"
 #include "aircraft.h"
 #include "bridge.h"
@@ -3131,6 +3132,13 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 		Station *st = Station::Get(st_id);
 		st->airport.modular_fenced = true;
 		st->airport.modular_hub = (template_id == to_underlying(AirportTemplate::AtlantaStyle)) ? 30 : 0;
+		/* Fresh green grass between the runways instead of bare earth after the levelling. */
+		for (TileIndex t : TileArea(st->airport.tile, std::min<uint>(st->airport.w + 2, Map::SizeX() - 1 - TileX(st->airport.tile)), std::min<uint>(st->airport.h + 2, Map::SizeY() - 1 - TileY(st->airport.tile)))) {
+			if (IsTileType(t, TileType::Clear) && !IsSnowTile(t) && GetClearGround(t) != ClearGround::Desert) {
+				SetClearGroundDensity(t, ClearGround::Grass, 3);
+				MarkTileDirtyByTile(t);
+			}
+		}
 		Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport {}: {} runways, area {}x{} at {}x{}", template_id, FindModularRunways(st).size(), st->airport.w, st->airport.h, TileX(st->airport.tile), TileY(st->airport.tile));
 	}
 	return cost;

@@ -214,7 +214,7 @@ people mover, then real passenger transfers between concourses; service vehicles
   are not a long way round. The Atlanta-style layout has one-way end-arounds at both ends.
 - Departures line up at the runway end or the first entries (where at least 60% of the runway lies
   ahead), not halfway down. Landing roll lengths are unchanged: longer rolls cost about a fifth of the
-  hub's landings in testing (kept as an option in the code).
+  hub's landings in testing (the experiment is saved in a git stash).
 - Los Angeles-style layout redone after LAX: horseshoe open to the east with five piers on each arm,
   the international terminal with two long concourses at the west end, the midfield satellite concourse,
   remote stands, cargo and hangars at the east end, and the Theme Building and control tower inside the

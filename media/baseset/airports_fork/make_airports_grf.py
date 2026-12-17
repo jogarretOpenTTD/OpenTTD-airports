@@ -261,15 +261,16 @@ def make_building(mask, terminal=False):
 for mask in range(16):
     sprites.append(make_building(mask))
 
-# 38 cargo stand markings: an orange box outline with a hatched centre (overlay on a stand).
-ORANGE = nearest((228, 128, 24))
+# 38 cargo stand markings: a white box outline with a white "lead-in" line and two short bars, plain apron
+# inside (overlay on a stand), so cargo stands don't look like the orange de-icing pads.
+WHITE_M = nearest((236, 236, 236))
 b = blank()
 for a, c in ((2.5, 13.5),):
-    line(b, a, a, a, c, ORANGE); line(b, a, c, c, c, ORANGE)
-    line(b, c, c, c, a, ORANGE); line(b, c, a, a, a, ORANGE)
-for k in range(5, 12, 2):
-    line(b, k, 5, 5, k, ORANGE, 1)
-    line(b, 11, 16 - k, 16 - k, 11, ORANGE, 1)
+    line(b, a, a, a, c, WHITE_M); line(b, a, c, c, c, WHITE_M)
+    line(b, c, c, c, a, WHITE_M); line(b, c, a, a, a, WHITE_M)
+line(b, 8, 2.5, 8, 13.5, WHITE_M, 1)
+for k in (5, 11):
+    line(b, k, 6.5, k, 9.5, WHITE_M, 1)
 sprites.append((W, H, XO, YO, bytes(b)))
 
 # 39-42 hangar from Fake Airport Objects (GPL v2+, by Quast65), door facing SE, SW, NW, NE.
@@ -511,10 +512,63 @@ def fire_station(poly, ell, ln, gx, gy):
 
 sprites.append(landmark(fire_station, 42))
 
-# 94-95 airport fire truck, along X, Y: red with a white stripe. Centred on world (8, 8).
-RED, RED_D, STRIPE = nearest((200, 32, 28)), nearest((150, 24, 20)), nearest((240, 240, 236))
-sprites.append(iso_box(7, 3, 3, 8, 8, RED, RED_D, RED, STRIPE))
-sprites.append(iso_box(3, 7, 3, 8, 8, RED, RED, RED_D, STRIPE))
+# 94-95 airport fire engine, along X, Y: red body with a white stripe, cab with a windscreen, a silver
+# ladder on the roof, a red/blue light bar and black wheels. Centred on world (8, 8).
+def vehicle(boxes, lines, along_x):
+    """Draw boxes (x0, y0, z0, x1, y1, z1, top, left, right) and lines (pts in world xyz, colour) in RGB,
+    world units at 2x scale, then map to the palette. Returns a sprite placed like a tile sprite."""
+    from PIL import Image, ImageDraw
+    S = 1.0
+    def scr(x, y, z):
+        return (2 * (y - x) * S + 48, (x + y) * S - z * S + 48)
+    img = Image.new('RGB', (96, 96), (0, 0, 0))
+    al = Image.new('L', (96, 96), 0)
+    d, a = ImageDraw.Draw(img), ImageDraw.Draw(al)
+    def poly(pts, c):
+        d.polygon(pts, fill=c); a.polygon(pts, fill=255)
+    for (x0, y0, z0, x1, y1, z1, top, left, right) in boxes:
+        if not along_x:
+            x0, y0, x1, y1 = y0, x0, y1, x1
+            left, right = right, left
+        poly([scr(x1, y0, z0), scr(x1, y1, z0), scr(x1, y1, z1), scr(x1, y0, z1)], left)
+        poly([scr(x0, y1, z0), scr(x1, y1, z0), scr(x1, y1, z1), scr(x0, y1, z1)], right)
+        poly([scr(x0, y0, z1), scr(x1, y0, z1), scr(x1, y1, z1), scr(x0, y1, z1)], top)
+    for pts, c in lines:
+        q = [scr(*((p[1], p[0], p[2]) if not along_x else p)) for p in pts]
+        d.line(q, fill=c); a.line(q, fill=255)
+    px, ap = img.load(), al.load()
+    xs = [x for x in range(96) for y in range(96) if ap[x, y] > 127]
+    ys = [y for x in range(96) for y in range(96) if ap[x, y] > 127]
+    bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = bx1 - bx0 + 1, by1 - by0 + 1
+    data = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            if ap[bx0 + x, by0 + y] > 127:
+                data[y * w + x] = to_index(px[bx0 + x, by0 + y])
+    return (w, h, bx0 - 48, by0 - 48, bytes(data))
+
+def fire_engine(along_x):
+    RED, RED_L, RED_D = (204, 30, 26), (232, 60, 52), (150, 20, 18)
+    BLACK, GLASS, SILVER, WHITE = (28, 28, 28), (80, 120, 160), (200, 200, 204), (244, 244, 240)
+    # Along X: front (cab) at the low-x end. Centre (8, 8); length 10, width 4.
+    boxes = [
+        (4.6, 9.6, 0.0, 5.8, 10.2, 2.0, BLACK, BLACK, BLACK),   # front wheel, near side
+        (10.2, 9.6, 0.0, 11.4, 10.2, 2.0, BLACK, BLACK, BLACK), # rear wheel, near side
+        (6.4, 6.2, 1.0, 12.6, 9.8, 6.0, RED_L, RED, RED_D),     # body
+        (3.6, 6.2, 1.0, 6.4, 9.8, 7.0, RED_L, RED, RED_D),      # cab, a little taller
+        (3.6, 6.4, 4.0, 3.8, 9.6, 6.4, GLASS, GLASS, GLASS),    # windscreen
+        (4.2, 6.8, 7.0, 5.8, 9.2, 7.8, (220, 30, 30), (40, 60, 220), (220, 30, 30)),  # light bar
+    ]
+    lines = [
+        ([(6.6, 9.8, 3.4), (12.4, 9.8, 3.4)], WHITE),           # stripe along the side
+        ([(6.4, 6.9, 6.4), (12.6, 6.9, 6.6)], SILVER),           # ladder rails on the roof
+        ([(6.4, 9.1, 6.4), (12.6, 9.1, 6.6)], SILVER),
+    ] + [([(x, 6.9, 6.5), (x, 9.1, 6.5)], SILVER) for x in (7.4, 8.8, 10.2, 11.6)]
+    return vehicle(boxes, lines, along_x)
+
+sprites.append(fire_engine(True))
+sprites.append(fire_engine(False))
 
 # 96 de-icing pad markings: an orange box outline with green-tinted (glycol) hatching.
 b = blank()

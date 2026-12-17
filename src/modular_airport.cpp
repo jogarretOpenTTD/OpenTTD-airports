@@ -220,7 +220,9 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			auto exits = [&](uint8_t y) { for (uint8_t x : extra_exits) ops.push_back({x, y, x, y, TWY}); };
 			/* North pair: arrivals on the outer runway, departures on the inner one. */
 			row(0, RWY); links(1); exits(1); row(2, TWY); links(3);
-			row(4, RWY); links(5); row(6, TWY); row(7, TWY);
+			/* Departure lines: a taxiway right along each takeoff runway, where aircraft queue for the runway end
+			 * without blocking the lanes to and from the gates. */
+			row(4, RWY); row(5, TWY); row(6, TWY); row(7, TWY);
 			/* Concourses T and A to E, two taxi lanes between each. */
 			ops.push_back({1, 8, 2, 13, TWY});
 			for (uint8_t k = 0; k < 7; k++) {
@@ -250,7 +252,7 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* Cargo apron: stands on the lane, the cargo buildings behind them. */
 			ops.push_back({42, 13, 48, 13, CARGO_STAND});
 			ops.push_back({42, 12, 48, 12, CARGO_BLDG});
-			links(16); row(17, RWY); links(18); row(19, TWY); links(20);
+			row(16, TWY); row(17, RWY); links(18); row(19, TWY); links(20);
 			row(21, RWY); links(22); row(23, TWY); links(24); exits(24); row(25, RWY);
 			/* One-way end-around taxiways past the ends of the departure runways, like Atlanta's: aircraft that
 			 * landed on an outer runway reach the terminals without crossing a runway, and traffic never meets
@@ -420,11 +422,13 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 				rect(c + 1, 8, c + 1, 12, GATE);
 				rect(c + 2, 8, c + 3, 12, TWY);
 			}
-			/* East side: two-lane taxiway between north and south, hangars and the cargo apron. */
-			rect(57, 8, 58, 27, TWY);
-			for (uint8_t y : {10, 12, 23, 25}) rect(59, y, 59, y, HGR);
-			rect(59, 14, 59, 20, CARGO_STAND);
-			rect(60, 14, 60, 20, CARGO_BLDG);
+			/* East side: taxiways down from the north and south arms, hangars in the north-east corner and the
+			 * cargo apron in the south-east; between them the horseshoe stays open for the road. */
+			rect(57, 8, 58, 13, TWY);
+			rect(57, 22, 58, 27, TWY);
+			for (uint8_t y : {9, 11, 13}) rect(59, y, 59, y, HGR);
+			rect(59, 22, 59, 27, CARGO_STAND);
+			rect(60, 22, 60, 27, CARGO_BLDG);
 			/* South arm: terminal along the horseshoe, five piers reaching south. */
 			rect(32, 22, 54, 22, TERM);
 			rect(28, 23, 31, 25, TWY);
@@ -438,8 +442,17 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* Inside the horseshoe: the Theme Building and the control tower. */
 			rect(40, 17, 40, 17, THEME);
 			rect(47, 18, 47, 18, LAX_TOWER);
-			/* Fire station on the east apron. */
-			rect(59, 21, 59, 21, FIRE);
+			/* Fire station in the north-east corner. */
+			rect(59, 8, 59, 8, FIRE);
+			/* The road into the horseshoe from the east: a loop past the terminals, with bus stops at the kerb on
+			 * both arms where passengers are dropped off (joined to the airport). */
+			ops.push_back({63, 17, 57, 17, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({57, 14, 57, 21, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({57, 14, 29, 14, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({57, 21, 29, 21, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({29, 14, 29, 21, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({40, 14, 41, 14, AIRPORT_TEMPLATE_BUS_OP});
+			ops.push_back({40, 21, 41, 21, AIRPORT_TEMPLATE_BUS_OP});
 			/* South runway pair. */
 			rect(1, 28, 62, 28, TWY); rect(1, 29, 62, 29, TWY); links(30, false);
 			runway(31); links(32, false); rect(1, 33, 62, 33, TWY); links(34, true);

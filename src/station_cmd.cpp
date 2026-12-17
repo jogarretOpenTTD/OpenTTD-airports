@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "clear_map.h"
+#include "road_cmd.h"
 #include "core/flatset_type.hpp"
 #include "aircraft.h"
 #include "bridge.h"
@@ -738,7 +739,15 @@ static CommandCost BuildStationPart(Station **st, DoCommandFlags flags, bool reu
 			return CommandCost(CMD_ERROR);
 		}
 
-		CommandCost ret = CheckStationSpread((*st)->spread, area);
+		/* Airports fork: a big player-built airport may be far wider than the station spread setting; a rail
+		 * station or bus stop close to it may still join it, so passengers change there. */
+		bool near_airport = false;
+		if ((*st)->airport.modular && !(*st)->airport.IsEmpty()) {
+			TileArea around = (*st)->airport;
+			around.Expand(_settings_game.station.station_spread);
+			near_airport = around.Contains(area.tile) && around.Contains(TileXY(TileX(area.tile) + area.w - 1, TileY(area.tile) + area.h - 1));
+		}
+		CommandCost ret = near_airport ? CommandCost() : CheckStationSpread((*st)->spread, area);
 		if (ret.Failed()) return ret;
 	} else {
 		/* allocate and initialize new station */
@@ -3182,6 +3191,21 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 	for (const AirportTemplateOp &op : ops) {
 		TileIndex a = TileXY(TileX(tile) + op.x1, TileY(tile) + op.y1);
 		TileIndex b = TileXY(TileX(tile) + op.x2, TileY(tile) + op.y2);
+		if (op.piece == AIRPORT_TEMPLATE_ROAD_OP || op.piece == AIRPORT_TEMPLATE_BUS_OP) {
+			/* Landside: roads and bus stops. */
+			Axis road_axis = (TileY(a) == TileY(b)) ? Axis::X : Axis::Y;
+			CommandCost r;
+			if (op.piece == AIRPORT_TEMPLATE_ROAD_OP) {
+				r = Command<Commands::BuildRoadLong>::Do(flags, b, a, ROADTYPE_ROAD, road_axis, DisallowedRoadDirections{}, false, false, false);
+			} else if (any) {
+				TileArea stops(a, b);
+				r = Command<Commands::BuildRoadStop>::Do(flags, stops.tile, static_cast<uint8_t>(stops.w), static_cast<uint8_t>(stops.h), RoadStopType::Bus, true,
+						road_axis == Axis::X ? DiagDirection::NE : DiagDirection::NW, ROADTYPE_ROAD, ROADSTOP_CLASS_DFLT, 0, st_id, false);
+			}
+			if (r.Failed()) Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport: road at {}x{} not built: {}", TileX(a), TileY(a), r.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(r.GetErrorMessage()));
+			if (r.Succeeded()) cost.AddCost(r.GetCost());
+			continue;
+		}
 		if ((op.piece & 0xF0) == AIRPORT_TEMPLATE_ROLE_OP) {
 			/* Set the use of the runway through a: the role command cycles, so click until it matches. */
 			RunwayRole want = static_cast<RunwayRole>(op.piece & 0x0F);

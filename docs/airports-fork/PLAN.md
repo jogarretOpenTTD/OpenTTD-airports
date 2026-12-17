@@ -240,3 +240,18 @@ people mover, then real passenger transfers between concourses; service vehicles
   aircraft stop at a free pad for a day while trucks spray them.
 - Test commands: `dbg_airport_piece ... 23` builds the no-crossings Atlanta; new test scenario
   `atlanta_no_crossings`.
+
+## v12: taxiing together, departures from the end, LAX roads
+
+- Taxiing aircraft reserve only six tiles ahead (more to get off a runway, or the whole stretch when someone
+  comes the other way), so they follow each other closely instead of one at a time. In the demo the hub's
+  landings went from about 170 to over 230 per 18000 ticks.
+- Departures enter the runway only at its end (95% of it ahead). "Line up and wait": the next departure may
+  roll onto the runway end while the one ahead is still rolling away, and starts its roll once that one lifts off.
+- Atlanta-style layout: a taxiway along each takeoff runway for the departure line.
+- LAX layout: the east end of the horseshoe is open for a road loop past both terminal arms, with bus stops at
+  the kerb joined to the airport; hangars and fire station in the north-east corner, cargo in the south-east.
+- Stations near a big player-built airport (within the station spread setting of its edge) may join it whatever
+  the airport's size, so rail stations and bus stops work without raising the setting.
+- Fire engines drawn as fire engines (cab, ladder, light bar, wheels); cargo stands marked in white; no
+  "departure wave" pop-ups.

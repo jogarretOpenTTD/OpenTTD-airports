@@ -2144,13 +2144,14 @@ static constexpr uint MODULAR_HOLD_TILES = 4;     ///< Size of the holding patte
 static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing over a runway tile (taxiway tiles cost 1).
 static constexpr bool MODULAR_INTERSECTION_TAKEOFFS = false; ///< Like real hubs, departures line up at the runway end rather than at intersections.
 static constexpr uint MODULAR_RUNWAY_CROSS_COST = 12; ///< Extra path cost of crossing a runway, so end-around taxiways are preferred.
-static constexpr uint MODULAR_END_ENTRY_PERCENT = 60; ///< Departures enter the runway where at least this share of it lies ahead (the end and the first entries).
+static constexpr uint MODULAR_END_ENTRY_PERCENT = 95; ///< Departures enter the runway where at least this share of it lies ahead (the end and the first entries).
 static constexpr uint MODULAR_METER_PER_RUNWAY = 8; ///< Departure metering: at most this many aircraft taxiing out per departure runway.
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
 static constexpr uint MODULAR_TRAIL_TILES = 5;
 static constexpr uint MODULAR_CROSS_BEFORE_FINAL = 6; ///< Aircraft may cross a runway while the one landing is at least this far out. ///< The next aircraft may start its final approach when the one ahead is this close to its exit.
+static constexpr size_t MODULAR_RESERVE_AHEAD = 6; ///< Taxiing aircraft reserve this many tiles ahead (more to get off a runway or past oncoming traffic).
 static constexpr uint16_t MODULAR_WAIT_REROUTE = 600;  ///< Watchdog: ticks waiting before trying another gate, hangar or runway.
 static constexpr uint16_t MODULAR_WAIT_GHOST = 2400;   ///< Watchdog: ticks waiting before squeezing past other aircraft, if the airport is jammed.
 static constexpr uint16_t MODULAR_WAIT_GHOST_ALWAYS = 10000; ///< Watchdog: ticks waiting before squeezing past other aircraft, even at a busy airport.
@@ -2650,7 +2651,7 @@ static bool IsModularRunwayClearForLanding(const Station *st, const ModularRunwa
  * @param v The departing aircraft; its runway threshold and direction are set.
  * @return \c true iff it is cleared for takeoff.
  */
-static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunway &rwy, const Aircraft *v)
+static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunway &rwy, const Aircraft *v, bool line_up = false)
 {
 	/* Aircraft taxiing in have been waiting to cross: let them across between two departures. A cap on the
 	 * wait keeps this from ever blocking both sides for good. */
@@ -2664,8 +2665,16 @@ static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunwa
 	}
 	const ModularTraffic &tr = GetModularTraffic(st);
 	for (const auto &[other, id] : tr.runway_users) {
-		if (id != v->index && RunwaysOverlap(other, rwy)) return false;
+		if (id == v->index || !RunwaysOverlap(other, rwy)) continue;
+		/* "Line up and wait": the aircraft ahead is rolling away from us down the same runway. */
+		const Aircraft *a = Aircraft::Get(id);
+		if (line_up && GetModularPhase(a) == ModularPhase::TakeoffRoll && a->modular_runway_dir == v->modular_runway_dir &&
+				rwy.Contains(TileVirtXY(a->x_pos, a->y_pos)) && GetRunwayAhead(rwy, v->modular_runway, v->modular_runway_dir) > GetRunwayAhead(rwy, TileVirtXY(a->x_pos, a->y_pos), v->modular_runway_dir) + 3) {
+			continue;
+		}
+		return false;
 	}
+	if (line_up) return true; // Lining up behind a departure: the roll itself waits for the full check.
 	/* The roll starts where the aircraft lines up: the threshold, or an intersection further down. */
 	bool forward = v->modular_runway_dir == AxisToDiagDir(rwy.axis);
 	uint from = GetRunwayIndex(rwy, v->modular_runway);
@@ -3044,6 +3053,26 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 		}
 	}
 
+	/* Look only a few tiles ahead, like trains behind signals, so aircraft can follow each other closely
+	 * instead of each holding a long stretch of taxiway. Never stop on a runway, though; and when someone
+	 * comes the other way further along, take the whole stretch so we don't meet head-on. */
+	if (end > MODULAR_RESERVE_AHEAD && !ghost) {
+		size_t horizon = MODULAR_RESERVE_AHEAD;
+		while (horizon < end && IsModularRunwayTile(route[horizon - 1])) horizon++;
+		const ModularTraffic &tr0 = GetModularTraffic(st);
+		bool opposing = false;
+		for (size_t i = horizon; i < end && !opposing; i++) {
+			const Aircraft *h = GetModularTileHolder(st, route[i], v);
+			if (h == nullptr) continue;
+			auto f = tr0.flow.find(route[i].base());
+			if (f == tr0.flow.end() || f->second == 0xFF) continue;
+			TileIndex prev = route[i - 1];
+			uint8_t ours = ModularStepDir(prev, route[i]);
+			if (ours != 0xFF && f->second == to_underlying(ReverseDiagDir(static_cast<DiagDirection>(ours)))) opposing = true;
+		}
+		if (!opposing) end = horizon;
+	}
+
 	/* Runways on the stretch must be free. A runway we drive along (or take off from) must be entirely
 	 * free; one we only cross needs nobody landing or taking off on it (the crossing tile itself is checked below). */
 	const ModularTraffic &tr = GetModularTraffic(st);
@@ -3055,7 +3084,7 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 			bool along = (i + 1 < end && rwy->Contains(route[i + 1])) || (i > 0 && rwy->Contains(route[i - 1])) || rwy->Contains(goal);
 			if (along) {
 				bool takeoff_runway = GetModularPhase(v) == ModularPhase::TaxiOut && rwy->Contains(goal) && goal == v->modular_runway;
-				if (takeoff_runway ? !IsModularRunwayClearForTakeoff(st, *rwy, v) : IsModularRunwayBusy(st, *rwy, v)) {
+				if (takeoff_runway ? !IsModularRunwayClearForTakeoff(st, *rwy, v, true) : IsModularRunwayBusy(st, *rwy, v)) {
 					v->modular_waits_for = FindModularRunwayBlocker(st, *rwy, v);
 					Debug(Facility::Misc, Severity::Debug2, "[modapt] wait {} phase {}: runway at {}x{} {} busy, blocker {}", v->unitnumber, v->modular_phase, TileX(route[i]), TileY(route[i]), takeoff_runway ? "takeoff" : "along", v->modular_waits_for == VehicleID::Invalid() ? -1 : static_cast<int>(Vehicle::Get(v->modular_waits_for)->unitnumber));
 					return ModularReserve::Blocked;
@@ -3890,10 +3919,7 @@ static void UpdateModularWave(Station *st)
 	st->airport.modular_wave_last = TimerGameTick::counter;
 	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} departure wave at station {}: {} of {} gates taken{}", TimerGameTick::counter, st->index, used, gates, full ? "" : " (time limit)");
 	SetWindowDirty(WindowClass::StationView, st->index);
-	if (used == 0) return;
-	TileIndex centre = st->airport.GetCentreTile();
-	Point pt = RemapCoords(TileX(centre) * TILE_SIZE + TILE_SIZE / 2, TileY(centre) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(centre));
-	AddTextEffect(GetEncodedString(STR_AIRPORT_DEPARTURE_WAVE, used), pt.x, pt.y, Ticks::DAY_TICKS * 3, TextEffectMode::Rising);
+	/* No pop-up over the airport: the airport window shows the bank and its departures. */
 }
 
 /**

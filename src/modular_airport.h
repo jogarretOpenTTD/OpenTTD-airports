@@ -77,6 +77,10 @@ struct AirportTemplateOp {
 
 /** A template op with this piece value (plus the RunwayRole) sets the use of the runway at (x1, y1). */
 static constexpr uint8_t AIRPORT_TEMPLATE_ROLE_OP = 0xF0;
+/** A template op with this piece value builds a straight road from (x1, y1) to (x2, y2). */
+static constexpr uint8_t AIRPORT_TEMPLATE_ROAD_OP = 0xE0;
+/** A template op with this piece value builds drive-through bus stops from (x1, y1) to (x2, y2), joined to the airport. */
+static constexpr uint8_t AIRPORT_TEMPLATE_BUS_OP = 0xE1;
 
 std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width, uint &height);
 

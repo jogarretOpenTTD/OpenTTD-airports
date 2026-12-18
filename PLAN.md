@@ -84,3 +84,19 @@
 - Console: dbg_airport_route x1 y1 x2 y2 prints a taxi route.
 - Tried and dropped: runway tile cost 8 (stalled crossings), one-way exit links on the south pair (more jams).
 - Showcase per 18k ticks: hub landings 217, takeoffs 285, squeezes 20, close pairs 14.
+
+## v21 — freight hub, fair runway, closer lines
+
+- Cargo buildings: one joined freight hub (merged by neighbours, company band, roof units, docks on both sides);
+  the landside strip is a truck yard with trailers, some with big-rig cabs (sprites 209-336; GRF now 337 sprites).
+  Classic Atlanta: longer buildings (north x 8-30, south x 36-58) and remote cargo stands (north x 32-50 row 1,
+  south x 20-36 row 32).
+- Takeoff: first come, first served onto a runway (modular_ready_tick), so nobody cuts in front of the aircraft
+  waiting at the end; skipped for an aircraft that waits on us, or after 300 ticks.
+- Departure lines for the same runway may queue beside the runway and past stands (no gaps where those are).
+- Holding ramps: departures leave after at most 3 days; freighter turnaround x3 + 1 day.
+- Fire engines face the way they drive (sprites 207-208). Service vehicles arrive sooner, leave later, and stay
+  while the aircraft is still loading.
+- Merge courtesy stops after 2 x MODULAR_MERGE_TURN of own waiting (was a gridlock source).
+- Note: runs are chaotic; the same build gives very different jam counts with a different start (-G 21 vs 22).
+  Judge changes over at least two starts.

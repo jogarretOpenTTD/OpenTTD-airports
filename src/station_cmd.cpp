@@ -3062,7 +3062,8 @@ static void DrawModularFireTrucks(const TileInfo *ti)
 		if (TileVirtXY(t.x, t.y) != ti->tile) continue;
 		/* The sprite is centred on (8, 8) of its own tile. */
 		SpriteBounds bounds = t.along_x ? SpriteBounds{{8, 7, 0}, {7, 3, 4}, {-8, -7, 0}} : SpriteBounds{{7, 8, 0}, {3, 7, 4}, {-7, -8, 0}};
-		AddSortableSpriteToDraw(SPR_MODAIRPORT_FIRE_TRUCK + (t.along_x ? 0 : 1), PAL_NONE, t.x - 8, t.y - 8, ti->z, bounds);
+		SpriteID spr = t.positive ? SPR_MODAIRPORT_FIRE_TRUCK_BACK + (t.along_x ? 0 : 1) : SPR_MODAIRPORT_FIRE_TRUCK + (t.along_x ? 0 : 1);
+		AddSortableSpriteToDraw(spr, PAL_NONE, t.x - 8, t.y - 8, ti->z, bounds);
 	}
 }
 
@@ -3102,18 +3103,18 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 	const auto &vehicles = GetGateType(ti->tile) == GateType::Cargo ? cargo_vehicles : passenger_vehicles;
 	/* Remote stand (no building next to it): a bus brings the passengers. It parks by the nose for the
 	 * first part of the turnaround and again before departure. */
-	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && (progress < 96 || progress > 176)) {
+	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && (progress < 120 || progress > 150)) {
 		SpriteBounds bounds{{6, 6, 0}, {4, 4, 4}, {-6, -6, 0}};
 		AddSortableSpriteToDraw(SPR_MODAIRPORT_BUS + 0, PAL_NONE, ti->x - 6, ti->y + 2, ti->z, bounds);
 	}
 	for (const ServiceVehicle &sv : vehicles) {
 		/* Drive up during the first part of the turnaround, leave during the last part. */
-		int p = progress - sv.delay;
-		if (p < 0 || progress > 240 - sv.delay / 2) continue;
+		int p = progress - sv.delay / 3;
+		if (p < 0 || progress > 252 - sv.delay / 4) continue;
 		int away = 0;
-		if (p < 48) away = (48 - p) * 10 / 48;
-		int leave_at = 200 - sv.delay / 2;
-		if (progress > leave_at) away = (progress - leave_at) * 10 / 40;
+		if (p < 20) away = (20 - p) * 10 / 20;
+		int leave_at = 234 - sv.delay / 4;
+		if (progress > leave_at) away = (progress - leave_at) * 10 / 18;
 		int x = ti->x + sv.park_x + (sv.along_x ? away : 0);
 		int y = ti->y + sv.park_y + (sv.along_x ? 0 : away);
 		SpriteBounds bounds = sv.along_x ? SpriteBounds{{9, 6, 0}, {6, 3, 4}, {-9, -6, 0}} : SpriteBounds{{6, 9, 0}, {3, 6, 4}, {-6, -9, 0}};
@@ -4057,10 +4058,18 @@ static void DrawTile_Station(TileInfo *ti)
 						}
 						seq = concourse_seq;
 						break;
-					case TerminalStyle::CargoBuilding:
-						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 24, PalSpriteID{SPR_MODAIRPORT_CARGO_BUILDING + (DiagDirToAxis(front) == Axis::X ? 0 : 1), PAL_NONE});
+					case TerminalStyle::CargoBuilding: {
+						/* One long freight hub, joined with the cargo buildings next to it; docks face the stands. */
+						uint mask = 0;
+						for (DiagDirection d : EnumRange(DiagDirection::End)) {
+							TileIndex n = TileAddByDiagDir(ti->tile, d);
+							if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && GetAirportPiece(n) == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::CargoBuilding) mask |= 1U << to_underlying(d);
+						}
+						uint pattern = (TileX(ti->tile) * 7 + TileY(ti->tile) * 3) % 2;
+						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 16, PalSpriteID{(SPR_MODAIRPORT_CARGO_HUB + (to_underlying(front) * 16 + mask) * 2 + pattern) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
 						seq = concourse_seq;
 						break;
+					}
 					default: {
 						/* One long glass building, joined with neighbouring terminal and concourse pieces. */
 						uint mask = 0;

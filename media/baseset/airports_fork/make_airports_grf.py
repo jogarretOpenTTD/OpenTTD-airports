@@ -602,7 +602,7 @@ def vehicle(boxes, lines, along_x):
                 data[y * w + x] = to_index(px[bx0 + x, by0 + y])
     return (w, h, bx0 - 48, by0 - 48, bytes(data))
 
-def fire_engine(along_x):
+def fire_engine(along_x, backwards=False):
     RED, RED_L, RED_D = (204, 30, 26), (232, 60, 52), (150, 20, 18)
     BLACK, GLASS, SILVER, WHITE = (28, 28, 28), (80, 120, 160), (200, 200, 204), (244, 244, 240)
     # Along X: front (cab) at the low-x end. Centre (8, 8); length 10, width 4.
@@ -619,6 +619,10 @@ def fire_engine(along_x):
         ([(6.4, 6.9, 6.4), (12.6, 6.9, 6.6)], SILVER),           # ladder rails on the roof
         ([(6.4, 9.1, 6.4), (12.6, 9.1, 6.6)], SILVER),
     ] + [([(x, 6.9, 6.5), (x, 9.1, 6.5)], SILVER) for x in (7.4, 8.8, 10.2, 11.6)]
+    if backwards:
+        # Facing the other way: the cab at the high end.
+        boxes = [(16 - b[3], b[1], b[2], 16 - b[0], b[4], b[5], b[6], b[7], b[8]) for b in boxes]
+        lines = [([(16 - p[0], p[1], p[2]) for p in pts], c) for pts, c in lines]
     return vehicle(boxes, lines, along_x)
 
 sprites.append(fire_engine(True))
@@ -880,6 +884,137 @@ def make_double_jetway(term_dir, reach):
 for reach in (0.35, 0.65, 1.0):
     for term_dir in range(4):
         sprites.append(make_double_jetway(term_dir, reach))
+
+
+# 207-208 the airport fire engine facing the other way (cab at the high end), along X, Y.
+sprites.append(fire_engine(True, True))
+sprites.append(fire_engine(False, True))
+
+
+# 209-336 cargo hub: one long, joined warehouse like an air freight hub. The airside half has a row of loading
+# docks with roll-up doors facing the stands, a company coloured band and roof units; the landside strip behind it is
+# a paved truck yard with trailers backed up to the building, some with a big-rig cab hitched. Index:
+# 209 + (front DiagDirection * 16 + neighbour mask) * 2 + variant (two trailer patterns, by tile).
+def make_cargo_hub(mask, front, variant):
+    H = 18
+    W2, H2 = 64, 32 + H + 1
+    rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
+    alpha = Image.new('L', (W2, H2), 0)
+    d, a = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    def P(u, v, h):
+        return (31.5 + 2 * (v - u), u + v + H - h)
+    def poly(pts, c):
+        d.polygon(pts, fill=c); a.polygon(pts, fill=255)
+    def ln(p0, p1, c):
+        d.line([p0, p1], fill=c); a.line([p0, p1], fill=255)
+    def box(u0, v0, u1, v1, h0, h1, top, left, right):
+        # Visible faces of an axis-aligned box: the u = u1 side, the v = v1 side, and the top.
+        poly([P(u1, v0, h0), P(u1, v1, h0), P(u1, v1, h1), P(u1, v0, h1)], left)
+        poly([P(u0, v1, h0), P(u1, v1, h0), P(u1, v1, h1), P(u0, v1, h1)], right)
+        poly([P(u0, v0, h1), P(u1, v0, h1), P(u1, v1, h1), P(u0, v1, h1)], top)
+    WALL, RIB, DOOR, DOOR_LINE, DOCK, ROOF, UNIT = (226, 226, 220), (196, 196, 190), (140, 144, 150), (110, 114, 120), (92, 92, 88), (170, 172, 170), (128, 130, 132)
+    YARD, YARD_LINE = (96, 96, 98), (210, 210, 204)
+    TRAILER = [(236, 236, 232), (220, 222, 226), (200, 204, 210)]
+    CABS = [(180, 30, 30), (30, 70, 160), (230, 230, 228), (40, 120, 60), (220, 150, 30)]
+    has = lambda k: (mask >> k) & 1
+    back = (front + 2) % 4
+    YARD_DEPTH = 6.5
+    # Building footprint: the whole tile but the yard strip on the back side.
+    u0 = 0 if has(0) else 0.5; v1 = 16 if has(1) else 15.5; u1 = 16 if has(2) else 15.5; v0 = 0 if has(3) else 0.5
+    bu0, bv0, bu1, bv1 = u0, v0, u1, v1
+    if back == 0: bu0 = YARD_DEPTH
+    if back == 1: bv1 = 16 - YARD_DEPTH
+    if back == 2: bu1 = 16 - YARD_DEPTH
+    if back == 3: bv0 = YARD_DEPTH
+    def yard():
+        # The yard: paved strip with parking lines, then trailers in it, drawn first (the building is in front or behind).
+        yu0, yv0, yu1, yv1 = {0: (0, v0, YARD_DEPTH, v1), 1: (u0, 16 - YARD_DEPTH, u1, 16), 2: (16 - YARD_DEPTH, v0, 16, v1), 3: (u0, 0, u1, YARD_DEPTH)}[back]
+        poly([P(yu0, yv0, 0), P(yu1, yv0, 0), P(yu1, yv1, 0), P(yu0, yv1, 0)], YARD)
+        along_u = back in (1, 3)  # Trailers stand along u when the yard is a strip along u.
+        slots = [2.0, 6.0, 10.0, 14.0]
+        import random
+        rnd = random.Random(mask * 131 + front * 17 + variant * 7 + 3)
+        for k, c in enumerate(slots):
+            # Parking line between slots.
+            lc = c + 2.0
+            if lc < 16:
+                if along_u: ln(P(lc, yv0 + 0.3, 0), P(lc, yv1 - 0.3, 0), YARD_LINE)
+                else: ln(P(yu0 + 0.3, lc, 0), P(yu1 - 0.3, lc, 0), YARD_LINE)
+            roll = rnd.random()
+            if roll < 0.25: continue  # An empty bay.
+            cab = roll > 0.6
+            tc = TRAILER[rnd.randrange(len(TRAILER))]
+            L = 4.6  # Trailer length, out from the building.
+            if along_u:
+                # Yard strip is v-side; trailers run in v, nose to the building.
+                near = yv0 if back == 1 else yv1  # Edge against the building.
+                sgn = 1 if back == 1 else -1
+                t0, t1 = sorted((near + sgn * 0.2, near + sgn * (0.2 + L)))
+                boxes = [(c - 0.8, t0, c + 0.8, t1, 0.4, 2.8, tc, shade(tc, 0.8), shade(tc, 0.92))]
+                if cab:
+                    cc = CABS[rnd.randrange(len(CABS))]
+                    k0, k1 = sorted((near + sgn * (0.2 + L + 0.2), near + sgn * (0.2 + L + 1.8)))
+                    boxes.append((c - 0.8, k0, c + 0.8, k1, 0.4, 2.4, cc, shade(cc, 0.8), shade(cc, 0.92)))
+            else:
+                near = yu0 if back == 2 else yu1
+                sgn = 1 if back == 2 else -1
+                t0, t1 = sorted((near + sgn * 0.2, near + sgn * (0.2 + L)))
+                boxes = [(t0, c - 0.8, t1, c + 0.8, 0.4, 2.8, tc, shade(tc, 0.8), shade(tc, 0.92))]
+                if cab:
+                    cc = CABS[rnd.randrange(len(CABS))]
+                    k0, k1 = sorted((near + sgn * (0.2 + L + 0.2), near + sgn * (0.2 + L + 1.8)))
+                    boxes.append((k0, c - 0.8, k1, c + 0.8, 0.4, 2.4, cc, shade(cc, 0.8), shade(cc, 0.92)))
+            # Far boxes first, so nearer ones paint over them.
+            boxes.sort(key=lambda b: b[0] + b[1])
+            for (a0, b0, a1, b1, h0, h1, top, left, right) in boxes:
+                box(a0, b0, a1, b1, h0, h1, top, left, right)
+    wh = 13
+    def walls(u0, v0, u1, v1):
+        faces = []
+        # The SW face (u = u1) shows unless joined to a neighbour there or the yard is behind it on that side.
+        if not has(2) or back == 2: faces.append(('SW', (u1, v0), (u1, v1), 0.84))
+        if not has(1) or back == 1: faces.append(('SE', (u1, v1), (u0, v1), 1.0))
+        for face, p, q, light in faces:
+            poly([P(*p, 0), P(*q, 0), P(*q, wh), P(*p, wh)], shade(WALL, light))
+            for k in range(1, 16):
+                f = k / 16
+                m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+                ln(P(*m, 0), P(*m, wh - 3), shade(RIB, light))
+            poly([P(*p, wh - 3), P(*q, wh - 3), P(*q, wh), P(*p, wh)], (1, 1, 1))
+            is_front = (face == 'SW' and front == 2) or (face == 'SE' and front == 1)
+            is_back = (face == 'SW' and back == 2) or (face == 'SE' and back == 1)
+            if is_front or is_back:
+                # Loading dock with roll-up doors: the airside towards the stands, the landside for the trucks.
+                poly([P(*p, 0), P(*q, 0), P(*q, 2.5), P(*p, 2.5)], shade(DOCK, light))
+                for k in range(4):
+                    f0, f1 = (k * 4 + 0.8) / 16, (k * 4 + 3.2) / 16
+                    a0 = (p[0] + (q[0] - p[0]) * f0, p[1] + (q[1] - p[1]) * f0)
+                    a1 = (p[0] + (q[0] - p[0]) * f1, p[1] + (q[1] - p[1]) * f1)
+                    poly([P(*a0, 2.5), P(*a1, 2.5), P(*a1, 8), P(*a0, 8)], shade(DOOR, light))
+                    for h in (4, 5.5, 7):
+                        ln(P(*a0, h), P(*a1, h), shade(DOOR_LINE, light))
+        poly([P(u0, v0, wh), P(u1, v0, wh), P(u1, v1, wh), P(u0, v1, wh)], ROOF)
+        for (cu, cv) in ((u0 + (u1 - u0) * 0.3, v0 + (v1 - v0) * 0.4), (u0 + (u1 - u0) * 0.7, v0 + (v1 - v0) * 0.65)):
+            box(cu - 1, cv - 1, cu + 1, cv + 1, wh, wh + 1.5, UNIT, shade(UNIT, 0.8), shade(UNIT, 0.9))
+    # Whichever is nearer the viewer is drawn last: the yard when it is on the south-west or south-east side.
+    if back in (1, 2):
+        walls(bu0, bv0, bu1, bv1)
+        yard()
+    else:
+        yard()
+        walls(bu0, bv0, bu1, bv1)
+    data = bytearray(W2 * H2)
+    px, al = rgb.load(), alpha.load()
+    for y in range(H2):
+        for x in range(W2):
+            if al[x, y] > 127:
+                data[y * W2 + x] = CC_LIGHT if px[x, y] == (1, 1, 1) else to_index(px[x, y])
+    return (W2, H2, -31, -H, bytes(data))
+
+for front in range(4):
+    for mask in range(16):
+        for variant in range(2):
+            sprites.append(make_cargo_hub(mask, front, variant))
 
 
 def compress(data):

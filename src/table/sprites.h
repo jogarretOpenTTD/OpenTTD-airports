@@ -380,7 +380,7 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 207;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 337;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
@@ -412,6 +412,8 @@ static const SpriteID SPR_MODAIRPORT_HOLDING_PAD = SPR_MODAIRPORT_BASE + 114; //
 static const SpriteID SPR_MODAIRPORT_BIG_HANGAR = SPR_MODAIRPORT_BASE + 115; ///< + neighbour mask, + 16 door on the SW face, + 32 door on the SE face: big hangar parts.
 static const SpriteID SPR_MODAIRPORT_BIG_HANGAR_OPEN = SPR_MODAIRPORT_BASE + 163; ///< + neighbour mask, + 16 for the SE face: big hangar door rolled up, a tail inside.
 static const SpriteID SPR_MODAIRPORT_DOUBLE_JETWAY = SPR_MODAIRPORT_BASE + 195; ///< Widebody gate, two jet bridges: pulled in, half out, docked (+4 each); + DiagDirection of the terminal.
+static const SpriteID SPR_MODAIRPORT_FIRE_TRUCK_BACK = SPR_MODAIRPORT_BASE + 207; ///< + axis: fire engine heading towards higher x or y.
+static const SpriteID SPR_MODAIRPORT_CARGO_HUB = SPR_MODAIRPORT_BASE + 209; ///< + (front DiagDirection * 16 + neighbour mask) * 2 + pattern: joined cargo warehouse with a truck yard behind.
 static const SpriteID SPR_MODAIRPORT_MAIN_TERMINAL = SPR_MODAIRPORT_BASE + 77; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): main terminal building.
 static const SpriteID SPR_MODAIRPORT_SERVICE = SPR_MODAIRPORT_BASE + 46; ///< Service vehicles: fuel truck X/Y, baggage train X/Y, catering X/Y.
 static const SpriteID SPR_MODAIRPORT_CONCOURSE = SPR_MODAIRPORT_BASE + 22; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): concourse building.

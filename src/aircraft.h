@@ -59,7 +59,7 @@ void AircraftLeaveHangar(Aircraft *v, Direction exit_dir);
 void AircraftNextAirportPos_and_Order(Aircraft *v);
 bool ModularAircraftHoldsAtGate(const Aircraft *v);
 /** Where an airport fire truck is: world pixel position and heading. */
-struct ModularFireTruckView { int x, y; bool along_x; };
+struct ModularFireTruckView { int x, y; bool along_x; bool positive; };
 void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
 
 /** Operations of a player-built airport over the last 30 days. */
@@ -112,6 +112,8 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	uint16_t modular_wait = 0; ///< NOSAVE: Ticks spent waiting on the ground for the way to clear (watchdog).
 	VehicleID modular_waits_for = VehicleID::Invalid(); ///< NOSAVE: The aircraft in the way while waiting (watchdog deadlock check).
 	TileIndex modular_pushback_from = INVALID_TILE; ///< NOSAVE: Gate the aircraft is being pushed back from by a tug.
+	uint64_t modular_hold_since = 0; ///< NOSAVE: When it parked on its holding ramp.
+	uint64_t modular_ready_tick = 0; ///< NOSAVE: When it first asked to line up on its takeoff runway; first come, first served.
 	TileIndex modular_door_tile = INVALID_TILE; ///< NOSAVE: Hangar door the aircraft is passing through, so it is redrawn open and then closed.
 	uint8_t modular_line_checks = 0; ///< NOSAVE: Services at the gate since the last heavy check in a hangar.
 	TileIndex modular_hold_pad = INVALID_TILE; ///< NOSAVE: Holding ramp the departure waits on, out of the way, when its gate was needed.

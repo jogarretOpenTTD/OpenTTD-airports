@@ -417,7 +417,9 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({30, 3, 30, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({60, 3, 60, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({12, 1, 24, 1, CARGO_STAND});
-			ops.push_back({12, 0, 24, 0, CARGO_BLDG});
+			ops.push_back({8, 0, 30, 0, CARGO_BLDG});
+			/* More cargo stands further along, not at the building, for the busy times. */
+			ops.push_back({32, 1, 50, 1, CARGO_STAND});
 			ops.push_back({2, 2, 2, 6, ONE_WAY});
 			/* South cargo area, beyond the outermost south runway and its grass strip, on the loop that runs west
 			 * to the end-around; one link from the runway, east of the stands. */
@@ -426,7 +428,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({2, 31, 2, 27, ONE_WAY});
 			ops.push_back({56, 30, 56, 30, TWY});
 			ops.push_back({38, 32, 52, 32, CARGO_STAND});
-			ops.push_back({38, 33, 52, 33, CARGO_BLDG});
+			ops.push_back({36, 33, 58, 33, CARGO_BLDG});
+			ops.push_back({20, 32, 36, 32, CARGO_STAND});
 			/* Landside at the west end, like Atlanta's domestic terminal: the main terminal building where the
 			 * west lanes were (concourse T's gates join it), with the road from outside and bus stops at the kerb. */
 			ops.push_back({3, 12, 3, 17, TERM});

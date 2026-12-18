@@ -3991,12 +3991,20 @@ static void DrawTile_Station(TileInfo *ti)
 					SpriteID spr = SPR_MODAIRPORT_BIG_HANGAR + variant + mask;
 					/* An aircraft inside: the door is rolled up and its tail shows, in for maintenance. */
 					if (variant != 0) {
-						for (const Vehicle *v : Vehicle::Iterate()) {
-							if (v->type == VehicleType::Aircraft && v->IsPrimaryVehicle() && v->tile == ti->tile && v->IsInDepot()) {
-								spr = SPR_MODAIRPORT_BIG_HANGAR_OPEN + (variant - 16) + mask;
-								break;
+						/* Rolled up while an aircraft goes in or comes out, or is inside. */
+						bool open = false;
+						for (const Vehicle *v : VehiclesOnTile(ti->tile)) {
+							if (v->type == VehicleType::Aircraft && v->IsPrimaryVehicle()) open = true;
+						}
+						if (!open) {
+							for (const Vehicle *v : Vehicle::Iterate()) {
+								if (v->type == VehicleType::Aircraft && v->IsPrimaryVehicle() && v->tile == ti->tile && v->IsInDepot()) {
+									open = true;
+									break;
+								}
 							}
 						}
+						if (open) spr = SPR_MODAIRPORT_BIG_HANGAR_OPEN + (variant - 16) + mask;
 					}
 					concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{spr | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
 					seq = concourse_seq;

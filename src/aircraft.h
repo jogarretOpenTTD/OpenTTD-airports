@@ -112,6 +112,7 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	uint16_t modular_wait = 0; ///< NOSAVE: Ticks spent waiting on the ground for the way to clear (watchdog).
 	VehicleID modular_waits_for = VehicleID::Invalid(); ///< NOSAVE: The aircraft in the way while waiting (watchdog deadlock check).
 	TileIndex modular_pushback_from = INVALID_TILE; ///< NOSAVE: Gate the aircraft is being pushed back from by a tug.
+	TileIndex modular_door_tile = INVALID_TILE; ///< NOSAVE: Hangar door the aircraft is passing through, so it is redrawn open and then closed.
 	uint8_t modular_line_checks = 0; ///< NOSAVE: Services at the gate since the last heavy check in a hangar.
 	TileIndex modular_hold_pad = INVALID_TILE; ///< NOSAVE: Holding ramp the departure waits on, out of the way, when its gate was needed.
 	uint8_t modular_hold_state = 0; ///< NOSAVE: 0 not holding, 1 heading for the holding ramp, 2 waiting on it.

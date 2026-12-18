@@ -2150,6 +2150,7 @@ static constexpr uint MODULAR_END_ENTRY_PERCENT = 95; ///< Departures enter the 
 static constexpr uint MODULAR_METER_PER_RUNWAY = 8;
 static constexpr uint16_t MODULAR_MERGE_TURN = 120; ///< Ticks of waiting at a merge after which others let the aircraft in.
 static constexpr uint MODULAR_ARRIVAL_PRIORITY_STACK = 6;
+static constexpr uint MODULAR_HOLD_FOR_INBOUND = 0; ///< Non-zero: departures also give up their gates for aircraft still in the air (more taxiing, tested worse).
 static constexpr uint8_t MODULAR_HEAVY_CHECK_EVERY = 8; ///< After this many services at the gate, an aircraft goes to a hangar for a heavy check. ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
@@ -2344,7 +2345,7 @@ static uint8_t GetModularTurnaround(const Aircraft *v)
 {
 	uint ticks = Ticks::DAY_TICKS + 3 * Ticks::DAY_TICKS * GetModularHeaviness(v) / 256;
 	/* Freighters take longer: pallets and containers, not passengers walking off. */
-	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = ticks * 3 / 2;
+	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = ticks * 4 + 2 * Ticks::DAY_TICKS;
 	return static_cast<uint8_t>(std::min<uint>(255, ticks / MODULAR_TURNAROUND_UNIT));
 }
 
@@ -2992,6 +2993,18 @@ static uint ModularRouteLength(const Station *st, TileIndex from, TileIndex goal
 	if (from == goal) return 0;
 	std::vector<TileIndex> route = PlanModularRoute(st, from, goal);
 	return route.empty() ? UINT_MAX : static_cast<uint>(route.size());
+}
+
+/**
+ * Debug: the taxi route between two tiles of a player-built airport.
+ * @param from Start tile.
+ * @param goal Destination.
+ * @return The tiles of the route, empty if there is none.
+ */
+std::vector<TileIndex> DebugModularRoute(TileIndex from, TileIndex goal)
+{
+	if (!IsModularAirportTile(from)) return {};
+	return PlanModularRoute(Station::GetByTile(from), from, goal);
 }
 
 /**
@@ -4208,14 +4221,32 @@ static bool IsModularFreighter(const Aircraft *v);
 static bool IsModularGateNeeded(const Aircraft *v, const Station *st)
 {
 	bool freighter = IsModularFreighter(v);
+	uint arriving = 0;
 	for (const Aircraft *a : Aircraft::Iterate()) {
 		if (a == v || !a->IsNormalAircraft() || a->targetairport != st->index) continue;
 		ModularPhase phase = GetModularPhase(a);
-		if (phase != ModularPhase::TaxiIn && phase != ModularPhase::Rollout) continue;
 		if (IsModularFreighter(a) != freighter) continue;
-		if (a->modular_target == INVALID_TILE || !IsModularAirportTileOf(a->modular_target, st->index) || GetAirportPiece(a->modular_target) != AirportPiece::Gate) return true;
+		bool has_gate = a->modular_target != INVALID_TILE && IsModularAirportTileOf(a->modular_target, st->index) && GetAirportPiece(a->modular_target) == AirportPiece::Gate;
+		/* Landed and nowhere to go: definitely. */
+		if ((phase == ModularPhase::TaxiIn || phase == ModularPhase::Rollout) && !has_gate) return true;
+		if (phase == ModularPhase::Approach || phase == ModularPhase::Final) arriving++;
 	}
-	return false;
+	if (MODULAR_HOLD_FOR_INBOUND == 0 || arriving == 0) return false;
+	/* Aircraft on the way in and hardly a free gate of the right kind left: make room before they land. */
+	GateType wanted = freighter ? GateType::Cargo : GateType::Passenger;
+	uint free = 0;
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate || GetGateType(t) != wanted) continue;
+		bool used = false;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (a->IsNormalAircraft() && (a->modular_target == t || (a->targetairport == st->index && TileVirtXY(a->x_pos, a->y_pos) == t))) {
+				used = true;
+				break;
+			}
+		}
+		if (!used && ++free > arriving / 2 + 1) return false;
+	}
+	return true;
 }
 
 /**
@@ -4248,7 +4279,7 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v)
 	/* Departure metering, like real hubs: when the lines to the runways are long, wait at the gate rather
 	 * than block the taxiways. */
 	/* At a hub, wait for the next departure wave (a few aircraft come and go any time). */
-	if (st->airport.modular_hub != 0 && !v->modular_wave_released && v->index.base() % MODULAR_BANK_FREE_ONE_IN != 0) {
+	if (st->airport.modular_hub != 0 && !v->modular_wave_released && v->index.base() % MODULAR_BANK_FREE_ONE_IN != 0 && !IsModularFreighter(v)) {
 		if (!IsModularDepartureWave(st)) return !MoveModularDepartureToHoldingPad(const_cast<Aircraft *>(v), st);
 		const_cast<Aircraft *>(v)->modular_wave_released = true; // Released by this wave, even if it has to wait below.
 	}
@@ -4651,6 +4682,18 @@ static bool HandleModularDeicing(Aircraft *v, const Station *st)
 
 static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 {
+	/* Passing through a hangar door: keep it drawn rolled up while the aircraft is in it, and closed after. */
+	{
+		TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+		TileIndex door = (IsValidTile(here) && IsModularAirportTileOf(here, st->index) && GetAirportPiece(here) == AirportPiece::Hangar) ? here : INVALID_TILE;
+		if (door != v->modular_door_tile) {
+			if (v->modular_door_tile != INVALID_TILE) MarkTileDirtyByTile(v->modular_door_tile);
+			if (door != INVALID_TILE) MarkTileDirtyByTile(door);
+			v->modular_door_tile = door;
+		} else if (door != INVALID_TILE && TimerGameTick::counter % 4 == 0) {
+			MarkTileDirtyByTile(door);
+		}
+	}
 	UpdateModularWind(st);
 	UpdateModularWave(st);
 	UpdateModularEmergencies(st);
@@ -4779,12 +4822,37 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				}
 				/* Not loading here after all? Then leave again. */
 				if (!v->current_order.IsType(OT_GOTO_STATION) || v->current_order.GetDestination() != st->index) {
+					v->modular_hold_state = 0;
+					v->modular_hold_pad = INVALID_TILE;
 					ChooseModularGroundTask(v, st);
+					break;
+				}
+				/* Waiting for a gate on a holding ramp, out of everyone's way. */
+				if (v->modular_hold_state == 3 || v->modular_hold_state == 4) {
+					if (v->modular_hold_state == 3 && ModularTaxiTowards(v, st, v->modular_hold_pad, Direction::Invalid)) v->modular_hold_state = 4;
+					if (!IsModularRetryTick(v, 16)) break;
+					TileIndex gate = ChooseModularGate(v, st);
+					if (gate != INVALID_TILE) {
+						v->modular_target = gate;
+						v->modular_hold_state = 0;
+						v->modular_hold_pad = INVALID_TILE;
+						Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} leaves the holding ramp for its gate", TimerGameTick::counter, v->unitnumber);
+					}
 					break;
 				}
 				if (!IsModularRetryTick(v, 16)) break;
 				bool reachable;
 				v->modular_target = ChooseModularGate(v, st, INVALID_TILE, &reachable);
+				if (v->modular_target == INVALID_TILE && reachable) {
+					/* All gates busy: wait on a holding ramp rather than on the taxiways. */
+					TileIndex pad = ChooseModularHoldingPad(v, st);
+					if (pad != INVALID_TILE && !IsModularRunwayTile(TileVirtXY(v->x_pos, v->y_pos))) {
+						v->modular_hold_pad = pad;
+						v->modular_hold_state = 3;
+						Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} waits for a gate on the holding ramp at {}x{}", TimerGameTick::counter, v->unitnumber, TileX(pad), TileY(pad));
+						break;
+					}
+				}
 				if (v->modular_target == INVALID_TILE) {
 					/* No gate it can reach at all (not just busy ones): report it as lost. */
 					if (!reachable) {

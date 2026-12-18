@@ -407,16 +407,18 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 				ops[i].y1 += 4; ops[i].y2 += 4;
 			}
 			/* North cargo area, beyond the outer north runway with a strip of grass between, like Atlanta's: a
-			 * taxiway along it, stands and cargo buildings. One link from the runway, east of the stands, so landing
-			 * aircraft turn off towards the terminals and only freighters come this way. The cargo taxiway runs
-			 * one way each side of the middle, out to the end-arounds. */
-			ops.push_back({31, 2, 3, 2, ONE_WAY});
-			ops.push_back({32, 2, 60, 2, ONE_WAY});
+			 * taxiway along it, stands and cargo buildings, and the maintenance base (below). Two one-way links up
+			 * from the runway: one east of the stands, for freighters that landed, and one at the east end, where
+			 * aircraft for the hangars cross over from the far-east connector. The cargo taxiway runs one way west,
+			 * past the hangars and the stands, to the west end-around. */
+			ops.push_back({60, 2, 3, 2, ONE_WAY});
 			ops.push_back({30, 3, 30, 3, TWY});
+			ops.push_back({60, 3, 60, 3, TWY});
+			ops.push_back({30, 3, 30, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
+			ops.push_back({60, 3, 60, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({12, 1, 24, 1, CARGO_STAND});
 			ops.push_back({12, 0, 24, 0, CARGO_BLDG});
 			ops.push_back({2, 2, 2, 6, ONE_WAY});
-			ops.push_back({61, 2, 61, 6, ONE_WAY});
 			/* South cargo area, beyond the outermost south runway and its grass strip, on the loop that runs west
 			 * to the end-around; one link from the runway, east of the stands. */
 			ops.push_back({61, 27, 61, 31, ONE_WAY});
@@ -440,11 +442,11 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* Remote stands along the airside of that road, used when the gates are full; buses serve them. */
 			ops.push_back({44, 12, 55, 12, GATE});
 			ops.push_back({44, 17, 51, 17, GATE});
-			/* Maintenance base out by the north cargo area, on the departures' side of the field: big hangars (a
-			 * door every other tile) with holding ramps beside them, where departures wait when an arrival needs
-			 * their gate. */
+			/* Maintenance base out by the north cargo area: a big hangar, a door every other tile. */
 			ops.push_back({52, 0, 59, 1, HGR});
-			ops.push_back({40, 1, 50, 1, HOLDPAD});
+			/* Holding ramps beside the cargo taxiways, just before the stands, where freighters wait for a stand. */
+			ops.push_back({26, 1, 30, 1, HOLDPAD});
+			ops.push_back({53, 32, 57, 32, HOLDPAD});
 			break;
 		}
 

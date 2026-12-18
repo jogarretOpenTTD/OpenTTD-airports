@@ -465,6 +465,27 @@ static bool ConDbgAirportMap(std::span<std::string_view> argv)
 	return true;
 }
 
+std::vector<TileIndex> DebugModularRoute(TileIndex from, TileIndex goal);
+
+/**
+ * Debug: print the taxi route between two tiles of a player-built airport.
+ * Usage: 'dbg_airport_route <x1> <y1> <x2> <y2>'.
+ */
+static bool ConDbgAirportRoute(std::span<std::string_view> argv)
+{
+	if (argv.size() != 5) {
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_route <x1> <y1> <x2> <y2>'.");
+		return true;
+	}
+	TileIndex a = TileXY(ParseInteger(argv[1], 0).value_or(0), ParseInteger(argv[2], 0).value_or(0));
+	TileIndex b = TileXY(ParseInteger(argv[3], 0).value_or(0), ParseInteger(argv[4], 0).value_or(0));
+	std::vector<TileIndex> route = DebugModularRoute(a, b);
+	std::string s = fmt::format("[route] {}x{} -> {}x{}: {} tiles:", TileX(a), TileY(a), TileX(b), TileY(b), route.size());
+	for (TileIndex t : route) s += fmt::format(" {}x{}", TileX(t), TileY(t));
+	Debug(Facility::Misc, Severity::Error, "{}", s);
+	return true;
+}
+
 static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
@@ -3455,6 +3476,7 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("scrollto",                ConScrollToTile);
 	IConsole::CmdRegister("dbg_airport_piece",       ConDbgAirportPiece);
 	IConsole::CmdRegister("dbg_airport_map",         ConDbgAirportMap);
+	IConsole::CmdRegister("dbg_airport_route",       ConDbgAirportRoute);
 	IConsole::CmdRegister("dbg_air_test",            ConDbgAirTest);
 	IConsole::CmdRegister("dbg_rail_link",           ConDbgRailLink);
 	IConsole::CmdRegister("dbg_towns",               ConDbgTowns);

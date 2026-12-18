@@ -69,3 +69,18 @@
   GRF now 207 sprites). Other aircraft keep the single bridge.
 - Classic Atlanta: the main terminal is one tile wide with a lane in front of concourse T, so concourse T's west
   gates (boxed in before) can be reached.
+
+## v20 — bug fixes from play-testing
+
+- Classic Atlanta's north maintenance base and the east half of the north cargo row could not be reached (only
+  left): the north cargo row is now one way west, with one-way links up from the runway at x 30 and at the east
+  end (where the far-east connector comes up). Planes built in those hangars no longer report the airport lost.
+- Holding ramps beside the cargo taxiways (north x 26-30, south x 53-57); field-side ramps were tried and jammed the
+  north crossing. Arrivals with no free gate can wait on a holding ramp.
+- Freighters: turnaround x4 + 2 days (they linger at the stands); not held for the passenger departure banks.
+- Hangar doors roll up while an aircraft goes in or out, not only while one is inside.
+- No loading percentages over aircraft at player-built airports.
+- Showcase: 21 mail planes (was 6); stale 108 118 targets fixed.
+- Console: dbg_airport_route x1 y1 x2 y2 prints a taxi route.
+- Tried and dropped: runway tile cost 8 (stalled crossings), one-way exit links on the south pair (more jams).
+- Showcase per 18k ticks: hub landings 217, takeoffs 285, squeezes 20, close pairs 14.

@@ -61,3 +61,11 @@
 - Los Angeles: 3 x 5 big hangar (doors every other tile) with holding ramps beside it.
 - Single-tile bus stops in templates take the axis of the road they sit in.
 - Showcase per 18k ticks: hub landings 188, takeoffs 259, squeezes 0, close pairs 0, peak circling 24.
+
+## v19 — widebody jet bridges
+
+- Any gate with a widebody parked shows two jet bridges from the building to its front and second doors, angled
+  along the side of the aircraft facing the viewer (sprites 195-206: pulled in, half out, docked x 4 directions;
+  GRF now 207 sprites). Other aircraft keep the single bridge.
+- Classic Atlanta: the main terminal is one tile wide with a lane in front of concourse T, so concourse T's west
+  gates (boxed in before) can be reached.

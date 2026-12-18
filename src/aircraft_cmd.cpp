@@ -2326,6 +2326,11 @@ static uint GetModularHeaviness(const Aircraft *v)
 	return std::min<uint>(256, (cap - 40) * 256 / 360);
 }
 
+bool IsModularWidebody(const Aircraft *v)
+{
+	return GetModularHeaviness(v) >= 128;
+}
+
 /** Units of the turnaround countdown (Aircraft::modular_hold while parked), in ticks. */
 static constexpr uint MODULAR_TURNAROUND_UNIT = 8;
 

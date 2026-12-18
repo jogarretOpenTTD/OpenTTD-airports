@@ -3881,6 +3881,21 @@ static uint GetModularJetBridgeExtension(TileIndex gate)
 	return 0;
 }
 
+/**
+ * Is a widebody parked at this gate? It gets two jet bridges, to its front and second doors.
+ * @param gate The gate tile.
+ * @return \c true for a widebody at the gate.
+ */
+static bool IsModularWidebodyAtGate(TileIndex gate)
+{
+	for (const Vehicle *v : VehiclesOnTile(gate)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		const Aircraft *a = Aircraft::From(v);
+		if (a->modular_phase == to_underlying(ModularPhase::AtGate)) return IsModularWidebody(a);
+	}
+	return false;
+}
+
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
@@ -3963,7 +3978,6 @@ static void DrawTile_Station(TileInfo *ti)
 		/* Buildings on top of the ground. */
 		std::span<const DrawTileSeqStruct> seq;
 		DrawTileSeqStruct concourse_seq[1];
-		DrawTileSeqStruct jet_seq[2];
 		switch (GetAirportPiece(ti->tile)) {
 			case AirportPiece::Hangar: {
 				if (IsModularBigHangar(ti->tile, GetStationIndex(ti->tile))) {
@@ -4077,12 +4091,10 @@ static void DrawTile_Station(TileInfo *ti)
 							(GetAirportPiece(n) != AirportPiece::Terminal || GetTerminalStyle(n) == TerminalStyle::Terminal)) {
 						/* The jet bridge reaches out to an aircraft parked here, and is pulled in otherwise. */
 						PalSpriteID jet{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE};
-						if (GetAirportPiece(n) == AirportPiece::Terminal) {
-							/* Widebody gates at the main terminal: two jet bridges, to the front and the rear door. */
-							int8_t ox = DiagDirToAxis(d) == Axis::Y ? 4 : 0, oy = DiagDirToAxis(d) == Axis::X ? 4 : 0;
-							jet_seq[0] = DrawTileSeqStruct(-ox, -oy, 0, 16, 16, 8, jet);
-							jet_seq[1] = DrawTileSeqStruct(ox, oy, 0, 16, 16, 8, jet);
-							seq = jet_seq;
+						if (IsModularWidebodyAtGate(ti->tile)) {
+							/* A widebody at the gate: two jet bridges, to its front door and its second door. */
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, PalSpriteID{SPR_MODAIRPORT_DOUBLE_JETWAY + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d), PAL_NONE});
+							seq = concourse_seq;
 						} else {
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, jet);
 							seq = concourse_seq;

@@ -427,7 +427,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({38, 33, 52, 33, CARGO_BLDG});
 			/* Landside at the west end, like Atlanta's domestic terminal: the main terminal building where the
 			 * west lanes were (concourse T's gates join it), with the road from outside and bus stops at the kerb. */
-			ops.push_back({3, 12, 4, 17, TERM});
+			ops.push_back({3, 12, 3, 17, TERM});
+			ops.push_back({4, 12, 4, 17, TWY}); // A lane in front of concourse T's west gates.
 			ops.push_back({0, 15, 2, 15, AIRPORT_TEMPLATE_ROAD_OP});
 			ops.push_back({2, 12, 2, 17, AIRPORT_TEMPLATE_ROAD_OP});
 			ops.push_back({2, 13, 2, 14, AIRPORT_TEMPLATE_BUS_OP});

@@ -818,6 +818,70 @@ for door in ('SW', 'SE'):
         sprites.append(make_big_hangar(mask, door, True))
 
 
+# 195-206 widebody gate: two jet bridges from the terminal to the aircraft's front and second doors, angled along
+# its left side, like at big international airports. Pulled in, half out, docked (+4 each); + DiagDirection of
+# the terminal from the gate.
+def make_double_jetway(term_dir, reach):
+    H = 12
+    W2, H2 = 64, 32 + H + 1
+    rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
+    alpha = Image.new('L', (W2, H2), 0)
+    d, a = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    def P(u, v, h):
+        return (31.5 + 2 * (v - u), u + v + H - h)
+    def poly(pts, c):
+        d.polygon(pts, fill=c); a.polygon(pts, fill=255)
+    def ln(p0, p1, c):
+        d.line([p0, p1], fill=c); a.line([p0, p1], fill=255)
+    def rot(along, lat):
+        # Dock on the side of the aircraft that faces the viewer, so the bridges aren't hidden behind it.
+        if term_dir in (0, 1): lat = 16 - lat
+        if term_dir == 0: return (along, lat)            # terminal NE (u = 0 edge)
+        if term_dir == 2: return (16 - along, 16 - lat)  # terminal SW
+        if term_dir == 3: return (16 - lat, along)       # terminal NW (v = 0 edge)
+        return (lat, 16 - along)                         # terminal SE
+    BODY, GLASS, LEG, CAB, ROT = (200, 200, 196), (88, 120, 156), (60, 60, 62), (150, 150, 146), (140, 140, 136)
+    z0, z1 = 4.0, 7.5
+    def bridge(start, door):
+        (a0, l0), (a1, l1) = start, door
+        a1 = a0 + (a1 - a0) * reach; l1 = l0 + (l1 - l0) * reach
+        da, dl = a1 - a0, l1 - l0
+        n = math.hypot(da, dl); pa, pl = -dl / n * 1.0, da / n * 1.0
+        corners = [rot(a0 + pa, l0 + pl), rot(a1 + pa, l1 + pl), rot(a1 - pa, l1 - pl), rot(a0 - pa, l0 - pl)]
+        # Supports under the far end and the middle.
+        for f in (0.5, 0.92):
+            m = rot(a0 + da * f, l0 + dl * f)
+            ln(P(*m, 0), P(*m, z0), LEG)
+        # Sides, the one further back first, then the roof and a strip of windows.
+        sides = [(corners[0], corners[1]), (corners[3], corners[2])]
+        sides.sort(key=lambda s: s[0][0] + s[0][1] + s[1][0] + s[1][1])
+        for i, (p0, p1) in enumerate(sides):
+            poly([P(*p0, z0), P(*p1, z0), P(*p1, z1), P(*p0, z1)], shade(BODY, 0.8 if i == 0 else 0.95))
+            ln(P(*p0, z0 + 2.0), P(*p1, z0 + 2.0), GLASS)
+        poly([P(*c, z1) for c in corners], BODY)
+        # The cab at the door end.
+        e = rot(a1, l1)
+        poly([P(e[0] - 0.9, e[1] - 0.9, z0 - 0.2), P(e[0] + 0.9, e[1] - 0.9, z0 - 0.2), P(e[0] + 0.9, e[1] + 0.9, z0 - 0.2), P(e[0] - 0.9, e[1] + 0.9, z0 - 0.2)], CAB)
+        poly([P(e[0] - 0.9, e[1] - 0.9, z1 + 0.3), P(e[0] + 0.9, e[1] - 0.9, z1 + 0.3), P(e[0] + 0.9, e[1] + 0.9, z1 + 0.3), P(e[0] - 0.9, e[1] + 0.9, z1 + 0.3)], CAB)
+        # The rotunda where it leaves the terminal.
+        r = rot(a0 + 0.6, l0)
+        poly([P(r[0] - 1, r[1] - 1, z1 + 0.5), P(r[0] + 1, r[1] - 1, z1 + 0.5), P(r[0] + 1, r[1] + 1, z1 + 0.5), P(r[0] - 1, r[1] + 1, z1 + 0.5)], ROT)
+    # Aircraft parks nose in, centreline at lat 8: front door about 3.5 from the building, the second door about 7.
+    bridge((0.6, 0.3), (9.5, 5.6))
+    bridge((0.6, 3.0), (4.6, 5.8))
+    data = bytearray(W2 * H2)
+    px, al = rgb.load(), alpha.load()
+    for y in range(H2):
+        for x in range(W2):
+            if al[x, y] > 127:
+                data[y * W2 + x] = to_index(px[x, y])
+    return (W2, H2, -31, -H, bytes(data))
+
+for reach in (0.35, 0.65, 1.0):
+    for term_dir in range(4):
+        sprites.append(make_double_jetway(term_dir, reach))
+
+
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""
     out = bytearray()

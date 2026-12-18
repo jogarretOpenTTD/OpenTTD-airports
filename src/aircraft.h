@@ -71,6 +71,9 @@ struct ModularAirportStats {
 	uint busiest_day; ///< Most landings and takeoffs in a single day.
 };
 ModularAirportStats GetModularAirportStats(StationID st);
+
+/** Is this a widebody (a heavy aircraft), for gates, hangars and jet bridges? */
+bool IsModularWidebody(const Aircraft *v);
 int GetModularServiceProgress(const Aircraft *v);
 int GetModularTicksToNextWave(const struct Station *st);
 void SetAircraftPosition(Aircraft *v, int x, int y, int z);

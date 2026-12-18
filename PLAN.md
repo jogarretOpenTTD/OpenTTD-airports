@@ -30,3 +30,19 @@
 - Taxiway markings after Atlanta: bends are one smooth curve, junctions get curved fillets, stands get lead-in
   lines, and dark shoulders where the pavement meets grass. GRF now 114 sprites.
 - Tried and dropped: one-way alleys between concourses (cost ~20% throughput).
+
+## v17 — holding ramps, big hangars, landside road
+
+- Holding ramp: new taxiway style (Holding button; stored as one-way + de-icing bits together). A departure that
+  is only waiting (wave or metering) gives up its gate when an arrival has none, waits on a free holding ramp and
+  leaves when metering allows.
+- Big hangars: a hangar area at least 2 x 2 is one building with a door every other tile on the taxiway side; the
+  rest are HangarBody landmarks. Widebodies prefer big hangars, small aircraft single ones.
+- Heavy checks: servicing stays at the gate; every 8th gate service the aircraft visits a hangar instead.
+- One-way arrows show only while the airport toolbar is open.
+- Cargo buildings redrawn as warehouses (ribbed sheds with roll-up doors, roof-lights).
+- Classic Atlanta: road loop to the international terminal kerb (bus stops), remote stands along it, tower and
+  fire station on the airside edge, de-icing pads south; maintenance base (big hangar 8 x 2, holding ramps) by the
+  north cargo area. A south base was tried and dropped: its traffic jammed the arrivals' end-around.
+- Console: dbg_airport_map x1 y1 x2 y2 prints a letter map.
+- Showcase per 18k ticks: hub landings 193, takeoffs 296, squeezes 8, close pairs 2, peak circling 14.

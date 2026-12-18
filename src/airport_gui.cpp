@@ -152,6 +152,7 @@ static AirportPiece GetPieceForWidget(WidgetID widget)
 		case WID_AT_CONCOURSE: return AirportPiece::Concourse;
 		case WID_AT_FIRE_STATION: return AirportPiece::Terminal;
 		case WID_AT_DEICING: return AirportPiece::Taxiway;
+		case WID_AT_HOLDING: return AirportPiece::Taxiway;
 		default:             return AirportPiece::None;
 	}
 }
@@ -166,12 +167,16 @@ struct BuildAirToolbarWindow : Window {
 		this->InitNested(window_number);
 		this->OnInvalidateData();
 		if (_settings_client.gui.link_terraform_toolbar) ShowTerraformToolbar(this);
+		_modular_show_build_markings = true; // One-way arrows show while building.
+		MarkWholeScreenDirty();
 	}
 
 	void Close([[maybe_unused]] int data = 0) override
 	{
 		if (this->IsWidgetLowered(WID_AT_AIRPORT)) SetViewportCatchmentStation(nullptr, true);
 		if (_settings_client.gui.link_terraform_toolbar) CloseWindowById(WindowClass::ScenarioGenerateLandscape, 0, false);
+		_modular_show_build_markings = false;
+		MarkWholeScreenDirty();
 		this->Window::Close();
 	}
 
@@ -186,7 +191,7 @@ struct BuildAirToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Aircraft);
 		this->SetWidgetDisabledState(WID_AT_AIRPORT, !can_build);
-		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_ONE_WAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FIRE_STATION, WID_AT_DEICING, WID_AT_FENCE, WID_AT_HUB, WID_AT_RUNWAY_ROLE, WID_AT_READY);
+		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_ONE_WAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FIRE_STATION, WID_AT_DEICING, WID_AT_HOLDING, WID_AT_FENCE, WID_AT_HUB, WID_AT_RUNWAY_ROLE, WID_AT_READY);
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildStation, TransportType::Air);
 
@@ -217,6 +222,7 @@ struct BuildAirToolbarWindow : Window {
 			case WID_AT_CONCOURSE:
 			case WID_AT_FIRE_STATION:
 			case WID_AT_DEICING:
+			case WID_AT_HOLDING:
 			case WID_AT_FENCE:
 			case WID_AT_HUB:
 			case WID_AT_RUNWAY_ROLE:
@@ -281,6 +287,7 @@ struct BuildAirToolbarWindow : Window {
 			case WID_AT_CONCOURSE:
 			case WID_AT_FIRE_STATION:
 			case WID_AT_DEICING:
+			case WID_AT_HOLDING:
 				VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_BUILD_STATION);
 				break;
 
@@ -327,7 +334,8 @@ struct BuildAirToolbarWindow : Window {
 			AirportPiece piece = GetPieceForWidget(this->last_user_action);
 			if (piece != AirportPiece::None) PlaceAirportPieces(start_tile, end_tile, piece, this->last_user_action == WID_AT_CARGO, this->last_user_action == WID_AT_ONE_WAY,
 					this->last_user_action == WID_AT_FIRE_STATION ? static_cast<uint8_t>((to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::FireStation) << AIRPORT_PIECE_LANDMARK_SHIFT)) :
-					this->last_user_action == WID_AT_DEICING ? static_cast<uint8_t>(to_underlying(AIRPORT_PIECE_DEICING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT) : 0);
+					this->last_user_action == WID_AT_DEICING ? static_cast<uint8_t>(to_underlying(AIRPORT_PIECE_DEICING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT) :
+					this->last_user_action == WID_AT_HOLDING ? static_cast<uint8_t>(to_underlying(AIRPORT_PIECE_HOLDING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT) : 0);
 		}
 	}
 
@@ -386,6 +394,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_air_toolbar_widgets 
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_CONCOURSE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_CONCOURSE, STR_TOOLBAR_AIRCRAFT_BUILD_CONCOURSE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_FIRE_STATION), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_FIRE_STATION, STR_TOOLBAR_AIRCRAFT_FIRE_STATION_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_DEICING), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_DEICING_PAD, STR_TOOLBAR_AIRCRAFT_DEICING_PAD_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HOLDING), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_HOLDING_PAD, STR_TOOLBAR_AIRCRAFT_HOLDING_PAD_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_FENCE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_FENCE, STR_TOOLBAR_AIRCRAFT_FENCE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HUB), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_HUB, STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_RUNWAY_ROLE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE, STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE_TOOLTIP),

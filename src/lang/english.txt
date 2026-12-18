@@ -3107,6 +3107,9 @@ STR_STATION_VIEW_DEPARTURE_NO_DESTINATION                       :{BLACK}  {VEHIC
 STR_STATION_VIEW_DEPARTURE_TAKING_OFF                           :{GREEN}taking off
 STR_STATION_VIEW_DEPARTURE_TAXIING                              :{GREEN}taxiing to the runway
 STR_STATION_VIEW_DEPARTURE_PUSHBACK                             :{GREEN}pushing back
+STR_TOOLBAR_AIRCRAFT_HOLDING_PAD                                :{BLACK}Holding
+STR_TOOLBAR_AIRCRAFT_HOLDING_PAD_TOOLTIP                        :{BLACK}Build a holding ramp on a taxiway area, e.g. beside the hangars. When an arriving aircraft needs a gate, a departure waiting there moves to a holding ramp and waits its turn for the runway
+STR_STATION_VIEW_DEPARTURE_HOLDING                              :{LTBLUE}holding
 STR_STATION_VIEW_DEPARTURE_DEICING                              :{LTBLUE}de-icing
 STR_STATION_VIEW_DEPARTURE_TO_DEICING                           :{LTBLUE}taxiing to de-icing
 STR_STATION_VIEW_DEPARTURE_READY                                :{GREEN}boarding complete

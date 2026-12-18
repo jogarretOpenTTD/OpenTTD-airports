@@ -277,9 +277,60 @@ sprites.append((W, H, XO, YO, bytes(b)))
 for idx in [3852, 3853, 3854, 3855]:
     sprites.append(fao[idx])
 
-# 43 control tower, 44-45 cargo terminal building (front along X, Y), also from Fake Airport Objects.
-for idx in [3353, 3656, 3657]:
-    sprites.append(fao[idx])
+# 43 control tower, also from Fake Airport Objects.
+sprites.append(fao[3353])
+
+
+def make_warehouse(front_x):
+    """44-45 a cargo warehouse drawn for this fork: a long low shed of ribbed metal with roll-up doors and a
+    loading dock on the side facing the stands, and roof-lights. front_x: the doors face along X (else Y)."""
+    H = 16
+    W2, H2 = 64, 32 + H + 1
+    rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
+    alpha = Image.new('L', (W2, H2), 0)
+    d, a = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    def P(u, v, h):
+        return (31.5 + 2 * (v - u), u + v + H - h)
+    def poly(pts, c):
+        d.polygon(pts, fill=c); a.polygon(pts, fill=255)
+    def ln(p0, p1, c):
+        d.line([p0, p1], fill=c); a.line([p0, p1], fill=255)
+    WALL, RIB, DOOR, DOOR_LINE, DOCK, ROOF, ROOF_LIGHT, BAND = (204, 202, 194), (168, 166, 160), (148, 150, 152), (116, 118, 122), (120, 118, 112), (150, 152, 150), (200, 214, 224), (64, 96, 160)
+    u0, u1, v0, v1, wh = 1, 15, 1, 15, 11
+    faces = (('left', (u1, v0), (u1, v1), 0.84), ('right', (u1, v1), (u0, v1), 1.0))
+    for face, p, q, light in faces:
+        poly([P(*p, 0), P(*q, 0), P(*q, wh), P(*p, wh)], shade(WALL, light))
+        poly([P(*p, wh - 2), P(*q, wh - 2), P(*q, wh), P(*p, wh)], shade(BAND, light))
+        n = 14
+        for k in range(1, n):
+            f = k / n
+            m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+            ln(P(*m, 0), P(*m, wh - 2), shade(RIB, light))
+        doors_here = (face == 'left') == front_x
+        if doors_here:
+            # Loading dock along the face, then three roll-up doors.
+            poly([P(*p, 0), P(*q, 0), P(*q, 2), P(*p, 2)], shade(DOCK, light))
+            for k in range(3):
+                f0, f1 = (k * 4 + 1.5) / 13, (k * 4 + 4.5) / 13
+                a0 = (p[0] + (q[0] - p[0]) * f0, p[1] + (q[1] - p[1]) * f0)
+                a1 = (p[0] + (q[0] - p[0]) * f1, p[1] + (q[1] - p[1]) * f1)
+                poly([P(*a0, 2), P(*a1, 2), P(*a1, 8), P(*a0, 8)], shade(DOOR, light))
+                for h in (3.5, 5, 6.5):
+                    ln(P(*a0, h), P(*a1, h), shade(DOOR_LINE, light))
+    # Flat roof with a low ridge and two strips of roof-lights.
+    poly([P(u0, v0, wh), P(u1, v0, wh), P(u1, v1, wh), P(u0, v1, wh)], ROOF)
+    for k in (0.3, 0.7):
+        if front_x:
+            poly([P(u0 + 1, v0 + 14 * k - 0.6, wh), P(u1 - 1, v0 + 14 * k - 0.6, wh), P(u1 - 1, v0 + 14 * k + 0.6, wh), P(u0 + 1, v0 + 14 * k + 0.6, wh)], ROOF_LIGHT)
+        else:
+            poly([P(u0 + 14 * k - 0.6, v0 + 1, wh), P(u0 + 14 * k + 0.6, v0 + 1, wh), P(u0 + 14 * k + 0.6, v1 - 1, wh), P(u0 + 14 * k - 0.6, v1 - 1, wh)], ROOF_LIGHT)
+    data = bytearray(W2 * H2)
+    px, al = rgb.load(), alpha.load()
+    for y in range(H2):
+        for x in range(W2):
+            if al[x, y] > 127:
+                data[y * W2 + x] = to_index(px[x, y])
+    return (W2, H2, -31, -H, bytes(data))
 
 
 def crop(e):
@@ -292,6 +343,9 @@ def crop(e):
     data = bytes(raw[(y0 + y) * w + x0 + x] for y in range(nh) for x in range(nw))
     return (nw, nh, xo + x0, yo + y0, data)
 
+
+sprites.append(make_warehouse(True))
+sprites.append(make_warehouse(False))
 
 # 46-51 airport service vehicles from Fake Airport Objects: fuel truck, baggage train, catering truck;
 # each driving along X, then along Y. Positioned as in their tile; the game moves them around.
@@ -665,6 +719,84 @@ for edge in ['NE', 'SE', 'SW', 'NW']:
         else: line(b, 0, 16 - k, 16, 16 - k, SHOULDER, 2)
         k += 0.25
     sprites.append((W, H, XO, YO, bytes(b)))
+
+
+# 114 holding ramp: a parking box of yellow dashes with a yellow lead-in line along the middle and a stop bar,
+# where departures wait out of the way when their gate is needed.
+b = blank()
+k = 1.5
+while k < 14.6:
+    for (u0, v0, u1, v1) in ((k, 1.5, k + 1.2, 1.5), (k, 14.5, k + 1.2, 14.5), (1.5, k, 1.5, k + 1.2), (14.5, k, 14.5, k + 1.2)):
+        line(b, u0, v0, u1, v1, YELLOW, 2)
+    k += 2.4
+line(b, 3, 8, 13, 8, YELLOW, 2)
+line(b, 8, 4, 8, 12, YELLOW, 2)
+sprites.append((W, H, XO, YO, bytes(b)))
+
+
+# 115-162 big maintenance hangars, built from several tiles: a tall shed of light cladding with a company
+# coloured band and a shallow curved roof. + neighbour mask (bit = DiagDirection with more hangar there; outer
+# walls only where there is none). 115-130 plain, 131-146 with a big door on the south-west face, 147-162 on
+# the south-east face.
+def make_big_hangar(mask, door):
+    H = 26
+    W2, H2 = 64, 32 + H + 2
+    rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
+    alpha = Image.new('L', (W2, H2), 0)
+    d, a = ImageDraw.Draw(rgb), ImageDraw.Draw(alpha)
+    def P(u, v, h):
+        return (31.5 + 2 * (v - u), u + v + H + 1 - h)
+    def poly(pts, c):
+        d.polygon(pts, fill=c); a.polygon(pts, fill=255)
+    def ln(p0, p1, c):
+        d.line([p0, p1], fill=c); a.line([p0, p1], fill=255)
+    WALL, RIB, DOOR, DOOR_LINE, ROOF, ROOF_RIB = (222, 224, 226), (188, 192, 196), (120, 124, 130), (92, 96, 102), (176, 180, 184), (150, 154, 158)
+    wh = 20
+    has = lambda k: (mask >> k) & 1
+    # Inset the walls a little where the building ends, so separate hangars don't touch.
+    u0 = 0 if has(0) else 1; v1 = 16 if has(1) else 15; u1 = 16 if has(2) else 15; v0 = 0 if has(3) else 1
+    faces = []
+    if not has(2): faces.append(('SW', (u1, v0), (u1, v1), 0.84))
+    if not has(1): faces.append(('SE', (u1, v1), (u0, v1), 1.0))
+    for face, p, q, light in faces:
+        poly([P(*p, 0), P(*q, 0), P(*q, wh), P(*p, wh)], shade(WALL, light))
+        for k in range(1, 12):
+            f = k / 12
+            m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+            ln(P(*m, 0), P(*m, wh - 3), shade(RIB, light))
+        poly([P(*p, wh - 3), P(*q, wh - 3), P(*q, wh), P(*p, wh)], (1, 1, 1))
+        if face == door:
+            f0, f1 = 0.06, 0.94
+            a0 = (p[0] + (q[0] - p[0]) * f0, p[1] + (q[1] - p[1]) * f0)
+            a1 = (p[0] + (q[0] - p[0]) * f1, p[1] + (q[1] - p[1]) * f1)
+            poly([P(*a0, 0), P(*a1, 0), P(*a1, wh - 5), P(*a0, wh - 5)], shade(DOOR, light))
+            for h in range(2, wh - 5, 2):
+                ln(P(*a0, h), P(*a1, h), shade(DOOR_LINE, light))
+            for k in range(1, 4):
+                f = f0 + (f1 - f0) * k / 4
+                m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+                ln(P(*m, 0), P(*m, wh - 5), shade(DOOR_LINE, light))
+    # Shallow curved roof, highest along the middle of the building's length.
+    for i in range(8):
+        h0 = wh + 2.5 * math.sin(math.pi * i / 8); h1 = wh + 2.5 * math.sin(math.pi * (i + 1) / 8)
+        va = v0 + (v1 - v0) * i / 8; vb = v0 + (v1 - v0) * (i + 1) / 8
+        poly([P(u0, va, h0), P(u1, va, h0), P(u1, vb, h1), P(u0, vb, h1)], shade(ROOF, 0.9 + 0.1 * math.sin(math.pi * i / 8)))
+    for k in range(1, 4):
+        uu = u0 + (u1 - u0) * k / 4
+        for i in range(8):
+            h0 = wh + 2.5 * math.sin(math.pi * i / 8); h1 = wh + 2.5 * math.sin(math.pi * (i + 1) / 8)
+            ln(P(uu, v0 + (v1 - v0) * i / 8, h0), P(uu, v0 + (v1 - v0) * (i + 1) / 8, h1), ROOF_RIB)
+    data = bytearray(W2 * H2)
+    px, al = rgb.load(), alpha.load()
+    for y in range(H2):
+        for x in range(W2):
+            if al[x, y] > 127:
+                data[y * W2 + x] = CC_LIGHT if px[x, y] == (1, 1, 1) else to_index(px[x, y])
+    return (W2, H2, -31, -(H + 2), bytes(data))
+
+for door in (None, 'SW', 'SE'):
+    for mask in range(16):
+        sprites.append(make_big_hangar(mask, door))
 
 
 def compress(data):

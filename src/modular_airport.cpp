@@ -123,6 +123,8 @@ static SpriteID GetModularAirportGroundSprite(TileIndex tile)
 	}
 }
 
+bool _modular_show_build_markings = false; ///< Show markings only builders need, like one-way arrows: while the airport toolbar is open.
+
 /** Approach lighting runs this many tiles out from each runway end, over open ground. */
 static constexpr uint MODULAR_APPROACH_LIGHT_TILES = 3;
 static std::map<uint32_t, uint64_t> _modular_active_approaches; ///< Threshold tile * 4 + landing direction -> last tick an aircraft was on final. Not saved.
@@ -224,8 +226,9 @@ void DrawModularAirportTile(TileInfo *ti)
 
 		case AirportPiece::Taxiway: {
 			DrawModularApproachLights(ti);
-			if (IsOneWayTaxiway(tile)) DrawGroundSprite(SPR_MODAIRPORT_ONE_WAY + to_underlying(GetOneWayDirection(tile)), PAL_NONE);
+			if (IsOneWayTaxiway(tile) && _modular_show_build_markings) DrawGroundSprite(SPR_MODAIRPORT_ONE_WAY + to_underlying(GetOneWayDirection(tile)), PAL_NONE);
 			if (IsDeicingPad(tile)) DrawGroundSprite(SPR_MODAIRPORT_DEICING_PAD, PAL_NONE);
+			if (IsHoldingPad(tile)) DrawGroundSprite(SPR_MODAIRPORT_HOLDING_PAD, PAL_NONE);
 			/* Shoulders where the pavement ends. */
 			for (DiagDirection dir : EnumRange(DiagDirection::End)) {
 				TileIndex n = TileAddByDiagDir(tile, dir);
@@ -314,6 +317,7 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 	const uint8_t TOWER = TERM | (to_underlying(TerminalStyle::Tower) << AIRPORT_PIECE_STYLE_SHIFT);
 	const uint8_t CARGO_BLDG = TERM | (to_underlying(TerminalStyle::CargoBuilding) << AIRPORT_PIECE_STYLE_SHIFT);
 	const uint8_t DEICE = TWY | (to_underlying(AIRPORT_PIECE_DEICING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT);
+	const uint8_t HOLDPAD = TWY | (to_underlying(AIRPORT_PIECE_HOLDING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT);
 	const uint8_t FIRE = TERM | (to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::FireStation) << AIRPORT_PIECE_LANDMARK_SHIFT);
 
 	std::vector<AirportTemplateOp> ops;
@@ -353,22 +357,13 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* International terminal (F). */
 			ops.push_back({39, 8, 40, 13, TERM});
 			ops.push_back({38, 8, 38, 13, GATE});
-			/* Control tower. */
-			ops.push_back({58, 8, 58, 8, TOWER});
-			/* Fire station, between the two rows of remote stands. */
-			ops.push_back({49, 8, 49, 8, FIRE});
-			/* De-icing pads behind the remote stands, with a taxiway round them (used in sub-arctic winters). */
-			ops.push_back({57, 8, 57, 11, TWY});
-			ops.push_back({50, 10, 56, 10, TWY});
-			ops.push_back({50, 9, 56, 9, DEICE});
-			/* Remote stands on the apron east of the terminals, used when the gates are full; buses serve them. */
-			ops.push_back({42, 8, 48, 8, GATE});
-			ops.push_back({50, 8, 56, 8, GATE});
+			/* East of the international terminal the field is kept clear for its road (added below); the fire
+			 * station and the tower stand on the airside edge, de-icing pads on the other. */
+			ops.push_back({58, 8, 58, 8, FIRE});
+			ops.push_back({56, 8, 56, 8, TOWER});
 			/* South side: two lanes, then the south pair and a fifth runway. */
 			row(14, TWY); row(15, TWY);
-			for (uint8_t x : {50, 52, 54, 56}) ops.push_back({x, 13, x, 13, HGR});
-			/* More remote stands where the middle of the field has room. */
-			ops.push_back({42, 13, 48, 13, GATE});
+			ops.push_back({48, 13, 56, 13, DEICE});
 			row(16, TWY); row(17, RWY); links(18);
 			/* Between the south runways, like the north: one way each side of the middle. */
 			ops.push_back({29, 19, L, 19, ONE_WAY});
@@ -416,6 +411,19 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({0, 15, 2, 15, AIRPORT_TEMPLATE_ROAD_OP});
 			ops.push_back({2, 12, 2, 17, AIRPORT_TEMPLATE_ROAD_OP});
 			ops.push_back({2, 13, 2, 14, AIRPORT_TEMPLATE_BUS_OP});
+			/* International terminal landside: a road in from the east end that loops past the kerb and back out. */
+			ops.push_back({61, 13, 43, 13, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({43, 13, 43, 16, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({43, 16, 61, 16, AIRPORT_TEMPLATE_ROAD_OP});
+			ops.push_back({43, 14, 43, 15, AIRPORT_TEMPLATE_BUS_OP});
+			/* Remote stands along the airside of that road, used when the gates are full; buses serve them. */
+			ops.push_back({44, 12, 55, 12, GATE});
+			ops.push_back({44, 17, 51, 17, GATE});
+			/* Maintenance base out by the north cargo area, on the departures' side of the field: big hangars (a
+			 * door every other tile) with holding ramps beside them, where departures wait when an arrival needs
+			 * their gate. */
+			ops.push_back({52, 0, 59, 1, HGR});
+			ops.push_back({40, 1, 50, 1, HOLDPAD});
 			break;
 		}
 

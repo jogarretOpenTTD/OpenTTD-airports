@@ -1971,6 +1971,7 @@ struct StationViewWindow : public Window {
 				case ModularPhase::TakeoffRoll: flights.push_back({a, 0, STR_STATION_VIEW_DEPARTURE_TAKING_OFF}); break;
 				case ModularPhase::TaxiOut:
 					flights.push_back({a, 1, IsValidTile(a->modular_pushback_from) ? STR_STATION_VIEW_DEPARTURE_PUSHBACK :
+							a->modular_hold_state != 0 ? STR_STATION_VIEW_DEPARTURE_HOLDING :
 							a->modular_deice_state == 2 ? STR_STATION_VIEW_DEPARTURE_DEICING :
 							a->modular_deice_state == 1 ? STR_STATION_VIEW_DEPARTURE_TO_DEICING : STR_STATION_VIEW_DEPARTURE_TAXIING});
 					break;

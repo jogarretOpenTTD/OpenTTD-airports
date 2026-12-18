@@ -54,6 +54,7 @@ enum class AirportLandmark : uint8_t {
 	LaxTower = 0, ///< A tall control tower with a flared crown, like Los Angeles'.
 	ThemeBuilding = 1, ///< A white saucer on crossed arches, like Los Angeles' Theme Building.
 	FireStation = 2, ///< The airport fire station: its trucks meet aircraft that declare an emergency.
+	HangarBody = 3, ///< Part of a big hangar without a door: its back, or the wall between two doors.
 	End,
 };
 
@@ -91,6 +92,8 @@ static constexpr uint8_t AIRPORT_PIECE_STYLE_SHIFT = 5;
 static constexpr TerminalStyle AIRPORT_PIECE_ONE_WAY_STYLE = TerminalStyle::Tower;
 /** Command parameter: on a taxiway, this style value builds a de-icing pad. */
 static constexpr TerminalStyle AIRPORT_PIECE_DEICING_STYLE = TerminalStyle::CargoBuilding;
+/** Command parameter: on a taxiway, this style value builds a holding ramp. */
+static constexpr TerminalStyle AIRPORT_PIECE_HOLDING_STYLE = TerminalStyle::Landmark;
 
 /** Command parameter flag: build the cargo variant of a gate (a cargo stand). */
 static constexpr uint8_t AIRPORT_PIECE_CARGO_FLAG = 0x80;
@@ -326,6 +329,35 @@ std::optional<ModularRunway> FindModularRunwayAt(TileIndex tile, Axis axis);
 
 void DrawModularAirportTile(TileInfo *ti);
 void DrawModularApproachLights(const TileInfo *ti);
+
+/**
+ * Is this tile part of a hangar building: a hangar door, or a wall or back of a big hangar?
+ * @param t Tile to query, of any kind.
+ * @param sid The airport.
+ * @return \c true for hangar parts.
+ */
+inline bool IsModularHangarPart(Tile t, StationID sid)
+{
+	if (!IsModularAirportTileOf(t, sid)) return false;
+	if (GetAirportPiece(t) == AirportPiece::Hangar) return true;
+	return GetAirportPiece(t) == AirportPiece::Terminal && GetTerminalStyle(t) == TerminalStyle::Landmark && GetAirportLandmark(t) == AirportLandmark::HangarBody;
+}
+
+/**
+ * Is this hangar door part of a big hangar (joined to other hangar parts)?
+ * @param t The hangar tile.
+ * @param sid The airport.
+ * @return \c true for a big hangar.
+ */
+inline bool IsModularBigHangar(Tile t, StationID sid)
+{
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(t, d);
+		if (IsValidTile(n) && IsModularHangarPart(n, sid)) return true;
+	}
+	return false;
+}
+extern bool _modular_show_build_markings;
 bool IsModularApproachActive(TileIndex threshold, DiagDirection dir);
 void MarkModularApproachActive(TileIndex threshold, DiagDirection dir);
 
@@ -337,7 +369,7 @@ void MarkModularApproachActive(TileIndex threshold, DiagDirection dir);
 inline bool IsOneWayTaxiway(Tile t)
 {
 	assert(IsModularAirportTile(t));
-	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 6);
+	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 6) && !HasBit(t.m4(), 5);
 }
 
 /**
@@ -389,7 +421,38 @@ inline RunwayRole GetRunwayTileRole(Tile t)
 inline bool IsDeicingPad(Tile t)
 {
 	assert(IsModularAirportTile(t));
-	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 5);
+	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 5) && !HasBit(t.m4(), 6);
+}
+
+/**
+ * Is this taxiway tile a holding ramp, where departures wait out of the way when their gate is needed?
+ * Stored as both the one-way and the de-icing bit set.
+ * @param t Tile to query.
+ * @pre IsModularAirportTile(t)
+ * @return \c true for a holding ramp.
+ */
+inline bool IsHoldingPad(Tile t)
+{
+	assert(IsModularAirportTile(t));
+	return GB(t.m4(), 0, 3) == to_underlying(AirportPiece::Taxiway) && HasBit(t.m4(), 5) && HasBit(t.m4(), 6);
+}
+
+/**
+ * Make a taxiway tile a holding ramp, or not.
+ * @param t Tile to change.
+ * @param pad Whether it is a holding ramp.
+ * @pre IsModularAirportTile(t)
+ */
+inline void SetHoldingPad(Tile t, bool pad)
+{
+	assert(IsModularAirportTile(t));
+	if (!pad) {
+		if (IsHoldingPad(t)) ClrBit(t.m4(), 5), ClrBit(t.m4(), 6);
+		return;
+	}
+	SetBit(t.m4(), 5);
+	SetBit(t.m4(), 6);
+	SB(t.m4(), 3, 2, 0);
 }
 
 /**

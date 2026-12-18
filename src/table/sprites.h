@@ -380,7 +380,7 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 114;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 163;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
@@ -408,6 +408,8 @@ static const SpriteID SPR_MODAIRPORT_APPROACH_LIGHTS = SPR_MODAIRPORT_BASE + 103
 static const SpriteID SPR_MODAIRPORT_FLASHER = SPR_MODAIRPORT_BASE + 105; ///< Sequenced flasher burst ("the rabbit").
 static const SpriteID SPR_MODAIRPORT_TAXICURVE = SPR_MODAIRPORT_BASE + 106; ///< + DiagDirection d: centre-line curve joining the middles of edges d and d + 1.
 static const SpriteID SPR_MODAIRPORT_SHOULDER = SPR_MODAIRPORT_BASE + 110; ///< + DiagDirection: dark taxiway shoulder along that edge.
+static const SpriteID SPR_MODAIRPORT_HOLDING_PAD = SPR_MODAIRPORT_BASE + 114; ///< Holding ramp markings.
+static const SpriteID SPR_MODAIRPORT_BIG_HANGAR = SPR_MODAIRPORT_BASE + 115; ///< + neighbour mask, + 16 door on the SW face, + 32 door on the SE face: big hangar parts.
 static const SpriteID SPR_MODAIRPORT_MAIN_TERMINAL = SPR_MODAIRPORT_BASE + 77; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): main terminal building.
 static const SpriteID SPR_MODAIRPORT_SERVICE = SPR_MODAIRPORT_BASE + 46; ///< Service vehicles: fuel truck X/Y, baggage train X/Y, catering X/Y.
 static const SpriteID SPR_MODAIRPORT_CONCOURSE = SPR_MODAIRPORT_BASE + 22; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): concourse building.

@@ -23,6 +23,7 @@ enum AirportToolbarWidgets : WidgetID {
 	WID_AT_CONCOURSE, ///< Build concourse pieces (player-built airport).
 	WID_AT_FIRE_STATION, ///< Build a fire station (player-built airport).
 	WID_AT_DEICING, ///< Build de-icing pads (player-built airport).
+	WID_AT_HOLDING, ///< Build holding ramps (player-built airport).
 	WID_AT_FENCE,    ///< Put up / take down the perimeter fence (player-built airport).
 	WID_AT_HUB,      ///< Make a player-built airport a hub or not.
 	WID_AT_RUNWAY_ROLE, ///< Choose what a runway is used for.

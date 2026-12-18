@@ -2799,7 +2799,8 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 	/* On a taxiway the style bits ask for a one-way taxiway, in the direction of the drag. */
 	bool one_way = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_ONE_WAY_STYLE);
 	bool deicing = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_DEICING_STYLE);
-	if (one_way || deicing) style = TerminalStyle::Terminal;
+	bool holding = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_HOLDING_STYLE);
+	if (one_way || deicing || holding) style = TerminalStyle::Terminal;
 	if (style != TerminalStyle::Terminal && piece != to_underlying(AirportPiece::Terminal)) return CMD_ERROR;
 	if (gate_type == GateType::Cargo && piece != to_underlying(AirportPiece::Gate)) return CMD_ERROR;
 	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
@@ -2936,10 +2937,32 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 				}
 			}
 			if (kind == AirportPiece::Terminal && style == TerminalStyle::Landmark) dir = static_cast<DiagDirection>(landmark);
+			/* A hangar area at least two tiles deep is one big hangar: doors, one every other tile, on the side
+			 * that faces the taxiway; the rest is its walls and back. */
+			if (kind == AirportPiece::Hangar && area.w >= 2 && area.h >= 2) {
+				bool front = false;
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(t, d);
+					if (IsModularAirportTileOf(n, st->index) && IsTaxiablePiece(GetAirportPiece(n)) && GetAirportPiece(n) != AirportPiece::Hangar) {
+						front = true;
+						dir = d;
+						break;
+					}
+				}
+				uint along = (DiagDirToAxis(dir) == Axis::X) ? TileY(t) - TileY(area.tile) : TileX(t) - TileX(area.tile);
+				if (!front || along % 2 != 0) {
+					MakeModularAirportTile(t, st->owner, st->index, AirportPiece::Terminal, axis, static_cast<DiagDirection>(AirportLandmark::HangarBody), gate_type, TerminalStyle::Landmark);
+					SetStationTileRandomBits(t, GB(Random(), 0, 4));
+					st->airport.Add(t);
+					st->spread.Add(TileArea(t, 1, 1));
+					continue;
+				}
+			}
 			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir, gate_type, style);
 			if (kind == AirportPiece::Taxiway) {
 				SetOneWayTaxiway(t, one_way_dir);
 				SetDeicingPad(t, deicing);
+				if (holding) SetHoldingPad(t, true);
 			}
 			SetStationTileRandomBits(t, GB(Random(), 0, 4));
 			st->airport.Add(t);
@@ -3932,6 +3955,18 @@ static void DrawTile_Station(TileInfo *ti)
 		DrawTileSeqStruct concourse_seq[1];
 		switch (GetAirportPiece(ti->tile)) {
 			case AirportPiece::Hangar: {
+				if (IsModularBigHangar(ti->tile, GetStationIndex(ti->tile))) {
+					/* Door of a big hangar. */
+					uint mask = 0;
+					for (DiagDirection d : EnumRange(DiagDirection::End)) {
+						if (IsModularHangarPart(TileAddByDiagDir(ti->tile, d), GetStationIndex(ti->tile))) mask |= 1U << to_underlying(d);
+					}
+					DiagDirection door = GetAirportPieceDirection(ti->tile);
+					uint variant = door == DiagDirection::SW ? 16 : (door == DiagDirection::SE ? 32 : 0);
+					concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{(SPR_MODAIRPORT_BIG_HANGAR + variant + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+					seq = concourse_seq;
+					break;
+				}
 				/* Modern hangar (Fake Airport Objects), with its door towards the taxiway. */
 				uint view;
 				switch (GetAirportPieceDirection(ti->tile)) {
@@ -3966,6 +4001,12 @@ static void DrawTile_Station(TileInfo *ti)
 					case TerminalStyle::Landmark:
 						if (GetAirportLandmark(ti->tile) == AirportLandmark::LaxTower) {
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 96, PalSpriteID{SPR_MODAIRPORT_LAX_TOWER, PAL_NONE});
+						} else if (GetAirportLandmark(ti->tile) == AirportLandmark::HangarBody) {
+							uint mask = 0;
+							for (DiagDirection d : EnumRange(DiagDirection::End)) {
+								if (IsModularHangarPart(TileAddByDiagDir(ti->tile, d), GetStationIndex(ti->tile))) mask |= 1U << to_underlying(d);
+							}
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{(SPR_MODAIRPORT_BIG_HANGAR + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
 						} else if (GetAirportLandmark(ti->tile) == AirportLandmark::FireStation) {
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 32, PalSpriteID{SPR_MODAIRPORT_FIRE_STATION, PAL_NONE});
 						} else {

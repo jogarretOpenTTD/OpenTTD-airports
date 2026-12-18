@@ -12,6 +12,7 @@
 #include "console_internal.h"
 #include "cargotype.h"
 #include "modular_airport.h"
+#include "station_map.h"
 #include "debug.h"
 #include "engine_func.h"
 #include "landscape.h"
@@ -417,6 +418,53 @@ extern Company *DoStartupNewCompany(bool is_ai, CompanyID company);
  * @param argv Arguments.
  * @return Whether the arguments were understood.
  */
+/**
+ * Debug: print a map of an area as letters, to check airport layouts.
+ * Usage: 'dbg_airport_map <x1> <y1> <x2> <y2>'.
+ * R runway, = taxiway (> < v ^ one way), G gate, c cargo stand, H hangar, T terminal, C concourse, t tower,
+ * w warehouse, L landmark, o road, b bus stop, . other.
+ */
+static bool ConDbgAirportMap(std::span<std::string_view> argv)
+{
+	if (argv.size() != 5) {
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_map <x1> <y1> <x2> <y2>'.");
+		return true;
+	}
+	uint x1 = ParseInteger(argv[1], 0).value_or(0), y1 = ParseInteger(argv[2], 0).value_or(0);
+	uint x2 = ParseInteger(argv[3], 0).value_or(0), y2 = ParseInteger(argv[4], 0).value_or(0);
+	for (uint y = y1; y <= y2; y++) {
+		std::string row = fmt::format("{:3} ", y);
+		for (uint x = x1; x <= x2; x++) {
+			TileIndex t = TileXY(x, y);
+			char c = '.';
+			if (IsTileType(t, TileType::Road)) c = 'o';
+			if (IsAnyRoadStopTile(t)) c = 'b';
+			if (IsModularAirportTile(t)) {
+				switch (GetAirportPiece(t)) {
+					case AirportPiece::Runway: c = 'R'; break;
+					case AirportPiece::Taxiway: c = IsOneWayTaxiway(t) ? "<v>^"[to_underlying(GetOneWayDirection(t))] : '='; break;
+					case AirportPiece::Gate: c = GetGateType(t) == GateType::Cargo ? 'c' : 'G'; break;
+					case AirportPiece::Hangar: c = 'H'; break;
+					case AirportPiece::Concourse: c = 'C'; break;
+					case AirportPiece::Terminal:
+						switch (GetTerminalStyle(t)) {
+							case TerminalStyle::Tower: c = 't'; break;
+							case TerminalStyle::CargoBuilding: c = 'w'; break;
+							case TerminalStyle::Landmark: c = 'L'; break;
+							default: c = 'T'; break;
+						}
+						break;
+					default: c = '?'; break;
+				}
+			}
+			row += c;
+		}
+		IConsolePrint(CC_DEFAULT, row);
+		Debug(Facility::Misc, Severity::Error, "[map] {}", row);
+	}
+	return true;
+}
+
 static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
@@ -3406,6 +3454,7 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("zoomto",                  ConZoomToLevel);
 	IConsole::CmdRegister("scrollto",                ConScrollToTile);
 	IConsole::CmdRegister("dbg_airport_piece",       ConDbgAirportPiece);
+	IConsole::CmdRegister("dbg_airport_map",         ConDbgAirportMap);
 	IConsole::CmdRegister("dbg_air_test",            ConDbgAirTest);
 	IConsole::CmdRegister("dbg_rail_link",           ConDbgRailLink);
 	IConsole::CmdRegister("dbg_towns",               ConDbgTowns);

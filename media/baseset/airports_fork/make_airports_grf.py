@@ -636,6 +636,37 @@ for du, dv in ((-2.4, 0), (2.4, 0), (0, -2.4), (0, 2.4)):
 sprites.append((W, H, XO, YO, bytes(b)))
 
 
+# 106-109 taxiway centre-line curves: a quarter circle joining the middles of two neighbouring edges, round the
+# corner they share, for bends and the fillets at junctions. Pairs (NE, SE), (SE, SW), (SW, NW), (NW, NE).
+import math
+MID = {'NE': (0, 8), 'SE': (8, 16), 'SW': (16, 8), 'NW': (8, 0)}
+CORNER = {('NE', 'SE'): (0, 16), ('SE', 'SW'): (16, 16), ('SW', 'NW'): (16, 0), ('NW', 'NE'): (0, 0)}
+for pair in [('NE', 'SE'), ('SE', 'SW'), ('SW', 'NW'), ('NW', 'NE')]:
+    b = blank()
+    cu, cv = CORNER[pair]
+    (au, av), (bu, bv) = MID[pair[0]], MID[pair[1]]
+    a0 = math.atan2(av - cv, au - cu); a1 = math.atan2(bv - cv, bu - cu)
+    if a1 - a0 > math.pi: a1 -= 2 * math.pi
+    if a0 - a1 > math.pi: a0 -= 2 * math.pi
+    for i in range(101):
+        t = a0 + (a1 - a0) * i / 100
+        plot(b, cu + 8 * math.cos(t), cv + 8 * math.sin(t), YELLOW, 2)
+    sprites.append((W, H, XO, YO, bytes(b)))
+
+# 110-113 taxiway shoulders: a darker band of asphalt along an edge where the pavement meets grass (+ NE, SE, SW, NW).
+SHOULDER = nearest((52, 52, 52))
+for edge in ['NE', 'SE', 'SW', 'NW']:
+    b = blank()
+    k = 0.0
+    while k <= 1.75:
+        if edge == 'NE': line(b, k, 0, k, 16, SHOULDER, 2)
+        elif edge == 'SW': line(b, 16 - k, 0, 16 - k, 16, SHOULDER, 2)
+        elif edge == 'NW': line(b, 0, k, 16, k, SHOULDER, 2)
+        else: line(b, 0, 16 - k, 16, 16 - k, SHOULDER, 2)
+        k += 0.25
+    sprites.append((W, H, XO, YO, bytes(b)))
+
+
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""
     out = bytearray()

@@ -222,11 +222,20 @@ void DrawModularAirportTile(TileInfo *ti)
 			break;
 		}
 
-		case AirportPiece::Taxiway:
+		case AirportPiece::Taxiway: {
 			DrawModularApproachLights(ti);
 			if (IsOneWayTaxiway(tile)) DrawGroundSprite(SPR_MODAIRPORT_ONE_WAY + to_underlying(GetOneWayDirection(tile)), PAL_NONE);
 			if (IsDeicingPad(tile)) DrawGroundSprite(SPR_MODAIRPORT_DEICING_PAD, PAL_NONE);
-			/* Centre lines towards every neighbour aircraft can reach, and hold-short bars before runways. */
+			/* Shoulders where the pavement ends. */
+			for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+				TileIndex n = TileAddByDiagDir(tile, dir);
+				if (!IsValidTile(n) || !IsModularAirportTileOf(n, sid)) DrawGroundSprite(SPR_MODAIRPORT_SHOULDER + to_underlying(dir), PAL_NONE);
+			}
+			/* Centre lines towards every neighbour aircraft can reach, and hold-short bars before runways. A bend is
+			 * drawn as one smooth curve; at junctions the lines run straight through with curved fillets for the
+			 * turns, like real taxiway markings. */
+			uint8_t lines = 0;
+			uint8_t taxi = 0; // Lines that lead to other taxiway, not to a runway, gate or hangar.
 			for (DiagDirection dir : EnumRange(DiagDirection::End)) {
 				TileIndex n = TileAddByDiagDir(tile, dir);
 				if (!IsModularAirportTileOf(n, sid)) continue;
@@ -254,10 +263,26 @@ void DrawModularAirportTile(TileInfo *ti)
 							is_rwy(TileAddByDiagDir(n, l)) && is_rwy(TileAddByDiagDir(n, r));
 					if (alongside) continue;
 				}
-				DrawGroundSprite(SPR_MODAIRPORT_TAXILINE + to_underlying(dir), PAL_NONE);
+				SetBit(lines, to_underlying(dir));
+				if (p == AirportPiece::Taxiway) SetBit(taxi, to_underlying(dir));
 				if (p == AirportPiece::Runway) DrawGroundSprite(SPR_MODAIRPORT_HOLDSHORT + to_underlying(dir), PAL_NONE);
 			}
+			{
+				auto has = [lines](uint d) { return HasBit(lines, d % 4); };
+				bool bend = CountBits(lines) == 2 && !(has(0) && has(2)) && !(has(1) && has(3));
+				if (!bend) {
+					for (uint d = 0; d < 4; d++) {
+						if (has(d)) DrawGroundSprite(SPR_MODAIRPORT_TAXILINE + d, PAL_NONE);
+					}
+				}
+				for (uint d = 0; d < 4; d++) {
+					/* Fillets only between taxiways; a bend may lead into a stand or onto a runway. */
+					bool pair = has(d) && has(d + 1) && (bend || (HasBit(taxi, d) && HasBit(taxi, (d + 1) % 4)));
+					if (pair) DrawGroundSprite(SPR_MODAIRPORT_TAXICURVE + d, PAL_NONE);
+				}
+			}
 			break;
+		}
 
 		case AirportPiece::Gate:
 			/* Cargo stands get their own markings. */

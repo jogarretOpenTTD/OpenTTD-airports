@@ -20,3 +20,13 @@
 - Squeezing past (watchdog) reserves only a few tiles, not its whole route.
 - Waiting aircraft turn to face along the taxiway.
 - Showcase: squeezes 98 -> 28 per 18k ticks, hub landings 208, takeoffs 304 (all airports).
+
+## v16 — no overlaps, real taxiway markings
+
+- Stuck aircraft first look for a free way round (or pull over beside, out of the other's way) instead of
+  squeezing through; at hubs squeezing waits twice as long. Aircraft don't stop wingtip to wingtip beside one
+  waiting on the next lane. Showcase per 18k ticks: squeezes 28 -> 5, close pairs 7 -> 2, hub landings 201,
+  takeoffs 288.
+- Taxiway markings after Atlanta: bends are one smooth curve, junctions get curved fillets, stands get lead-in
+  lines, and dark shoulders where the pavement meets grass. GRF now 114 sprites.
+- Tried and dropped: one-way alleys between concourses (cost ~20% throughput).

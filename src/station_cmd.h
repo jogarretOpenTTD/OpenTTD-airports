@@ -14,6 +14,7 @@
 #include "rail_type.h"
 #include "road_type.h"
 #include "station_type.h"
+#include "group_type.h"
 #include "newgrf_roadstop.h"
 #include "newgrf_station.h"
 #include "tilearea_airport.h"
@@ -30,6 +31,7 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdToggleAirportHub(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdSetRunwayRole(DoCommandFlags flags, TileIndex tile);
+CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex area_start, GroupID group);
 CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_t template_id);
 CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex area_start, uint8_t piece, StationID station_to_join, bool adjacent);
 CommandCost CmdBuildDock(DoCommandFlags flags, TileIndex tile, StationID station_to_join, bool adjacent);
@@ -45,6 +47,7 @@ DEF_CMD_TRAIT(Commands::BuildAirport, CmdBuildAirport, CommandFlags({CommandFlag
 DEF_CMD_TRAIT(Commands::ToggleAirportFence, CmdToggleAirportFence, {}, CommandType::LandscapeConstruction)
 DEF_CMD_TRAIT(Commands::ToggleAirportHub, CmdToggleAirportHub, {}, CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::SetRunwayRole, CmdSetRunwayRole, {}, CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::SetAirlineArea, CmdSetAirlineArea, {}, CommandType::OtherManagement)
 DEF_CMD_TRAIT(Commands::BuildAirportTemplate, CmdBuildAirportTemplate, CommandFlags({CommandFlag::NoTest}), CommandType::LandscapeConstruction)
 
 void CcToggleAirportHub(Commands cmd, const CommandCost &result, TileIndex tile);

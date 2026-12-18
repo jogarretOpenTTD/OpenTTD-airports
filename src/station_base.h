@@ -448,6 +448,7 @@ struct Airport : public TileArea {
 	mutable uint64_t modular_last_progress = 0; ///< NOSAVE: Player-built airports: last tick an aircraft on the ground got a stretch of taxi route.
 	bool modular_fenced = false; ///< Player-built airports: draw a perimeter fence around the airport.
 	uint8_t modular_hub = 0; ///< Player-built airports: days between departure waves at a hub; 0 if it isn't a hub.
+	std::array<uint16_t, 3> modular_area_group{0xFFFF, 0xFFFF, 0xFFFF}; ///< Player-built airports: vehicle group (airline) of each airline area 1-3, 0xFFFF if unused.
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.
 

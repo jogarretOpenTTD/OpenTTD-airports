@@ -3107,6 +3107,13 @@ STR_STATION_VIEW_DEPARTURE_NO_DESTINATION                       :{BLACK}  {VEHIC
 STR_STATION_VIEW_DEPARTURE_TAKING_OFF                           :{GREEN}taking off
 STR_STATION_VIEW_DEPARTURE_TAXIING                              :{GREEN}taxiing to the runway
 STR_STATION_VIEW_DEPARTURE_PUSHBACK                             :{GREEN}pushing back
+STR_TOOLBAR_AIRCRAFT_AIRLINE_AREA                               :{BLACK}Airline
+STR_TOOLBAR_AIRCRAFT_AIRLINE_AREA_TOOLTIP                       :{BLACK}Set gates aside for one of your aircraft groups, like an airline's own terminal: choose the group, then drag over the gates. Its aircraft prefer those gates and others keep away from them while they have other gates. Up to three airline areas per airport. Choose "Open to all" to clear
+STR_AIRLINE_AREA_OPEN_TO_ALL                                    :Open to all airlines
+STR_ERROR_NO_GATES_THERE                                        :{WHITE}... no gates there
+STR_ERROR_TOO_MANY_AIRLINE_AREAS                                :{WHITE}... this airport already has three airline areas
+STR_ERROR_NO_AIRCRAFT_GROUPS                                    :{WHITE}Make a group for your aircraft first (in the aircraft list)
+STR_STATION_VIEW_AIRLINE_AREAS                                  :{BLACK}Airline areas: {ORANGE}{RAW_STRING}
 STR_TOOLBAR_AIRCRAFT_HOLDING_PAD                                :{BLACK}Holding
 STR_TOOLBAR_AIRCRAFT_HOLDING_PAD_TOOLTIP                        :{BLACK}Build a holding ramp on a taxiway area, e.g. beside the hangars. When an arriving aircraft needs a gate, a departure waiting there moves to a holding ramp and waits its turn for the runway
 STR_STATION_VIEW_DEPARTURE_HOLDING                              :{LTBLUE}holding

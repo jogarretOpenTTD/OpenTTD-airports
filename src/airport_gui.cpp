@@ -32,6 +32,8 @@
 #include "command_func.h"
 #include "airport_cmd.h"
 #include "modular_airport.h"
+#include "error.h"
+#include "group.h"
 #include "station_cmd.h"
 #include "station_base.h"
 #include "texteff.hpp"
@@ -191,7 +193,7 @@ struct BuildAirToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Aircraft);
 		this->SetWidgetDisabledState(WID_AT_AIRPORT, !can_build);
-		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_ONE_WAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FIRE_STATION, WID_AT_DEICING, WID_AT_HOLDING, WID_AT_FENCE, WID_AT_HUB, WID_AT_RUNWAY_ROLE, WID_AT_READY);
+		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_ONE_WAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FIRE_STATION, WID_AT_DEICING, WID_AT_HOLDING, WID_AT_AIRLINE, WID_AT_FENCE, WID_AT_HUB, WID_AT_RUNWAY_ROLE, WID_AT_READY);
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildStation, TransportType::Air);
 
@@ -201,6 +203,8 @@ struct BuildAirToolbarWindow : Window {
 			this->GetWidget<NWidgetCore>(WID_AT_AIRPORT)->SetToolTip(STR_TOOLBAR_AIRCRAFT_BUILD_AIRPORT_TOOLTIP);
 		}
 	}
+
+	GroupID airline_group = GroupID::Invalid(); ///< Airline (vehicle group) for the airline area tool.
 
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
@@ -250,6 +254,26 @@ struct BuildAirToolbarWindow : Window {
 				this->last_user_action = widget;
 				break;
 
+			case WID_AT_AIRLINE: {
+				if (this->IsWidgetLowered(WID_AT_AIRLINE)) {
+					ResetObjectToPlace();
+					break;
+				}
+				/* Choose the airline (vehicle group), then drag over the gates. */
+				DropDownList list;
+				list.push_back(MakeDropDownListStringItem(STR_AIRLINE_AREA_OPEN_TO_ALL, GroupID::Invalid().base()));
+				for (const Group *g : Group::Iterate()) {
+					if (g->owner != _local_company || g->vehicle_type != VehicleType::Aircraft) continue;
+					list.push_back(MakeDropDownListStringItem(GetString(STR_GROUP_NAME, g->index), g->index.base()));
+				}
+				if (list.size() == 1) {
+					ShowErrorMessage(GetEncodedString(STR_ERROR_NO_AIRCRAFT_GROUPS), {}, WarningLevel::Info);
+					break;
+				}
+				ShowDropDownList(this, std::move(list), -1, WID_AT_AIRLINE);
+				break;
+			}
+
 			default: break;
 		}
 	}
@@ -257,6 +281,11 @@ struct BuildAirToolbarWindow : Window {
 
 	void OnDropdownSelect(WidgetID widget, int index, int) override
 	{
+		if (widget == WID_AT_AIRLINE) {
+			this->airline_group = GroupID(static_cast<uint16_t>(index));
+			if (HandlePlacePushButton(this, WID_AT_AIRLINE, SPR_CURSOR_AIRPORT, HT_RECT)) this->last_user_action = WID_AT_AIRLINE;
+			return;
+		}
 		if (widget != WID_AT_READY) return;
 		this->ready_made = static_cast<uint8_t>(index);
 		if (HandlePlacePushButton(this, WID_AT_READY, SPR_CURSOR_AIRPORT, HT_RECT)) {
@@ -288,6 +317,7 @@ struct BuildAirToolbarWindow : Window {
 			case WID_AT_FIRE_STATION:
 			case WID_AT_DEICING:
 			case WID_AT_HOLDING:
+			case WID_AT_AIRLINE:
 				VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_BUILD_STATION);
 				break;
 
@@ -330,6 +360,8 @@ struct BuildAirToolbarWindow : Window {
 		if (pt.x == -1) return;
 		if (select_proc == DDSP_DEMOLISH_AREA) {
 			GUIPlaceProcDragXY(select_proc, start_tile, end_tile);
+		} else if (select_proc == DDSP_BUILD_STATION && this->last_user_action == WID_AT_AIRLINE) {
+			Command<Commands::SetAirlineArea>::Post(STR_ERROR_CAN_T_DO_THIS, end_tile, start_tile, this->airline_group);
 		} else if (select_proc == DDSP_BUILD_STATION) {
 			AirportPiece piece = GetPieceForWidget(this->last_user_action);
 			if (piece != AirportPiece::None) PlaceAirportPieces(start_tile, end_tile, piece, this->last_user_action == WID_AT_CARGO, this->last_user_action == WID_AT_ONE_WAY,
@@ -395,6 +427,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_air_toolbar_widgets 
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_FIRE_STATION), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_FIRE_STATION, STR_TOOLBAR_AIRCRAFT_FIRE_STATION_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_DEICING), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_DEICING_PAD, STR_TOOLBAR_AIRCRAFT_DEICING_PAD_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HOLDING), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_HOLDING_PAD, STR_TOOLBAR_AIRCRAFT_HOLDING_PAD_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_AIRLINE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_AIRLINE_AREA, STR_TOOLBAR_AIRCRAFT_AIRLINE_AREA_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_FENCE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_FENCE, STR_TOOLBAR_AIRCRAFT_FENCE_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HUB), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_HUB, STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP),
 		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_RUNWAY_ROLE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE, STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE_TOOLTIP),

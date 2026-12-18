@@ -211,6 +211,28 @@ inline GateType GetGateType(Tile t)
 }
 
 /**
+ * The airline area of a gate: 0 for any airline, 1-3 for the vehicle group the airport set the area aside for.
+ * @param t Gate tile.
+ * @pre IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Gate
+ * @return The area.
+ */
+inline uint8_t GetGateArea(Tile t)
+{
+	return GB(t.m4(), 5, 2);
+}
+
+/**
+ * Set the airline area of a gate.
+ * @param t Gate tile.
+ * @param area 0 for any airline, else 1-3.
+ * @pre IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Gate
+ */
+inline void SetGateArea(Tile t, uint8_t area)
+{
+	SB(t.m4(), 5, 2, area);
+}
+
+/**
  * Which landmark is this?
  * @param t Tile to query.
  * @pre IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Terminal && GetTerminalStyle(t) == TerminalStyle::Landmark

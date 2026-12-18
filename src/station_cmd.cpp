@@ -64,6 +64,7 @@
 #include "linkgraph/linkgraph_base.h"
 #include "linkgraph/refresh.h"
 #include "station_cmd.h"
+#include "group.h"
 #include "modular_airport.h"
 #include "waypoint_cmd.h"
 #include "landscape_cmd.h"
@@ -3180,6 +3181,68 @@ CommandCost CmdSetRunwayRole(DoCommandFlags flags, TileIndex tile)
 }
 
 /**
+ * Set the gates in an area of a player-built airport aside for a vehicle group, like an airline's terminal:
+ * aircraft of that group prefer those gates, others keep away from them while they have other gates.
+ * An airport has up to three airline areas.
+ * @param flags Operation to perform.
+ * @param tile One corner of the area.
+ * @param area_start The other corner.
+ * @param group The vehicle group, or GroupID::Invalid() to make the gates open to all again.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex area_start, GroupID group)
+{
+	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
+	if (group != GroupID::Invalid()) {
+		const Group *g = Group::GetIfValid(group);
+		if (g == nullptr || g->owner != _current_company || g->vehicle_type != VehicleType::Aircraft) return CMD_ERROR;
+	}
+	OrthogonalTileArea ta(tile, area_start);
+	Station *st = nullptr;
+	for (TileIndex t : ta) {
+		if (IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Gate) {
+			st = Station::GetByTile(t);
+			break;
+		}
+	}
+	if (st == nullptr) return CommandCost(STR_ERROR_NO_GATES_THERE);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+	uint8_t area = 0;
+	if (group != GroupID::Invalid()) {
+		for (uint i = 0; i < 3 && area == 0; i++) {
+			if (st->airport.modular_area_group[i] == group.base()) area = i + 1;
+		}
+		for (uint i = 0; i < 3 && area == 0; i++) {
+			/* A free slot: unused, or its group was deleted, or no gate uses it any more. */
+			uint16_t g = st->airport.modular_area_group[i];
+			bool used = g != 0xFFFF && Group::IsValidID(g);
+			if (used) {
+				used = false;
+				for (TileIndex t : st->airport) {
+					if (IsModularAirportTileOf(t, st->index) && GetAirportPiece(t) == AirportPiece::Gate && GetGateArea(t) == i + 1) {
+						used = true;
+						break;
+					}
+				}
+			}
+			if (!used) area = i + 1;
+		}
+		if (area == 0) return CommandCost(STR_ERROR_TOO_MANY_AIRLINE_AREAS);
+	}
+	if (flags.Test(DoCommandFlag::Execute)) {
+		if (area != 0) st->airport.modular_area_group[area - 1] = group.base();
+		for (TileIndex t : ta) {
+			if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate) continue;
+			SetGateArea(t, area);
+			MarkTileDirtyByTile(t);
+		}
+		SetWindowDirty(WindowClass::StationView, st->index);
+	}
+	return CommandCost();
+}
+
+/**
  * Build a ready-made player-built airport: level its footprint, then build it piece by piece.
  * @param flags Operation to perform.
  * @param tile North corner of the footprint.
@@ -4107,7 +4170,8 @@ static void DrawTile_Station(TileInfo *ti)
 					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n)) &&
 							(GetAirportPiece(n) != AirportPiece::Terminal || GetTerminalStyle(n) == TerminalStyle::Terminal)) {
 						/* The jet bridge reaches out to an aircraft parked here, and is pulled in otherwise. */
-						PalSpriteID jet{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE};
+						/* Plain grey, not the company colour (which painted parts of it green, blue, ...). */
+						PalSpriteID jet{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PALETTE_TO_GREY};
 						if (IsModularWidebodyAtGate(ti->tile)) {
 							/* A widebody at the gate: two jet bridges, to its front door and its second door. */
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, PalSpriteID{SPR_MODAIRPORT_DOUBLE_JETWAY + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d), PAL_NONE});

@@ -100,3 +100,21 @@
 - Merge courtesy stops after 2 x MODULAR_MERGE_TURN of own waiting (was a gridlock source).
 - Note: runs are chaotic; the same build gives very different jam counts with a different start (-G 21 vs 22).
   Judge changes over at least two starts.
+
+## v22 — airline areas, smoother ground handling
+
+- Airline areas: new "Airline" toolbar button. Pick one of your aircraft groups (an airline), drag over gates: that
+  group's aircraft prefer those gates; other aircraft keep away from them while they have other gates; aircraft
+  of a group with an area prefer it over open gates. Up to three areas per airport (gate m4 bits 5-6; station
+  airport.modular_area_group[3], saveload version ModularAirportsAirlineAreas). Markings (red, light blue, purple)
+  show on the gates while building; the station window lists the areas.
+- Pushback: aircraft back straight out (also at remote stands, by the way they stand), wait if someone is
+  right behind, unless that one waits for them.
+- No line-up-and-wait: an aircraft enters the runway only when it can roll at once.
+- Wind no longer shifts (MODULAR_WIND_CHANGES = false): each shift sent everyone to the other runway ends.
+- Fire trucks redraw the screen around them (smooth movement). Single jet bridges plain grey, not company colour.
+- Classic Atlanta: a second northbound crossing (x 35) to the north cargo area.
+- Never squeeze out of a hangar (a long wait inside made aircraft drive out through others and pile up).
+- Delta demo (WAS, not in the repo): groups Delta / Southwest / Other US airlines / International (+ Delta
+  widebodies), FedEx, UPS, Cargo international; areas: Other US = concourse C, Southwest = D, International = F
+  and the international terminal.

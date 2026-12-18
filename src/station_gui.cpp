@@ -29,6 +29,7 @@
 #include "dropdown_type.h"
 #include "dropdown_func.h"
 #include "station_base.h"
+#include "group.h"
 #include "waypoint_base.h"
 #include "tilehighlight_func.h"
 #include "company_base.h"
@@ -2000,6 +2001,21 @@ struct StationViewWindow : public Window {
 		std::ranges::sort(flights, [](const Flight &x, const Flight &y) { return x.rank != y.rank ? x.rank < y.rank : x.a->unitnumber < y.a->unitnumber; });
 
 		top += WidgetDimensions::scaled.vsep_normal;
+		{
+			/* Which airline has which area (red, light blue, purple markings while building). */
+			static const std::string_view colours[] = {"red", "light blue", "purple"};
+			std::string areas;
+			for (uint i = 0; i < 3; i++) {
+				uint16_t g = st->airport.modular_area_group[i];
+				if (g == 0xFFFF || !Group::IsValidID(g)) continue;
+				if (!areas.empty()) areas += ", ";
+				areas += fmt::format("{} ({})", GetString(STR_GROUP_NAME, GroupID(g)), colours[i]);
+			}
+			if (!areas.empty()) {
+				top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_AIRLINE_AREAS, areas));
+				top += WidgetDimensions::scaled.vsep_normal;
+			}
+		}
 		ModularAirportStats stats = GetModularAirportStats(st->index);
 		if (stats.landings + stats.takeoffs > 0) {
 			top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_AIRPORT_OPERATIONS, stats.landings, stats.takeoffs, stats.busiest_day,

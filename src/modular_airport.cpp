@@ -290,6 +290,11 @@ void DrawModularAirportTile(TileInfo *ti)
 		case AirportPiece::Gate:
 			/* Cargo stands get their own markings. */
 			if (GetGateType(tile) == GateType::Cargo) DrawGroundSprite(SPR_MODAIRPORT_CARGO_STAND, PAL_NONE);
+			/* While building, show which airline area a gate belongs to. */
+			if (_modular_show_build_markings && GetGateArea(tile) != 0) {
+				static const PaletteID area_colours[] = {PALETTE_TO_RED, PALETTE_TO_LIGHT_BLUE, PALETTE_TO_PURPLE};
+				DrawGroundSprite(SPR_MODAIRPORT_AIRLINE_AREA | (1U << PALETTE_MODIFIER_COLOUR), area_colours[GetGateArea(tile) - 1]);
+			}
 			break;
 
 		default:
@@ -340,7 +345,7 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 				bool north_pair = y < 8;
 				for (uint8_t x : connectors) {
 					ops.push_back({x, y, x, y, TWY});
-					bool against = north_pair && x == 58; // The far east one runs north, out of everyone else's way.
+					bool against = north_pair && (x == 58 || x == 33); // These two run north: to the cargo area and the hangars.
 					flow.push_back({x, y, x, y, (north_pair != against) ? SOUTH : NORTH});
 				}
 			};
@@ -414,6 +419,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({60, 2, 3, 2, ONE_WAY});
 			ops.push_back({30, 3, 30, 3, TWY});
 			ops.push_back({60, 3, 60, 3, TWY});
+			ops.push_back({35, 3, 35, 3, TWY});
+			ops.push_back({35, 3, 35, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({30, 3, 30, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({60, 3, 60, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({12, 1, 24, 1, CARGO_STAND});

@@ -1017,6 +1017,17 @@ for front in range(4):
             sprites.append(make_cargo_hub(mask, front, variant))
 
 
+# 337 airline area marker on a gate, shown while building: a band round the stand in company colours, recoloured
+# per area (red, light blue, purple).
+b = blank()
+k = 0.0
+while k <= 1.2:
+    line(b, 1 + k, 1 + k, 1 + k, 15 - k, CC_LIGHT, 2); line(b, 1 + k, 15 - k, 15 - k, 15 - k, CC_LIGHT, 2)
+    line(b, 15 - k, 15 - k, 15 - k, 1 + k, CC_LIGHT, 2); line(b, 15 - k, 1 + k, 1 + k, 1 + k, CC_LIGHT, 2)
+    k += 0.4
+sprites.append((W, H, XO, YO, bytes(b)))
+
+
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""
     out = bytearray()

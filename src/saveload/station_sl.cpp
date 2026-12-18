@@ -728,6 +728,9 @@ public:
 		SaveLoad::Variable<VarFileType::Bool>("airport.modular_fenced", SLE_OBJECT_ADDRESS(Station, airport.modular_fenced), SaveLoadVersion::ModularAirportsV3),
 		SaveLoad::Variable<VarFileType::U8>("airport.modular_hub", SLE_OBJECT_ADDRESS(Station, airport.modular_hub), SaveLoadVersion::ModularAirportsHub),
 		SaveLoad::Variable<VarFileType::U64>("airport.modular_wave_last", SLE_OBJECT_ADDRESS(Station, airport.modular_wave_last), SaveLoadVersion::ModularAirportsWaves),
+		SaveLoad::Variable<VarFileType::U16>("airport.modular_area_group1", SLE_OBJECT_ADDRESS(Station, airport.modular_area_group[0]), SaveLoadVersion::ModularAirportsAirlineAreas),
+		SaveLoad::Variable<VarFileType::U16>("airport.modular_area_group2", SLE_OBJECT_ADDRESS(Station, airport.modular_area_group[1]), SaveLoadVersion::ModularAirportsAirlineAreas),
+		SaveLoad::Variable<VarFileType::U16>("airport.modular_area_group3", SLE_OBJECT_ADDRESS(Station, airport.modular_area_group[2]), SaveLoadVersion::ModularAirportsAirlineAreas),
 		SaveLoad::Array<VarFileType::U32, 16>("storage", SLE_GLOBAL_ADDRESS(_old_st_persistent_storage.storage), SaveLoadVersion::NewGRFAirportSmoke, SaveLoadVersion::PersistentStoragePool),
 		SaveLoad::Reference<SLRefType::Storage>("airport.psa", SLE_OBJECT_ADDRESS(Station, airport.psa), SaveLoadVersion::PersistentStoragePool),
 

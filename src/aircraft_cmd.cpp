@@ -2148,6 +2148,7 @@ static constexpr bool MODULAR_INTERSECTION_TAKEOFFS = false; ///< Like real hubs
 static constexpr uint MODULAR_RUNWAY_CROSS_COST = 12; ///< Extra path cost of crossing a runway, so end-around taxiways are preferred.
 static constexpr uint MODULAR_END_ENTRY_PERCENT = 95; ///< Departures enter the runway where at least this share of it lies ahead (the end and the first entries).
 static constexpr uint MODULAR_METER_PER_RUNWAY = 8;
+static constexpr uint16_t MODULAR_MERGE_TURN = 120; ///< Ticks of waiting at a merge after which others let the aircraft in.
 static constexpr uint MODULAR_ARRIVAL_PRIORITY_STACK = 6; ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
@@ -2639,6 +2640,7 @@ static bool IsModularRunwayBusy(const Station *st, const ModularRunway &rwy, con
 
 static bool IsModularRunwayTile(TileIndex t);
 static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, const ModularRunway &rwy, bool strict);
+static void FaceModularWayAhead(Aircraft *v);
 
 /** Aircraft waiting to cross a runway, by the runway's start tile: since when. The tower then leaves a gap in the arrivals. */
 static std::map<uint32_t, uint64_t> _modular_crossing_demand;
@@ -3112,6 +3114,7 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
 	std::vector<TileIndex> route = PlanModularRoute(st, here, goal);
 	if (route.empty()) return ModularReserve::NoRoute;
+	v->modular_face_tile = route[0];
 
 	/* Find the end of the stretch. */
 	size_t end = route.size();
@@ -3142,6 +3145,12 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 			if (ours != 0xFF && f->second == to_underlying(ReverseDiagDir(static_cast<DiagDirection>(ours)))) opposing = true;
 		}
 		if (!opposing) end = horizon;
+	}
+	/* Squeezing past is only to get unstuck: just the next few tiles, so it doesn't lock out everyone else. */
+	if (ghost && end > MODULAR_RESERVE_AHEAD) {
+		size_t horizon = MODULAR_RESERVE_AHEAD;
+		while (horizon < end && IsModularRunwayTile(route[horizon - 1])) horizon++;
+		end = horizon;
 	}
 
 	/* Runways on the stretch must be free. A runway we drive along (or take off from) must be entirely
@@ -3183,6 +3192,26 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 		}
 	}
 
+	/* Take turns at merges: don't drive into a tile that another aircraft has been waiting much longer to
+	 * enter, or a busy stream could starve a joining lane for ever. Never wait on a runway for this, though. */
+	if (!ghost && !IsModularRunwayTile(here)) {
+		for (const Aircraft *w : Aircraft::Iterate()) {
+			if (w == v || !w->IsNormalAircraft() || w->targetairport != st->index || !IsValidTile(w->modular_wait_tile)) continue;
+			if (w->modular_wait < MODULAR_MERGE_TURN || w->modular_wait < v->modular_wait + MODULAR_MERGE_TURN / 2) continue;
+			for (size_t i = 0; i < end; i++) {
+				if (route[i] != w->modular_wait_tile) continue;
+				if (i > 0 && IsModularRunwayTile(route[i - 1])) break; // Don't stop on a runway either.
+				Debug(Facility::Misc, Severity::Debug2, "[modapt] wait {} phase {}: lets {} (waited {}) go first at {}x{}", v->unitnumber, v->modular_phase, w->unitnumber, w->modular_wait, TileX(route[i]), TileY(route[i]));
+				end = i;
+				break;
+			}
+		}
+		if (end == 0) {
+			v->modular_wait_tile = route[0];
+			return ModularReserve::Blocked;
+		}
+	}
+
 	/* All tiles on the stretch must be free... */
 	size_t blocked = end;
 	const Aircraft *holder = nullptr;
@@ -3201,9 +3230,11 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 		}
 		SetModularPath(v, st, route.begin(), route.begin() + end);
 		v->modular_waits_for = VehicleID::Invalid();
+		v->modular_wait_tile = INVALID_TILE;
 		return ModularReserve::Reserved;
 	}
 	v->modular_waits_for = holder->index;
+	v->modular_wait_tile = route[blocked];
 
 	/* Aircraft still on a runway after landing come first: take tiles that departing aircraft
 	 * have reserved but not reached yet, so the runway is cleared. */
@@ -3358,6 +3389,7 @@ static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, D
 			if (v->modular_wait < UINT16_MAX) v->modular_wait++;
 			if (res == ModularReserve::NoRoute && v->modular_wait >= MODULAR_WAIT_LOST) ReportModularLost(v);
 			v->cur_speed = 0;
+			FaceModularWayAhead(v);
 			/* Never wait on a runway after landing: get off onto any free taxiway and plan again from there. */
 			ModularPhase phase = GetModularPhase(v);
 			if (IsModularAirportTileOf(here, st->index) && IsModularRunwayTile(here) && (phase == ModularPhase::TaxiIn || phase == ModularPhase::TaxiToHangar)) {
@@ -3375,6 +3407,7 @@ static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, D
 	}
 
 	v->modular_wait = 0;
+	v->modular_wait_tile = INVALID_TILE;
 	v->modular_waits_for = VehicleID::Invalid();
 	st->airport.modular_last_progress = TimerGameTick::counter;
 	TileIndex next = v->modular_path.front();
@@ -3423,6 +3456,26 @@ static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, D
 
 	v->modular_path.erase(v->modular_path.begin());
 	return last;
+}
+
+/**
+ * An aircraft waiting in line turns, a step at a time, to face the way it will go on, so a queue
+ * lines up along the taxiway instead of standing across it as it turned in.
+ * @param v The waiting aircraft.
+ */
+static void FaceModularWayAhead(Aircraft *v)
+{
+	if (!IsValidTile(v->modular_face_tile) || v->modular_pushback_from != INVALID_TILE) return;
+	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+	if (DistanceManhattan(here, v->modular_face_tile) != 1) return;
+	/* Only when standing still in the middle of its tile, where it can turn in place. */
+	if (v->x_pos != TileCentreX(here) || v->y_pos != TileCentreY(here)) return;
+	if ((TimerGameTick::counter + v->index.base()) % 8 != 0) return;
+	Direction want = DiagDirToDir(DiagdirBetweenTiles(here, v->modular_face_tile));
+	if (v->direction == want) return;
+	DirDiff diff = DirDifference(want, v->direction);
+	v->direction = ChangeDir(v->direction, (diff == DirDiff::Same) ? DirDiff::Same : (static_cast<uint>(diff) <= static_cast<uint>(DirDiff::Reverse) ? DirDiff::Right45 : DirDiff::Left45));
+	SetAircraftPosition(v, v->x_pos, v->y_pos, v->z_pos);
 }
 
 /** The runways of an airport, split into arrival and departure runways. */

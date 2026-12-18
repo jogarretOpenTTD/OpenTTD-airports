@@ -112,6 +112,8 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	TileIndex modular_deice_pad = INVALID_TILE; ///< NOSAVE: De-icing pad the aircraft is heading for or standing on.
 	uint16_t modular_deice_ticks = 0; ///< NOSAVE: Ticks left being sprayed on the pad.
 	uint8_t modular_deice_state = 0; ///< NOSAVE: 0 not decided, 1 heading for a pad, 2 being sprayed, 3 done or not needed.
+	TileIndex modular_face_tile = INVALID_TILE; ///< NOSAVE: The next tile on its way, so it can face along the taxiway while it waits.
+	TileIndex modular_wait_tile = INVALID_TILE; ///< NOSAVE: The tile it waits to enter, so a long wait gets its turn at a merge.
 	bool modular_emergency = false; ///< NOSAVE: Declared an emergency: lands first, fire trucks meet it.
 	bool modular_wave_released = false; ///< NOSAVE: A departure wave let this aircraft go; it may still wait for a free taxiway (metering).
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags

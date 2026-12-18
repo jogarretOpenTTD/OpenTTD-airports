@@ -2249,6 +2249,8 @@ ModularAirportStats GetModularAirportStats(StationID st)
 
 static void SetModularPhase(Aircraft *v, ModularPhase phase)
 {
+	/* Into or out of a hangar: redraw it, its door rolls up while an aircraft is inside. */
+	if (phase == ModularPhase::InHangar || v->modular_phase == to_underlying(ModularPhase::InHangar)) MarkTileDirtyByTile(v->tile);
 	if (phase == ModularPhase::Approach && v->modular_phase != to_underlying(ModularPhase::Approach)) _modular_approach_start[v->index] = TimerGameTick::counter;
 	if (phase == ModularPhase::Rollout) RecordModularOperation(v, true);
 	if (phase == ModularPhase::Climb && v->modular_phase == to_underlying(ModularPhase::TakeoffRoll)) RecordModularOperation(v, false);
@@ -3900,11 +3902,24 @@ static uint GetModularGatePreference(const Aircraft *v, TileIndex t)
 {
 	if (GetGateType(t) == GateType::Cargo) return 0;
 	bool wide = GetModularHeaviness(v) >= 128;
+	uint pref;
 	switch (GetModularStandKind(t)) {
-		case ModularStandKind::Terminal: return wide ? 0 : 20;
-		case ModularStandKind::Concourse: return wide ? 20 : 0;
-		default: return 80;
+		case ModularStandKind::Terminal: pref = wide ? 0 : 20; break;
+		case ModularStandKind::Concourse: pref = wide ? 20 : 0; break;
+		default: pref = 80; break;
 	}
+	/* A light pull towards parking beside aircraft of the same size, so big and small ones gather in groups. */
+	int pull = 0;
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(t, d);
+		if (!IsValidTile(n) || !IsTileType(n, TileType::Station) || GetStationIndex(n) != GetStationIndex(t) || !IsModularAirportTile(n) || GetAirportPiece(n) != AirportPiece::Gate) continue;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (a == v || !a->IsNormalAircraft() || a->modular_phase != to_underlying(ModularPhase::AtGate) || TileVirtXY(a->x_pos, a->y_pos) != n) continue;
+			pull += ((GetModularHeaviness(a) >= 128) == wide) ? -4 : 4;
+			break;
+		}
+	}
+	return static_cast<uint>(std::max<int>(0, static_cast<int>(pref) + pull));
 }
 
 /**

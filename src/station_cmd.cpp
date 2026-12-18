@@ -8,6 +8,7 @@
 /** @file station_cmd.cpp Handling of station tiles. */
 
 #include "stdafx.h"
+#include <set>
 #include "clear_map.h"
 #include "road_cmd.h"
 #include "core/flatset_type.hpp"
@@ -3217,6 +3218,8 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 		if (op.piece == AIRPORT_TEMPLATE_ROAD_OP || op.piece == AIRPORT_TEMPLATE_BUS_OP) {
 			/* Landside: roads and bus stops. */
 			Axis road_axis = (TileY(a) == TileY(b)) ? Axis::X : Axis::Y;
+			/* A single tile: go by the road it sits in. */
+			if (a == b && TileY(a) > 0 && IsTileType(TileAddXY(a, 0, -1), TileType::Road) && IsTileType(TileAddXY(a, 0, 1), TileType::Road)) road_axis = Axis::Y;
 			CommandCost r;
 			if (op.piece == AIRPORT_TEMPLATE_ROAD_OP) {
 				r = Command<Commands::BuildRoadLong>::Do(flags, b, a, ROADTYPE_ROAD, road_axis, DisallowedRoadDirections{}, false, false, false);
@@ -3227,6 +3230,13 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 			}
 			if (r.Failed()) Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport: road at {}x{} not built: {}", TileX(a), TileY(a), r.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(r.GetErrorMessage()));
 			if (r.Succeeded()) cost.AddCost(r.GetCost());
+			continue;
+		}
+		if ((op.piece & 0xFC) == AIRPORT_TEMPLATE_DIR_OP) {
+			if (flags.Test(DoCommandFlag::Execute) && IsModularAirportTile(a) && GetAirportPiece(a) == AirportPiece::Taxiway) {
+				SetOneWayTaxiway(a, static_cast<DiagDirection>(op.piece & 3));
+				MarkTileDirtyByTile(a);
+			}
 			continue;
 		}
 		if ((op.piece & 0xF0) == AIRPORT_TEMPLATE_ROLE_OP) {
@@ -3953,6 +3963,7 @@ static void DrawTile_Station(TileInfo *ti)
 		/* Buildings on top of the ground. */
 		std::span<const DrawTileSeqStruct> seq;
 		DrawTileSeqStruct concourse_seq[1];
+		DrawTileSeqStruct jet_seq[2];
 		switch (GetAirportPiece(ti->tile)) {
 			case AirportPiece::Hangar: {
 				if (IsModularBigHangar(ti->tile, GetStationIndex(ti->tile))) {
@@ -3963,7 +3974,17 @@ static void DrawTile_Station(TileInfo *ti)
 					}
 					DiagDirection door = GetAirportPieceDirection(ti->tile);
 					uint variant = door == DiagDirection::SW ? 16 : (door == DiagDirection::SE ? 32 : 0);
-					concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{(SPR_MODAIRPORT_BIG_HANGAR + variant + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+					SpriteID spr = SPR_MODAIRPORT_BIG_HANGAR + variant + mask;
+					/* An aircraft inside: the door is rolled up and its tail shows, in for maintenance. */
+					if (variant != 0) {
+						for (const Vehicle *v : Vehicle::Iterate()) {
+							if (v->type == VehicleType::Aircraft && v->IsPrimaryVehicle() && v->tile == ti->tile && v->IsInDepot()) {
+								spr = SPR_MODAIRPORT_BIG_HANGAR_OPEN + (variant - 16) + mask;
+								break;
+							}
+						}
+					}
+					concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{spr | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
 					seq = concourse_seq;
 					break;
 				}
@@ -4055,8 +4076,17 @@ static void DrawTile_Station(TileInfo *ti)
 					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n)) &&
 							(GetAirportPiece(n) != AirportPiece::Terminal || GetTerminalStyle(n) == TerminalStyle::Terminal)) {
 						/* The jet bridge reaches out to an aircraft parked here, and is pulled in otherwise. */
-						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, PalSpriteID{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
-						seq = concourse_seq;
+						PalSpriteID jet{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE};
+						if (GetAirportPiece(n) == AirportPiece::Terminal) {
+							/* Widebody gates at the main terminal: two jet bridges, to the front and the rear door. */
+							int8_t ox = DiagDirToAxis(d) == Axis::Y ? 4 : 0, oy = DiagDirToAxis(d) == Axis::X ? 4 : 0;
+							jet_seq[0] = DrawTileSeqStruct(-ox, -oy, 0, 16, 16, 8, jet);
+							jet_seq[1] = DrawTileSeqStruct(ox, oy, 0, 16, 16, 8, jet);
+							seq = jet_seq;
+						} else {
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, jet);
+							seq = concourse_seq;
+						}
 						break;
 					}
 				}
@@ -4417,7 +4447,7 @@ static void GetTileDesc_Station(TileIndex tile, TileDesc &td)
 		default: NOT_REACHED();
 		case StationType::Rail:     str = STR_LAI_STATION_DESCRIPTION_RAILROAD_STATION; break;
 		case StationType::Airport:
-			str = (IsHangar(tile) ? STR_LAI_STATION_DESCRIPTION_AIRCRAFT_HANGAR : STR_LAI_STATION_DESCRIPTION_AIRPORT);
+			str = ((IsHangar(tile) || IsModularHangarPart(tile, GetStationIndex(tile))) ? STR_LAI_STATION_DESCRIPTION_AIRCRAFT_HANGAR : STR_LAI_STATION_DESCRIPTION_AIRPORT);
 			break;
 		case StationType::Truck:    str = STR_LAI_STATION_DESCRIPTION_TRUCK_LOADING_AREA; break;
 		case StationType::Bus:      str = STR_LAI_STATION_DESCRIPTION_BUS_STATION; break;
@@ -4587,6 +4617,22 @@ static bool ClickTile_Station(TileIndex tile)
 	} else if (IsHangar(tile)) {
 		const Station *st = Station::From(bst);
 		ShowDepotWindow(st->airport.GetHangarTile(st->airport.GetHangarNum(tile)), VehicleType::Aircraft);
+	} else if (IsModularHangarPart(tile, bst->index)) {
+		/* A wall or the back of a big hangar: open the hangar through its nearest door. */
+		std::vector<TileIndex> todo{tile};
+		std::set<uint32_t> seen{tile.base()};
+		for (size_t i = 0; i < todo.size(); i++) {
+			TileIndex t = todo[i];
+			if (GetAirportPiece(t) == AirportPiece::Hangar) {
+				ShowDepotWindow(t, VehicleType::Aircraft);
+				return true;
+			}
+			for (DiagDirection d : EnumRange(DiagDirection::End)) {
+				TileIndex n = TileAddByDiagDir(t, d);
+				if (IsValidTile(n) && IsModularHangarPart(n, bst->index) && seen.insert(n.base()).second) todo.push_back(n);
+			}
+		}
+		ShowStationViewWindow(bst->index);
 	} else {
 		ShowStationViewWindow(bst->index);
 	}

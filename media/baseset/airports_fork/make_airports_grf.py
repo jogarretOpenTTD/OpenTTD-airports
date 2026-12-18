@@ -738,7 +738,7 @@ sprites.append((W, H, XO, YO, bytes(b)))
 # coloured band and a shallow curved roof. + neighbour mask (bit = DiagDirection with more hangar there; outer
 # walls only where there is none). 115-130 plain, 131-146 with a big door on the south-west face, 147-162 on
 # the south-east face.
-def make_big_hangar(mask, door):
+def make_big_hangar(mask, door, open_door=False):
     H = 26
     W2, H2 = 64, 32 + H + 2
     rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
@@ -770,12 +770,27 @@ def make_big_hangar(mask, door):
             a0 = (p[0] + (q[0] - p[0]) * f0, p[1] + (q[1] - p[1]) * f0)
             a1 = (p[0] + (q[0] - p[0]) * f1, p[1] + (q[1] - p[1]) * f1)
             poly([P(*a0, 0), P(*a1, 0), P(*a1, wh - 5), P(*a0, wh - 5)], shade(DOOR, light))
-            for h in range(2, wh - 5, 2):
-                ln(P(*a0, h), P(*a1, h), shade(DOOR_LINE, light))
-            for k in range(1, 4):
-                f = f0 + (f1 - f0) * k / 4
-                m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
-                ln(P(*m, 0), P(*m, wh - 5), shade(DOOR_LINE, light))
+            if open_door:
+                # Door rolled up: the dark inside, an aircraft's tail fin standing in it, the door bunched at the top.
+                poly([P(*a0, 0), P(*a1, 0), P(*a1, wh - 5), P(*a0, wh - 5)], (40, 40, 44))
+                poly([P(*a0, wh - 7), P(*a1, wh - 7), P(*a1, wh - 5), P(*a0, wh - 5)], shade(DOOR, light))
+                fm = 0.5
+                c = (p[0] + (q[0] - p[0]) * fm, p[1] + (q[1] - p[1]) * fm)
+                du, dv = (q[0] - p[0]) / 16, (q[1] - p[1]) / 16
+                fin = [P(c[0] - 2.2 * du, c[1] - 2.2 * dv, 3), P(c[0] + 1.4 * du, c[1] + 1.4 * dv, 3),
+                       P(c[0] + 0.6 * du, c[1] + 0.6 * dv, wh - 8), P(c[0] - 0.4 * du, c[1] - 0.4 * dv, wh - 8)]
+                poly(fin, (236, 236, 236))
+                poly([P(c[0] - 0.9 * du, c[1] - 0.9 * dv, 7), P(c[0] + 0.9 * du, c[1] + 0.9 * dv, 7),
+                      P(c[0] + 0.7 * du, c[1] + 0.7 * dv, 10), P(c[0] - 0.7 * du, c[1] - 0.7 * dv, 10)], (1, 1, 1))
+                poly([P(c[0] - 4.5 * du, c[1] - 4.5 * dv, 2.5), P(c[0] + 4.5 * du, c[1] + 4.5 * dv, 2.5),
+                      P(c[0] + 4.5 * du, c[1] + 4.5 * dv, 3.5), P(c[0] - 4.5 * du, c[1] - 4.5 * dv, 3.5)], (210, 210, 210))
+            else:
+                for h in range(2, wh - 5, 2):
+                    ln(P(*a0, h), P(*a1, h), shade(DOOR_LINE, light))
+                for k in range(1, 4):
+                    f = f0 + (f1 - f0) * k / 4
+                    m = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
+                    ln(P(*m, 0), P(*m, wh - 5), shade(DOOR_LINE, light))
     # Shallow curved roof, highest along the middle of the building's length.
     for i in range(8):
         h0 = wh + 2.5 * math.sin(math.pi * i / 8); h1 = wh + 2.5 * math.sin(math.pi * (i + 1) / 8)
@@ -797,6 +812,10 @@ def make_big_hangar(mask, door):
 for door in (None, 'SW', 'SE'):
     for mask in range(16):
         sprites.append(make_big_hangar(mask, door))
+# 163-194 the same doors rolled up, with an aircraft's tail showing inside: SW face, then SE face.
+for door in ('SW', 'SE'):
+    for mask in range(16):
+        sprites.append(make_big_hangar(mask, door, True))
 
 
 def compress(data):

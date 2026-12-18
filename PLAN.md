@@ -46,3 +46,18 @@
   north cargo area. A south base was tried and dropped: its traffic jammed the arrivals' end-around.
 - Console: dbg_airport_map x1 y1 x2 y2 prints a letter map.
 - Showcase per 18k ticks: hub landings 193, takeoffs 296, squeezes 8, close pairs 2, peak circling 14.
+
+## v18 — no standoffs, real big hangars, size grouping
+
+- Classic Atlanta: connectors across the runway pairs are one way towards the terminals (north pair south,
+  south pair north); the far-east north connector runs north for the cargo area and maintenance base. New
+  template op AIRPORT_TEMPLATE_DIR_OP sets a single tile's one-way direction.
+- Big hangars: clicking a wall or back opens the depot window of the nearest door; tile info says hangar. A door
+  rolls up with a tail showing while an aircraft is inside (sprites 163-194; GRF now 195 sprites).
+- Gates: light pull (4 tiles per neighbour) towards parking beside aircraft of the same size; terminal (widebody)
+  gates draw two jet bridges.
+- No-crossings Atlanta: remote stands, holding ramps, de-icing, tower, fire station on the airside edge; road loop
+  with bus stop to the international terminal; cargo and an 8 x 2 big hangar on the south side.
+- Los Angeles: 3 x 5 big hangar (doors every other tile) with holding ramps beside it.
+- Single-tile bus stops in templates take the axis of the road they sit in.
+- Showcase per 18k ticks: hub landings 188, takeoffs 259, squeezes 0, close pairs 0, peak circling 24.

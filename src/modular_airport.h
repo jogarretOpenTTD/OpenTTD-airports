@@ -82,6 +82,8 @@ static constexpr uint8_t AIRPORT_TEMPLATE_ROLE_OP = 0xF0;
 static constexpr uint8_t AIRPORT_TEMPLATE_ROAD_OP = 0xE0;
 /** A template op with this piece value builds drive-through bus stops from (x1, y1) to (x2, y2), joined to the airport. */
 static constexpr uint8_t AIRPORT_TEMPLATE_BUS_OP = 0xE1;
+/** Template op: make the taxiway tile at (x1, y1) one way, towards DiagDirection (piece & 3). */
+static constexpr uint8_t AIRPORT_TEMPLATE_DIR_OP = 0xD0;
 
 std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width, uint &height);
 

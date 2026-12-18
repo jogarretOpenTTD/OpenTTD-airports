@@ -596,6 +596,46 @@ sprites.append(deicer(7, 3))
 sprites.append(deicer(3, 7))
 
 
+# 99-102 runway threshold lights at the outer edge of a runway end (+ DiagDirection of that edge): a row of
+# green lights on the approach side, red just inside them for aircraft rolling towards the end.
+GREEN_L, RED_L, WHITE_L, AMBER_L = nearest((60, 236, 80)), nearest((236, 40, 40)), nearest((252, 252, 252)), nearest((252, 200, 80))
+def dot(buf, u, v, colour):
+    plot(buf, u, v, colour, 2)
+    px = int(round(31 + 2 * (v - u))); py = int(round(u + v)) + 1
+    for dx in range(2):
+        if 0 <= px + dx < W and 0 <= py < H:
+            buf[py * W + px + dx] = colour
+for edge in ['NE', 'SE', 'SW', 'NW']:
+    b = blank()
+    for k in range(2, 15, 2):
+        for off, colour in ((0.8, GREEN_L), (2.2, RED_L)):
+            if edge == 'NE': dot(b, off, k, colour)
+            elif edge == 'SW': dot(b, 16 - off, k, colour)
+            elif edge == 'NW': dot(b, k, off, colour)
+            else: dot(b, k, 16 - off, colour)
+    sprites.append((W, H, XO, YO, bytes(b)))
+
+# 103-104 approach lights on the ground beyond a runway end, approach along X, along Y: white centre-line
+# barrettes with a crossbar in the middle of the tile.
+for axis in ('X', 'Y'):
+    b = blank()
+    for k in (2, 5, 8, 11, 14):
+        for w2 in (7.2, 8.0, 8.8):
+            dot(b, k, w2, WHITE_L) if axis == 'X' else dot(b, w2, k, WHITE_L)
+    for w2 in range(3, 14, 2):
+        dot(b, 8, w2, AMBER_L) if axis == 'X' else dot(b, w2, 8, AMBER_L)
+    sprites.append((W, H, XO, YO, bytes(b)))
+
+# 105 sequenced-flasher burst: the "rabbit" running towards the runway while an aircraft is on final.
+b = blank()
+for du in (-1, 0, 1):
+    for dv in (-1, 0, 1):
+        dot(b, 8 + du * 0.8, 8 + dv * 0.8, WHITE_L)
+for du, dv in ((-2.4, 0), (2.4, 0), (0, -2.4), (0, 2.4)):
+    dot(b, 8 + du, 8 + dv, nearest((200, 220, 252)))
+sprites.append((W, H, XO, YO, bytes(b)))
+
+
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""
     out = bytearray()

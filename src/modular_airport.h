@@ -325,6 +325,9 @@ void UpdateModularAirportHangars(struct Station *st);
 std::optional<ModularRunway> FindModularRunwayAt(TileIndex tile, Axis axis);
 
 void DrawModularAirportTile(TileInfo *ti);
+void DrawModularApproachLights(const TileInfo *ti);
+bool IsModularApproachActive(TileIndex threshold, DiagDirection dir);
+void MarkModularApproachActive(TileIndex threshold, DiagDirection dir);
 
 /**
  * Is this taxiway one-way?

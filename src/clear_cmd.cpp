@@ -8,6 +8,7 @@
 /** @file clear_cmd.cpp Commands related to clear tiles. */
 
 #include "stdafx.h"
+#include "modular_airport.h"
 #include "bridge.h"
 #include "command_func.h"
 #include "clear_map.h"
@@ -183,6 +184,7 @@ static void DrawTile_Clear(TileInfo *ti)
 			NOT_REACHED();
 	}
 
+	DrawModularApproachLights(ti); // Airports fork: approach lights beyond the runway ends.
 	DrawBridgeMiddle(ti, {});
 }
 

@@ -9,6 +9,7 @@
 
 #include "../stdafx.h"
 #include "../gfx_func.h"
+#include "../landscape.h"
 #include "../map_func.h"
 #include "../aircraft.h"
 #include "../openttd.h"
@@ -90,6 +91,20 @@ void VideoDriver_Null::MainLoop()
 			for (const Aircraft *a : Aircraft::Iterate()) {
 				if (!a->IsNormalAircraft()) continue;
 				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {} goal {}x{} path {} next {}x{}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()), IsValidTile(a->modular_target) ? TileX(a->modular_target) : 0, IsValidTile(a->modular_target) ? TileY(a->modular_target) : 0, a->modular_path.size(), a->modular_path.empty() ? 0 : TileX(a->modular_path.front()), a->modular_path.empty() ? 0 : TileY(a->modular_path.front()));
+			}
+			{
+				/* Closest two aircraft on the ground at the same airport, to check that queues never overlap. */
+				int best = INT32_MAX;
+				for (const Aircraft *a : Aircraft::Iterate()) {
+					if (!a->IsNormalAircraft() || a->vehstatus.Test(VehState::Hidden) || a->z_pos > GetSlopePixelZ(a->x_pos, a->y_pos) + 1) continue;
+					for (const Aircraft *b : Aircraft::Iterate()) {
+						if (b->index <= a->index || !b->IsNormalAircraft() || b->vehstatus.Test(VehState::Hidden) || b->z_pos > GetSlopePixelZ(b->x_pos, b->y_pos) + 1) continue;
+						int d = std::max(std::abs(a->x_pos - b->x_pos), std::abs(a->y_pos - b->y_pos));
+						if (d < 12) Debug(Facility::Misc, Severity::Error, "[null] close pair {} phase {} at {},{} and {} phase {} at {},{}", a->unitnumber, a->modular_phase, a->x_pos, a->y_pos, b->unitnumber, b->modular_phase, b->x_pos, b->y_pos);
+						best = std::min(best, std::max(std::abs(a->x_pos - b->x_pos), std::abs(a->y_pos - b->y_pos)));
+					}
+				}
+				Debug(Facility::Misc, Severity::Error, "[null] closest ground aircraft {} px", best);
 			}
 			if (Map::Size() <= 256 * 256) MakeScreenshot(SC_WORLD, fmt::format("shot_{:06}", i)); // Whole-map shots of big maps take too much memory.
 		}

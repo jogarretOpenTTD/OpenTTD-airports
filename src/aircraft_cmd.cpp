@@ -3254,9 +3254,11 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 	}
 	bool on_runway = IsModularRunwayTile(here);
 	if (same_way && blocked > 0 && !IsModularRunwayTile(route[blocked - 1])) {
-		/* Queue only on clear taxiway: not in a runway exit, nor in front of a gate or hangar door. Keep a tile
-		 * free behind the aircraft ahead, so aircraft in a line don't overlap. */
-		size_t stop = (blocked >= 2 && !on_runway) ? blocked - 1 : blocked;
+		/* Queue only on clear taxiway: not in a runway exit, nor in front of a gate or hangar door. Aircraft lined
+		 * up for the same runway wait nose to tail, a tile apart centre to centre: close, but not touching.
+		 * Elsewhere keep a tile free behind the aircraft ahead, so there is room to sort out crossing traffic. */
+		bool runway_line = GetModularPhase(v) == ModularPhase::TaxiOut && GetModularPhase(holder) == ModularPhase::TaxiOut && holder_goal == goal;
+		size_t stop = (blocked >= 2 && !on_runway && !runway_line) ? blocked - 1 : blocked;
 		while (stop > 0) {
 			bool in_the_way = false;
 			for (DiagDirection d : EnumRange(DiagDirection::End)) {
@@ -4451,6 +4453,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				v->modular_wait = 1; // It keeps its place in the landing sequence.
 				break;
 			}
+			MarkModularApproachActive(v->modular_runway, v->modular_runway_dir);
 			AirportMovingData amd = MakeModularTarget(st, TileCentreX(v->modular_runway), TileCentreY(v->modular_runway), {AirportMovingDataFlag::Land}, DiagDirToDir(v->modular_runway_dir));
 			if (!AircraftController(v, &amd)) break;
 

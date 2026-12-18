@@ -13,6 +13,9 @@
 #include "viewport_func.h"
 #include "station_base.h"
 #include "table/sprites.h"
+#include "timer/timer_game_tick.h"
+#include "tile_map.h"
+#include <map>
 
 #include "safeguards.h"
 
@@ -120,6 +123,73 @@ static SpriteID GetModularAirportGroundSprite(TileIndex tile)
 	}
 }
 
+/** Approach lighting runs this many tiles out from each runway end, over open ground. */
+static constexpr uint MODULAR_APPROACH_LIGHT_TILES = 3;
+static std::map<uint32_t, uint64_t> _modular_active_approaches; ///< Threshold tile * 4 + landing direction -> last tick an aircraft was on final. Not saved.
+
+/**
+ * Note that an aircraft is on final to a runway: the sequenced flashers run, so redraw the approach lights.
+ * @param threshold The runway end it lands at.
+ * @param dir Direction of the landing, along the runway.
+ */
+void MarkModularApproachActive(TileIndex threshold, DiagDirection dir)
+{
+	_modular_active_approaches[threshold.base() * 4 + to_underlying(dir)] = TimerGameTick::counter;
+	if (TimerGameTick::counter % 4 != 0) return;
+	TileIndexDiff back = TileOffsByDiagDir(ReverseDiagDir(dir));
+	TileIndex t = threshold;
+	for (uint k = 0; k < MODULAR_APPROACH_LIGHT_TILES; k++) {
+		if (DistanceManhattan(t, t + back) != 1 || !IsValidTile(t + back)) break;
+		t += back;
+		MarkTileDirtyByTile(t);
+	}
+}
+
+/**
+ * Is an aircraft on final to this runway end?
+ * @param threshold The runway end.
+ * @param dir Direction of the landing.
+ * @return Whether the approach lights should flash.
+ */
+bool IsModularApproachActive(TileIndex threshold, DiagDirection dir)
+{
+	auto it = _modular_active_approaches.find(threshold.base() * 4 + to_underlying(dir));
+	return it != _modular_active_approaches.end() && it->second <= TimerGameTick::counter && it->second + 8 >= TimerGameTick::counter;
+}
+
+/**
+ * Draw approach lights on open ground in line with a runway end of a player-built airport, with the
+ * sequenced flashers running towards the runway while an aircraft is on final.
+ * @param ti Open ground tile being drawn.
+ */
+void DrawModularApproachLights(const TileInfo *ti)
+{
+	if (ti->tileh != SLOPE_FLAT) return;
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndexDiff step = TileOffsByDiagDir(d);
+		TileIndex t = ti->tile;
+		for (uint k = 1; k <= MODULAR_APPROACH_LIGHT_TILES; k++) {
+			TileIndex n = t + step;
+			if (!IsValidTile(n) || DistanceManhattan(t, n) != 1) break;
+			t = n;
+			/* Lights run on across open ground and over the airport's own taxiways beyond the end. */
+			if (IsTileType(t, TileType::Clear)) continue;
+			if (IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Taxiway) continue;
+			Axis axis = DiagDirToAxis(d);
+			if (!IsModularAirportTile(t) || GetAirportPiece(t) != AirportPiece::Runway || IsRunwayCrossing(t) || GetRunwayAxis(t) != axis) break;
+			std::optional<ModularRunway> rwy = FindModularRunwayAt(t, axis);
+			if (!rwy.has_value() || rwy->length < 4) break;
+			DrawGroundSprite(SPR_MODAIRPORT_APPROACH_LIGHTS + to_underlying(axis), PAL_NONE);
+			if (IsModularApproachActive(t, d)) {
+				/* The flash runs from the outermost light towards the runway, then pauses a beat. */
+				uint lit = MODULAR_APPROACH_LIGHT_TILES - static_cast<uint>((TimerGameTick::counter / 4) % (MODULAR_APPROACH_LIGHT_TILES + 1));
+				if (lit == k) DrawGroundSprite(SPR_MODAIRPORT_FLASHER, PAL_NONE);
+			}
+			return;
+		}
+	}
+}
+
 /**
  * Draw a modular airport piece.
  * @param ti Tile to draw.
@@ -143,11 +213,17 @@ void DrawModularAirportTile(TileInfo *ti)
 			uint from_end = std::min(pos, rwy->length - 1 - pos);
 			/* Threshold stripes ("piano keys") next to each end, tyre marks just past them. */
 			if (from_end == 1) DrawGroundSprite(SPR_MODAIRPORT_THRESHOLD + to_underlying(axis), PAL_NONE);
+			/* Threshold lights along the outer edge of each end. */
+			if (from_end == 0) {
+				DiagDirection out = (pos == 0) ? ReverseDiagDir(AxisToDiagDir(axis)) : AxisToDiagDir(axis);
+				DrawGroundSprite(SPR_MODAIRPORT_THRESHOLD_LIGHTS + to_underlying(out), PAL_NONE);
+			}
 			if (from_end >= 2 && from_end <= 4) DrawGroundSprite(SPR_MODAIRPORT_TYRE_MARKS + to_underlying(axis), PAL_NONE);
 			break;
 		}
 
 		case AirportPiece::Taxiway:
+			DrawModularApproachLights(ti);
 			if (IsOneWayTaxiway(tile)) DrawGroundSprite(SPR_MODAIRPORT_ONE_WAY + to_underlying(GetOneWayDirection(tile)), PAL_NONE);
 			if (IsDeicingPad(tile)) DrawGroundSprite(SPR_MODAIRPORT_DEICING_PAD, PAL_NONE);
 			/* Centre lines towards every neighbour aircraft can reach, and hold-short bars before runways. */

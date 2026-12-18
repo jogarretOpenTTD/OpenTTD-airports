@@ -10,6 +10,8 @@
 #include "stdafx.h"
 #include <map>
 #include <set>
+#include <deque>
+#include <map>
 #include "aircraft.h"
 #include "timer/timer_game_tick.h"
 #include "viewport_func.h"
@@ -2145,7 +2147,8 @@ static constexpr uint MODULAR_RUNWAY_TILE_COST = 4; ///< Path cost of taxiing ov
 static constexpr bool MODULAR_INTERSECTION_TAKEOFFS = false; ///< Like real hubs, departures line up at the runway end rather than at intersections.
 static constexpr uint MODULAR_RUNWAY_CROSS_COST = 12; ///< Extra path cost of crossing a runway, so end-around taxiways are preferred.
 static constexpr uint MODULAR_END_ENTRY_PERCENT = 95; ///< Departures enter the runway where at least this share of it lies ahead (the end and the first entries).
-static constexpr uint MODULAR_METER_PER_RUNWAY = 8; ///< Departure metering: at most this many aircraft taxiing out per departure runway.
+static constexpr uint MODULAR_METER_PER_RUNWAY = 8;
+static constexpr uint MODULAR_ARRIVAL_PRIORITY_STACK = 6; ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
@@ -2190,8 +2193,63 @@ static inline ModularPhase GetModularPhase(const Aircraft *v)
  * @param v The aircraft.
  * @param phase The new phase.
  */
+/** One landing or takeoff, for the airport's operations statistics. */
+struct ModularOperation {
+	uint64_t tick; ///< When it happened.
+	bool landing; ///< Landing, or else a takeoff.
+	uint32_t wait; ///< Landings: ticks from the start of the approach to touchdown.
+};
+static std::map<StationID, std::deque<ModularOperation>> _modular_operations; ///< Recent operations per airport. Not saved.
+static std::map<VehicleID, uint64_t> _modular_approach_start; ///< When each aircraft began its approach. Not saved.
+static constexpr uint64_t MODULAR_STATS_WINDOW = 30 * Ticks::DAY_TICKS; ///< The statistics cover the last 30 days.
+
+/** Record a landing or a takeoff at the airport under the aircraft. */
+static void RecordModularOperation(const Aircraft *v, bool landing)
+{
+	TileIndex t = TileVirtXY(v->x_pos, v->y_pos);
+	if (!IsValidTile(t) || !IsTileType(t, TileType::Station)) return;
+	uint32_t wait = 0;
+	if (landing) {
+		auto it = _modular_approach_start.find(v->index);
+		if (it != _modular_approach_start.end()) {
+			wait = static_cast<uint32_t>(TimerGameTick::counter - it->second);
+			_modular_approach_start.erase(it);
+		}
+	}
+	auto &ops = _modular_operations[GetStationIndex(t)];
+	ops.push_back({TimerGameTick::counter, landing, wait});
+	while (!ops.empty() && ops.front().tick + MODULAR_STATS_WINDOW < TimerGameTick::counter) ops.pop_front();
+}
+
+ModularAirportStats GetModularAirportStats(StationID st)
+{
+	ModularAirportStats stats{};
+	auto it = _modular_operations.find(st);
+	if (it == _modular_operations.end()) return stats;
+	uint64_t wait_sum = 0;
+	for (const ModularOperation &op : it->second) {
+		if (op.tick > TimerGameTick::counter || op.tick + MODULAR_STATS_WINDOW < TimerGameTick::counter) continue;
+		if (!op.landing) {
+			stats.takeoffs++;
+			continue;
+		}
+		stats.landings++;
+		wait_sum += op.wait;
+		stats.longest_wait = std::max<uint>(stats.longest_wait, op.wait);
+	}
+	if (stats.landings > 0) stats.average_wait = static_cast<uint>(wait_sum / stats.landings);
+	/* Busiest day: count operations per day of the window. */
+	std::map<uint64_t, uint> per_day;
+	for (const ModularOperation &op : it->second) per_day[op.tick / Ticks::DAY_TICKS]++;
+	for (const auto &[day, n] : per_day) stats.busiest_day = std::max(stats.busiest_day, n);
+	return stats;
+}
+
 static void SetModularPhase(Aircraft *v, ModularPhase phase)
 {
+	if (phase == ModularPhase::Approach && v->modular_phase != to_underlying(ModularPhase::Approach)) _modular_approach_start[v->index] = TimerGameTick::counter;
+	if (phase == ModularPhase::Rollout) RecordModularOperation(v, true);
+	if (phase == ModularPhase::Climb && v->modular_phase == to_underlying(ModularPhase::TakeoffRoll)) RecordModularOperation(v, false);
 	Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} phase {} -> {} at tile {}x{} z {} speed {} order {}:{}", TimerGameTick::counter, v->unitnumber, v->modular_phase, to_underlying(phase), v->x_pos / TILE_SIZE, v->y_pos / TILE_SIZE, v->z_pos, v->cur_speed, to_underlying(v->current_order.GetType()), v->current_order.GetDestination().ToStationID().base());
 	v->modular_phase = to_underlying(phase);
 	if (phase == ModularPhase::AtGate) {
@@ -3496,6 +3554,17 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 
 	/* Departure runways without departure demand may take arrivals too. */
 	std::vector<ModularRunway> mixed = roles.arrivals;
+	/* Arrivals come first: when many aircraft are circling, every runway the player didn't reserve for takeoffs
+	 * takes landings, and the departures wait on the ground. */
+	uint circling = 0;
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a->IsNormalAircraft() && a->targetairport == st->index && a->modular_phase == to_underlying(ModularPhase::Approach) && a->modular_hold != 0) circling++;
+	}
+	if (circling >= MODULAR_ARRIVAL_PRIORITY_STACK) {
+		for (const ModularRunway &rwy : roles.departures) {
+			if (GetModularRunwayRole(rwy) == RunwayRole::Automatic) mixed.push_back(rwy);
+		}
+	} else
 	/* Not at the biggest hubs: their departure runways lie between the arrival runways and the gates, and
 	 * landings there would block the aircraft that need to cross them. */
 	for (const ModularRunway &rwy : roles.departures.size() >= 3 ? std::vector<ModularRunway>{} : roles.departures) {

@@ -3099,6 +3099,7 @@ STR_AIRPORT_READY_REGIONAL                                      :Regional airpor
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
 STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub: {GREEN}departure wave now
 STR_STATION_VIEW_HUB_NEXT_WAVE                                  :{BLACK}Hub: next departure wave when 80% of the gates are taken (now {GOLD}{NUM}{BLACK} of {GOLD}{NUM}{BLACK}), at the latest in {GOLD}{NUM} day{P "" s}{BLACK}; {GOLD}{NUM}{BLACK} aircraft ready and waiting
+STR_STATION_VIEW_AIRPORT_OPERATIONS                             :{BLACK}Last 30 days: {GOLD}{NUM}{BLACK} landings, {GOLD}{NUM}{BLACK} takeoffs, busiest day {GOLD}{NUM}{BLACK} movements. Arrivals spent {GOLD}{DECIMAL}{BLACK} days on average from approach to touchdown (longest {GOLD}{DECIMAL}{BLACK})
 STR_STATION_VIEW_DEPARTURES_TITLE                               :{BLACK}Departures ({GOLD}{NUM}{BLACK} arriving aircraft in the air, {GOLD}{NUM}{BLACK} landing or taxiing in):
 STR_STATION_VIEW_DEPARTURES_NONE                                :{BLACK}  No departures right now
 STR_STATION_VIEW_DEPARTURE                                      :{BLACK}  {VEHICLE} to {STATION}: {STRING}

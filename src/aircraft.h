@@ -61,6 +61,16 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v);
 /** Where an airport fire truck is: world pixel position and heading. */
 struct ModularFireTruckView { int x, y; bool along_x; };
 void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
+
+/** Operations of a player-built airport over the last 30 days. */
+struct ModularAirportStats {
+	uint landings; ///< Aircraft that landed.
+	uint takeoffs; ///< Aircraft that took off.
+	uint average_wait; ///< Average ticks from the start of the approach to touchdown.
+	uint longest_wait; ///< Longest such wait, in ticks.
+	uint busiest_day; ///< Most landings and takeoffs in a single day.
+};
+ModularAirportStats GetModularAirportStats(StationID st);
 int GetModularServiceProgress(const Aircraft *v);
 int GetModularTicksToNextWave(const struct Station *st);
 void SetAircraftPosition(Aircraft *v, int x, int y, int z);

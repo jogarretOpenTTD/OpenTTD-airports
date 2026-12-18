@@ -1999,6 +1999,12 @@ struct StationViewWindow : public Window {
 		std::ranges::sort(flights, [](const Flight &x, const Flight &y) { return x.rank != y.rank ? x.rank < y.rank : x.a->unitnumber < y.a->unitnumber; });
 
 		top += WidgetDimensions::scaled.vsep_normal;
+		ModularAirportStats stats = GetModularAirportStats(st->index);
+		if (stats.landings + stats.takeoffs > 0) {
+			top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_AIRPORT_OPERATIONS, stats.landings, stats.takeoffs, stats.busiest_day,
+					stats.average_wait * 10 / Ticks::DAY_TICKS, 1, stats.longest_wait * 10 / Ticks::DAY_TICKS, 1));
+			top += WidgetDimensions::scaled.vsep_normal;
+		}
 		top = DrawStringMultiLine(tr.left, tr.right, top, INT32_MAX, GetString(STR_STATION_VIEW_DEPARTURES_TITLE, in_air, landing));
 		static constexpr size_t MAX_LINES = 8;
 		for (size_t i = 0; i < std::min(flights.size(), MAX_LINES); i++) {

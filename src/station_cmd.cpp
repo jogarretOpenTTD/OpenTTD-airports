@@ -4845,6 +4845,10 @@ static bool ClickTile_Station(TileIndex tile)
 	} else if (IsHangar(tile)) {
 		const Station *st = Station::From(bst);
 		ShowDepotWindow(st->airport.GetHangarTile(st->airport.GetHangarNum(tile)), VehicleType::Aircraft);
+	} else if (IsModularAirportTile(tile) && (GetAirportPiece(tile) == AirportPiece::Concourse ||
+			(GetAirportPiece(tile) == AirportPiece::Terminal && GetTerminalStyle(tile) == TerminalStyle::Terminal))) {
+		/* The terminal and concourses: the departures and arrivals screens. */
+		ShowModularAirportBoard(bst->index);
 	} else if (IsModularAirportTile(tile) && GetAirportPiece(tile) == AirportPiece::Gate) {
 		/* A gate: its flight board, what's parked there or on its way. */
 		ShowModularGateBoard(tile);

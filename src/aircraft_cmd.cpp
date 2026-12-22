@@ -2169,6 +2169,7 @@ static constexpr uint16_t MODULAR_WAIT_GHOST_ALWAYS = 10000; ///< Watchdog: tick
 static constexpr uint16_t MODULAR_WAIT_DEADLOCK = 150; ///< Watchdog: ticks everyone in a circle must have waited before it counts as a deadlock.
 static constexpr uint64_t MODULAR_STALL_TICKS = 400;   ///< Watchdog: an airport where no aircraft got a taxi route for this long is jammed.
 static constexpr uint MODULAR_HOLDING_PAD_RANGE = 12; ///< Taxi tiles at most to a holding ramp to wait on.
+static constexpr uint MODULAR_TAKEOFF_TRAIL_TILES = 10; ///< A departure may start its roll once the one ahead on the same runway is this far down it.
 static constexpr uint16_t MODULAR_BYPASS_WAIT = 48;   ///< Ticks behind an aircraft standing still before going round it on another lane.
 static constexpr uint16_t MODULAR_WAIT_LOST = 300;    ///< Ticks without any route before the aircraft is reported lost.
 
@@ -2791,6 +2792,13 @@ static bool IsModularRunwayClearForTakeoff(const Station *st, const ModularRunwa
 		if (id == v->index || !RunwaysOverlap(other, rwy)) continue;
 		/* "Line up and wait": the aircraft ahead is rolling away from us down the same runway. */
 		const Aircraft *a = Aircraft::Get(id);
+		/* Rolling: once the departure ahead is well down the same runway it is as good as airborne, so the next one
+		 * starts its roll instead of waiting for it to lift off and climb away. */
+		if (!line_up && GetModularPhase(a) == ModularPhase::TakeoffRoll && a->modular_runway_dir == v->modular_runway_dir &&
+				rwy.Contains(TileVirtXY(a->x_pos, a->y_pos)) &&
+				GetRunwayAhead(rwy, v->modular_runway, v->modular_runway_dir) >= GetRunwayAhead(rwy, TileVirtXY(a->x_pos, a->y_pos), v->modular_runway_dir) + MODULAR_TAKEOFF_TRAIL_TILES) {
+			continue;
+		}
 		if (line_up && GetModularPhase(a) == ModularPhase::TakeoffRoll && a->modular_runway_dir == v->modular_runway_dir &&
 				rwy.Contains(TileVirtXY(a->x_pos, a->y_pos)) && GetRunwayAhead(rwy, v->modular_runway, v->modular_runway_dir) > GetRunwayAhead(rwy, TileVirtXY(a->x_pos, a->y_pos), v->modular_runway_dir) + 3) {
 			continue;
@@ -3381,8 +3389,10 @@ static ModularReserve ReserveModularRoute(Aircraft *v, const Station *st, TileIn
 			if (along) {
 				bool takeoff_runway = GetModularPhase(v) == ModularPhase::TaxiOut && rwy->Contains(goal) && goal == v->modular_runway;
 				if (takeoff_runway && v->modular_ready_tick == 0) v->modular_ready_tick = TimerGameTick::counter;
-				/* No "line up and wait": an aircraft enters the runway only when it can roll straight away, so nobody
-				 * sits on an active runway while others take off. */
+				/* An aircraft enters the runway only when it can roll straight away, so nobody sits on an active runway
+				 * while others land, cross or take off; it may roll once the departure ahead is well down the runway (see
+				 * IsModularRunwayClearForTakeoff). Lining up behind a rolling departure was tried: those standing on the
+				 * runway kept the crossings shut and the gates emptied. */
 				if (takeoff_runway ? (!IsModularRunwayClearForTakeoff(st, *rwy, v, false) || !IsModularTurnToLineUp(*rwy, v)) : IsModularRunwayBusy(st, *rwy, v)) {
 					v->modular_waits_for = FindModularRunwayBlocker(st, *rwy, v);
 					Debug(Facility::Misc, Severity::Debug2, "[modapt] wait {} phase {}: runway at {}x{} {} busy, blocker {}", v->unitnumber, v->modular_phase, TileX(route[i]), TileY(route[i]), takeoff_runway ? "takeoff" : "along", v->modular_waits_for == VehicleID::Invalid() ? -1 : static_cast<int>(Vehicle::Get(v->modular_waits_for)->unitnumber));

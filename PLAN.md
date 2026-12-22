@@ -258,3 +258,16 @@
   taxiways, landed, taxiing in, free. Click it for the aircraft. Refreshes every second.
 - Null video driver with 'render': OPENTTD_NULL_SCREEN_DUMP=<file> writes the drawn screen (windows and all) at
   exit, for checking windows in headless runs.
+
+## v30 — departures roll sooner, airport departures and arrivals board
+
+- A departure may start its takeoff roll once the one ahead on the same runway is 10 tiles down it (it no longer waits
+  for it to lift off and climb away). Delta demo, ~300 days: 83 aircraft at gates (65), 31 circling (43), landings
+  232 -> 252, takeoffs 271 -> 278, 2 close pairs (13).
+  Tried and dropped: "line up and wait" on the runway behind a rolling departure, alone or with the above - aircraft
+  standing on the runway kept the crossings and landings out (29 at gates, 69 circling, 71 close pairs).
+- Departures and arrivals board: clicking a terminal or concourse building of a player-built airport opens the
+  airport's screens: ten departures (at the gates, longest there first, then a few taxiing out: flight, to, gate,
+  boarding / loading / next bank / ready / delayed Nd) and ten arrivals (final approach, a few holding or approaching,
+  a few landed with their gate, then the nearest en route). Click a flight for the aircraft. The station window is
+  still a click on any other airport tile away.

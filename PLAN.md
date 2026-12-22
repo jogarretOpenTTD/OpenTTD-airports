@@ -210,3 +210,22 @@
 - Atlanta: an eight-stand parking apron before the maintenance hangar; holding ramps on the aprons at both ends of
   the south cargo complex.
 - Crash fix: the per-tick traffic snapshot is rebuilt when a vehicle was deleted during the tick.
+
+## v27 — Atlanta's flow, much longer maintenance, faster with a thousand aircraft
+
+- Atlanta is laid out for traffic landing and taking off towards the west: the template now sets the airport's wind to
+  match (turned and mirrored copies too). With the wind the other way the departures queued at the west end, right
+  where landed aircraft came off the end-around, and the two blocked each other. The lanes between each runway pair
+  run one way west all along, to the west end-around; the north east end-around is gone (it fed arrivals into the
+  departure queue); the south cargo apron taxiway runs east, to the fifth runway's threshold. Delta demo after ~300
+  days: 115 at gates (113 in v26), 10 aircraft stopped on the taxiways (23).
+  Tried and dropped: no mid-field runway crossings (every arrival round the end-around: 76 at gates), and none at the
+  east end only (94).
+- Maintenance: 12-19 days parked by the hangar, then 5 days inside.
+- Speed with ~1400 aircraft: runway roles cached per airport (were worked out for every aircraft choosing a runway),
+  route lengths read from the cached distance tables instead of planning each route, and the count of aircraft
+  queuing for each runway entry made once a tick per airport. About 2.5x faster in that game.
+- USA demo (local tools): ~1400 aircraft in 13 airlines - Delta, American, United, Southwest, Alaska, FedEx, UPS, and
+  overseas British Airways, Lufthansa (Europe), Japan Airlines, Korean Air (Asia), Emirates (Middle East), LATAM
+  (South America) - from big airports in the corners: London Heathrow, Tokyo Haneda, Dubai, Sao Paulo. Each airline
+  takes over the airport's maintenance base at its main hubs and has two hangars at its other hubs.

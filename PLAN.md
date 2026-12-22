@@ -245,3 +245,16 @@
 - Freighters of a group go towards the nearest stand their airline already uses at the airport, wherever it is.
 - Fire trucks follow an aircraft at a steady distance (speed eases with the gap) instead of stopping at every tile.
 - Delta demo (local tools): no rail line; delivered about 200 days in.
+
+## v29 — two-lane end-arounds, gate boards
+
+- Atlanta: a second, outer lane on each west end-around; the inner one feeds the lane beside the runway's taxiway, the
+  outer one the lane on the gate side. Delta demo (300+ days): landings 218 -> 232, circling 54 -> 43, a few more
+  taxiing in. Without the mid-field crossings (all arrivals round the two lanes) only ~15 circle but ~50 queue on
+  the ground; the limit is the takeoff rate, so the crossings stay.
+- Gate board: clicking a gate or cargo stand opens a small board (one per gate): flight number (airline code from
+  the livery, group or company), aircraft type, destination (next station in its orders) or origin for arrivals,
+  and status: boarding / loading, leaves with the next departure bank, delayed N days waiting for room on the
+  taxiways, landed, taxiing in, free. Click it for the aircraft. Refreshes every second.
+- Null video driver with 'render': OPENTTD_NULL_SCREEN_DUMP=<file> writes the drawn screen (windows and all) at
+  exit, for checking windows in headless runs.

@@ -528,4 +528,6 @@ inline void SetRunwayTileRole(Tile t, RunwayRole role)
 	SB(t.m4(), 6, 1, to_underlying(role) >> 1);
 }
 
+void ShowModularGateBoard(TileIndex tile);
+
 #endif /* MODULAR_AIRPORT_H */

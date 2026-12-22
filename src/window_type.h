@@ -743,6 +743,12 @@ enum class WindowClass : uint16_t {
 	 */
 	Help,
 
+	/**
+	 * Flight board of a gate of a player-built airport; %Window numbers:
+	 *   - #TileIndex = the gate
+	 */
+	ModularGateBoard,
+
 	Invalid = 0xFFFF, ///< Invalid window.
 };
 

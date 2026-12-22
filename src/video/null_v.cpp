@@ -112,6 +112,18 @@ void VideoDriver_Null::MainLoop()
 		this->DrainCommandQueue(); // Airports fork: lets console screenshots work in headless test runs.
 	}
 
+	/* Airports fork: with 'render', the screen as drawn, windows and all, for checking windows in headless runs. */
+	if (this->render && !this->screen_buffer.empty()) {
+		if (const char *path = std::getenv("OPENTTD_NULL_SCREEN_DUMP"); path != nullptr) {
+			if (FILE *f = std::fopen(path, "wb"); f != nullptr) {
+				std::string header = fmt::format("{} {} {}\n", _screen.width, _screen.height, BlitterFactory::GetCurrentBlitter()->GetScreenDepth());
+				std::fwrite(header.data(), 1, header.size(), f);
+				std::fwrite(this->screen_buffer.data(), 1, this->screen_buffer.size(), f);
+				std::fclose(f);
+			}
+		}
+	}
+
 	/* If requested, make a save just before exit. The normal exit-flow is
 	 * not triggered from this driver, so we have to do this manually. */
 	if (_settings_client.gui.autosave_on_exit) {

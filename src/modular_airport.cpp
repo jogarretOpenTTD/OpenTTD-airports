@@ -462,6 +462,15 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({12, 1, 24, 1, CARGO_STAND});
 			ops.push_back({8, 0, 30, 0, CARGO_BLDG});
 			ops.push_back({2, 2, 2, 6, ONE_WAY});
+			/* Second lanes on the west end-arounds, outside the first: arrivals coming round the runway ends no
+			 * longer file down one lane, and each lane feeds a different lane of the taxiway beyond. */
+			const uint8_t TO_EAST = AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::SW);
+			ops.push_back({1, 6, 1, 11, ONE_WAY});
+			ops.push_back({2, 11, 2, 11, TWY});
+			ops.push_back({2, 11, 2, 11, TO_EAST});
+			ops.push_back({1, 27, 1, 18, ONE_WAY});
+			ops.push_back({2, 18, 2, 18, TWY});
+			ops.push_back({2, 18, 2, 18, TO_EAST});
 			/* Landside at the west end, like Atlanta's domestic terminal: the main terminal building where the
 			 * west lanes were (concourse T's gates join it), with the road from outside and bus stops at the kerb. */
 			ops.push_back({3, 12, 3, 17, TERM});

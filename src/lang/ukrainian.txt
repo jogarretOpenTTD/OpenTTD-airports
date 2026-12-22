@@ -790,7 +790,6 @@ STR_GRAPH_TOWN_CARGO_CAPTION                                    :{WHITE}{TOWN} -
 STR_GRAPH_TOWN_RANGE_PRODUCED                                   :Постачання
 STR_GRAPH_TOWN_RANGE_TRANSPORTED                                :Перевезено
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Показати детальні оцінки ефективності
 
 # Graph key window
@@ -1743,7 +1742,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Оберіть 
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Густота підприємств: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Встановіть кількість підприємств, що будуть створені і кількість підприємств, що існуватимуть впродовж гри
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Макс. відстань від краю карти до нафтопереробних заводів: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Обмеження того, наскільки далеко від від меж мапи можливе зведення нафтопереробних заводів та нафтових установок. На острівних мапах це гарантує їх розташування біля узбережжя. На мапах понад 256 клітинок це значення збільшиться
 
@@ -2055,8 +2053,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Показат�
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Відкриття підприємств: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Показати газету коли підприємство відкривається
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Закриття підприємств: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Показати газету коли виробництво припиняє роботу
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Зміни в економіці: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Показати газету про глобальні зміни в економіці
@@ -4025,7 +4023,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Пока
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Постачання впродовж місяця і місцевий рейтинг:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Постачання впродовж хвилини і місцевий рейтинг:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Групувати по
 STR_STATION_VIEW_WAITING_STATION                                :Станція: Очікується

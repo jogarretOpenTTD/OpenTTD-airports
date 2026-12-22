@@ -460,7 +460,7 @@ struct DropdownWindow : Window {
 		if (this->drag_mode) {
 			int result, click_result;
 
-			if (!IsLeftButtonDown()) {
+			if (!_left_button_clicked) {
 				this->drag_mode = false;
 				if (!this->GetDropDownItem(result, click_result)) {
 					if (this->options.Test(DropDownOption::InstantClose)) this->Close();

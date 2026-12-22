@@ -15,7 +15,6 @@
 #include "aircraft.h"
 #include "bridge.h"
 #include "bridge_map.h"
-#include "misc/history_func.hpp"
 #include "tilearea_spiral.h"
 #include "vehiclelist_func.h"
 #include "viewport_func.h"
@@ -3243,6 +3242,60 @@ CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex ar
 }
 
 /**
+ * Company colours of an airport tile; grey for a municipal airport, which no company owns.
+ * @param tile The tile.
+ * @return The palette.
+ */
+static PaletteID GetModularOwnerPalette(TileIndex tile)
+{
+	Owner o = GetTileOwner(tile);
+	return Company::IsValidID(o) ? GetCompanyPalette(o) : PALETTE_TO_GREY;
+}
+
+/**
+ * Hand a player-built airport over to the town: a municipal airport, owned by no company, that every
+ * company may fly to and keep its aircraft at, like the airport of an oil rig.
+ * @param st The airport.
+ * @return True if it was a company's airport and is now municipal.
+ */
+bool MakeModularAirportMunicipal(Station *st)
+{
+	if (st == nullptr || !st->airport.modular || !Company::IsValidID(st->owner)) return false;
+	Company *c = Company::Get(st->owner);
+	Owner old_owner = st->owner;
+	c->infrastructure.airport--;
+	TileArea area = st->airport;
+	area.Expand(2); // Roads and bus stops of the landside, just outside the airfield.
+	for (TileIndex t : area) {
+		if (IsTileType(t, TileType::Road) || (IsTileType(t, TileType::Station) && GetStationIndex(t) == st->index && IsAnyRoadStopTile(t))) {
+			for (RoadTramType rtt : ROADTRAMTYPES_ALL) {
+				RoadType rt = GetRoadType(t, rtt);
+				if (rt == INVALID_ROADTYPE || GetRoadOwner(t, rtt) != old_owner) continue;
+				uint bits = IsTileType(t, TileType::Road) ? (IsNormalRoad(t) ? GetRoadBits(t, rtt).Count() : 2) : 2;
+				if (IsTileType(t, TileType::Road) && !IsNormalRoad(t)) continue; // Level crossings and road depots stay.
+				c->infrastructure.road[rt] -= bits;
+				SetRoadOwner(t, rtt, OWNER_NONE);
+			}
+		}
+		if (!IsTileType(t, TileType::Station) || GetStationIndex(t) != st->index || !IsTileOwner(t, old_owner)) continue;
+		if (!IsAirport(t)) c->infrastructure.station--;
+		SetTileOwner(t, OWNER_NONE);
+		MarkTileDirtyByTile(t);
+	}
+	st->owner = OWNER_NONE;
+	st->UpdateVirtCoord();
+	DirtyCompanyInfrastructureWindows(old_owner);
+	InvalidateWindowClassesData(WindowClass::StationList, 0);
+	SetWindowDirty(WindowClass::StationView, st->index);
+	return true;
+}
+
+bool IsMunicipalHangarTile(TileIndex tile)
+{
+	return IsValidTile(tile) && IsTileType(tile, TileType::Station) && IsHangarTile(tile) && IsTileOwner(tile, OWNER_NONE);
+}
+
+/**
  * Build a ready-made player-built airport: level its footprint, then build it piece by piece.
  * @param flags Operation to perform.
  * @param tile North corner of the footprint.
@@ -3251,9 +3304,20 @@ CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex ar
  */
 CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_t template_id)
 {
+	bool transposed = (template_id & AIRPORT_TEMPLATE_TRANSPOSED) != 0;
+	template_id &= ~AIRPORT_TEMPLATE_TRANSPOSED;
 	if (template_id >= to_underlying(AirportTemplate::End) || !IsValidTile(tile)) return CMD_ERROR;
 	uint w, h;
 	std::vector<AirportTemplateOp> ops = GetAirportTemplate(static_cast<AirportTemplate>(template_id), w, h);
+	if (transposed) {
+		/* Turned a quarter: swap x and y everywhere, and the one-way directions with them (NE <-> NW, SE <-> SW). */
+		std::swap(w, h);
+		for (AirportTemplateOp &op : ops) {
+			std::swap(op.x1, op.y1);
+			std::swap(op.x2, op.y2);
+			if ((op.piece & 0xFC) == AIRPORT_TEMPLATE_DIR_OP) op.piece = AIRPORT_TEMPLATE_DIR_OP | (3 - (op.piece & 3));
+		}
+	}
 	if (TileX(tile) + w >= Map::MaxX() || TileY(tile) + h >= Map::MaxY()) return CommandCost(STR_ERROR_TOO_CLOSE_TO_EDGE_OF_MAP);
 
 	CommandCost cost(ExpensesType::Construction);
@@ -3802,28 +3866,28 @@ bool SplitGroundSpriteForOverlay(const TileInfo *ti, SpriteID *ground, RailTrack
 		case SPR_MONO_TRACK_X:
 		case SPR_MGLV_TRACK_X:
 			snow_desert = false;
-			*overlay_offset = RailTrackOffset::X;
+			*overlay_offset = RTO_X;
 			break;
 
 		case SPR_RAIL_TRACK_Y:
 		case SPR_MONO_TRACK_Y:
 		case SPR_MGLV_TRACK_Y:
 			snow_desert = false;
-			*overlay_offset = RailTrackOffset::Y;
+			*overlay_offset = RTO_Y;
 			break;
 
 		case SPR_RAIL_TRACK_X_SNOW:
 		case SPR_MONO_TRACK_X_SNOW:
 		case SPR_MGLV_TRACK_X_SNOW:
 			snow_desert = true;
-			*overlay_offset = RailTrackOffset::X;
+			*overlay_offset = RTO_X;
 			break;
 
 		case SPR_RAIL_TRACK_Y_SNOW:
 		case SPR_MONO_TRACK_Y_SNOW:
 		case SPR_MGLV_TRACK_Y_SNOW:
 			snow_desert = true;
-			*overlay_offset = RailTrackOffset::Y;
+			*overlay_offset = RTO_Y;
 			break;
 
 		default:
@@ -3946,6 +4010,26 @@ static uint GetModularJetBridgeExtension(TileIndex gate)
 }
 
 /**
+ * Which jet bridge to draw at a gate: it reaches only as far as the door of the aircraft parked there, so
+ * it stops short for a regional jet and goes a little further for a narrowbody.
+ * @param gate The gate tile.
+ * @return The jet bridge sprite for a terminal to the NE; add the DiagDirection for the others.
+ */
+static SpriteID GetModularJetBridgeSprite(TileIndex gate)
+{
+	uint ext = GetModularJetBridgeExtension(gate);
+	if (ext == 0) return SPR_MODAIRPORT_JETWAY_SHORT;
+	uint cap = 0;
+	for (const Vehicle *v : VehiclesOnTile(gate)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		cap = v->cargo_cap + (v->Next() != nullptr ? v->Next()->cargo_cap : 0);
+		break;
+	}
+	if (cap < 100) return ext == 2 ? SPR_MODAIRPORT_JETWAY_SHORT + 4 : SPR_MODAIRPORT_JETWAY_SHORT; // Regional jet.
+	return ext == 2 ? SPR_MODAIRPORT_JETWAY_NARROW : SPR_MODAIRPORT_JETWAY_SHORT + 4; // Narrowbody.
+}
+
+/**
  * Is a widebody parked at this gate? It gets two jet bridges, to its front and second doors.
  * @param gate The gate tile.
  * @return \c true for a widebody at the gate.
@@ -4018,7 +4102,7 @@ static void DrawTile_Station(TileInfo *ti)
 				/* Only along the outside of the airport, not around every runway and taxiway inside it. */
 				if (Station::GetByTile(ti->tile)->airport.Contains(TileAddByDiagDir(ti->tile, d))) continue;
 				DrawTileSpriteSpan fence(PalSpriteID{0, PAL_NONE}, fences[to_underlying(d)]);
-				DrawRailTileSeq(ti, &fence, TransparencyOption::Buildings, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)));
+				DrawRailTileSeq(ti, &fence, TransparencyOption::Buildings, 0, 0, GetModularOwnerPalette(ti->tile));
 			}
 		}
 
@@ -4171,7 +4255,7 @@ static void DrawTile_Station(TileInfo *ti)
 							(GetAirportPiece(n) != AirportPiece::Terminal || GetTerminalStyle(n) == TerminalStyle::Terminal)) {
 						/* The jet bridge reaches out to an aircraft parked here, and is pulled in otherwise. */
 						/* Plain grey, not the company colour (which painted parts of it green, blue, ...). */
-						PalSpriteID jet{(SPR_MODAIRPORT_JETWAY_SHORT + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PALETTE_TO_GREY};
+						PalSpriteID jet{(GetModularJetBridgeSprite(ti->tile) + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PALETTE_TO_GREY};
 						if (IsModularWidebodyAtGate(ti->tile)) {
 							/* A widebody at the gate: two jet bridges, to its front door and its second door. */
 							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, PalSpriteID{SPR_MODAIRPORT_DOUBLE_JETWAY + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d), PAL_NONE});
@@ -4189,7 +4273,7 @@ static void DrawTile_Station(TileInfo *ti)
 		}
 		if (!seq.empty()) {
 			DrawTileSpriteSpan dts(PalSpriteID{0, PAL_NONE}, seq);
-			DrawRailTileSeq(ti, &dts, TransparencyOption::Buildings, 0, 0, GetCompanyPalette(GetTileOwner(ti->tile)));
+			DrawRailTileSeq(ti, &dts, TransparencyOption::Buildings, 0, 0, GetModularOwnerPalette(ti->tile));
 		}
 		DrawBridgeMiddle(ti, {});
 		return;
@@ -4894,7 +4978,6 @@ static void UpdateStationRating(Station *st)
 		if (ge->time_since_pickup == 255 && _settings_game.order.selectgoods) {
 			ge->status.Reset(GoodsEntry::State::Rating);
 			ge->last_speed = 0;
-			ge->GetOrCreateHistory().lost += ge->TotalCount();
 			TruncateCargo(cs, ge);
 			waiting_changed = true;
 			continue;
@@ -4970,7 +5053,6 @@ static void UpdateStationRating(Station *st)
 
 		{
 			int or_ = ge->rating; // old rating
-			uint old_waiting = waiting;
 
 			/* only modify rating in steps of -2, -1, 0, 1 or 2 */
 			ge->rating = rating = ClampTo<uint8_t>(or_ + Clamp(rating - or_, -2, 2));
@@ -5011,13 +5093,12 @@ static void UpdateStationRating(Station *st)
 
 			/* We can't truncate cargo that's already reserved for loading.
 			 * Thus StoredCount() here. */
-			if (waiting_changed && waiting < old_waiting) {
+			if (waiting_changed && waiting < ge->AvailableCount()) {
 				/* Feed back the exact own waiting cargo at this station for the
 				 * next rating calculation. */
 				ge->max_waiting_cargo = 0;
 
-				ge->GetOrCreateHistory().lost += old_waiting - waiting;
-				TruncateCargo(cs, ge, old_waiting - waiting);
+				TruncateCargo(cs, ge, ge->AvailableCount() - waiting);
 			} else {
 				/* If the average number per next hop is low, be more forgiving. */
 				ge->max_waiting_cargo = waiting_avg;
@@ -5253,16 +5334,6 @@ void OnTick_Station()
 			DeleteStaleLinks(Station::From(st));
 		};
 
-		if (Station::IsExpected(st) && (TimerGameTick::counter + st->index) % Ticks::DAY_TICKS == 0) {
-			for (GoodsEntry &ge : Station::From(st)->goods) {
-				ge.accumulated_rating += ge.rating;
-
-				if (ge.HasData()) {
-					ge.GetOrCreateHistory().accumulated_waiting += ge.GetData().cargo.TotalCount();
-				}
-			}
-		}
-
 		/* Spread out big-tick over STATION_ACCEPTANCE_TICKS ticks. */
 		if ((TimerGameTick::counter + st->index) % Ticks::STATION_ACCEPTANCE_TICKS == 0) {
 			/* Stop processing this station if it was deleted */
@@ -5278,53 +5349,13 @@ void OnTick_Station()
 	}
 }
 
-/**
- * Sum history for station cargo history.
- * @param history History to be summed.
- * @return The summed data.
- */
-template <>
-GoodsEntry::CargoHistory SumHistory(std::span<const GoodsEntry::CargoHistory> history)
-{
-	uint32_t accepted = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_accepted); });
-	uint32_t waiting = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_waiting); });
-	uint32_t supply = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_supply); });
-	uint32_t lost = std::accumulate(std::begin(history), std::end(history), 0, [](uint32_t r, const auto &h) { return r + RxDecompress(h.rx_lost); });
-	uint16_t rating = std::accumulate(std::begin(history), std::end(history), 0, [](uint16_t r, const auto &h) { return r + h.rating; });
-	auto count = std::size(history);
-	return {
-		.rx_accepted = RxCompress(ClampTo<uint32_t>(accepted / count)),
-		.rx_waiting = RxCompress(ClampTo<uint32_t>(waiting / count)),
-		.rx_supply = RxCompress(ClampTo<uint32_t>(supply / count)),
-		.rx_lost = RxCompress(ClampTo<uint32_t>(lost / count)),
-		.rating = ClampTo<uint8_t>(rating / count),
-	};
-}
-
 /** Economy monthly loop for stations. */
 static const IntervalTimer<TimerGameEconomy> _economy_stations_monthly({TimerGameEconomy::Trigger::Month, TimerGameEconomy::Priority::Station}, [](auto)
 {
 	for (Station *st : Station::Iterate()) {
-		UpdateValidHistory(st->valid_cargo_history, HISTORY_YEAR, TimerGameEconomy::month);
-
 		for (GoodsEntry &ge : st->goods) {
 			ge.status.Set(GoodsEntry::State::LastMonth, ge.status.Test(GoodsEntry::State::CurrentMonth));
 			ge.status.Reset(GoodsEntry::State::CurrentMonth);
-
-			if (ge.HasRating() || ge.HasHistory()) {
-				auto &stats = ge.GetOrCreateHistory();
-				stats.history[THIS_MONTH].rx_waiting = RxCompress(GetAndResetAccumulatedAverage<uint32_t>(stats.accumulated_waiting));
-				stats.history[THIS_MONTH].rx_supply = RxCompress(stats.supply);
-				stats.history[THIS_MONTH].rx_lost = RxCompress(stats.lost);
-				stats.history[THIS_MONTH].rx_accepted = RxCompress(stats.accepted);
-				stats.history[THIS_MONTH].rating = ToPercent8(GetAndResetAccumulatedAverage<uint8_t>(ge.accumulated_rating));
-
-				RotateHistory(stats.history, st->valid_cargo_history, HISTORY_YEAR, TimerGameEconomy::month);
-
-				stats.supply = 0;
-				stats.lost = 0;
-				stats.accepted = 0;
-			}
 		}
 	}
 });
@@ -5363,9 +5394,6 @@ static uint UpdateStationWaiting(Station *st, CargoType cargo, uint amount, Sour
 	amount >>= 8;
 	/* No new "real" cargo item yet. */
 	if (amount == 0) return 0;
-
-	/* Track amount supplied to the station. */
-	ge.GetOrCreateHistory().supply += amount;
 
 	StationID next = ge.GetVia(st->index);
 	ge.GetOrCreateData().cargo.Append(CargoPacket::Create(st->index, amount, source), next);

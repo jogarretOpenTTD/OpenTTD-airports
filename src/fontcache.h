@@ -119,7 +119,7 @@ public:
 	 */
 	virtual const void *GetOSHandle()
 	{
-		NOT_REACHED();
+		return nullptr;
 	}
 
 	/**

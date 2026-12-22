@@ -664,7 +664,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Afficher/Cacher
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Livré
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Afficher/Cacher le graphique des marchandises livrées à cette ville
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Afficher le détail de l'évaluation de la performance
 
 # Graph key window
@@ -1626,7 +1625,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Chosir la haute
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Densité des industries{NBSP}: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Définit combien d'industries doivent être générée et quel niveau doit être maintenu pendant la partie
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Distance maximum depuis les bords pour les industries pétrolières{NBSP}: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Limite de distance par rapport au bord de la carte où les raffineries et les plateformes pétrolières peuvent être construites. Sur les cartes d'îles cela assure qu'elles sont près de la côte. Sur les cartes plus large que 256 tuiles, cette valeur est mise à l'échelle
 
@@ -1951,8 +1949,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Afficher un jou
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Ouvertures d'industries{NBSP}: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Afficher un journal quand une industrie ouvre
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Fermetures d'industries{NBSP}: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Afficher un journal quand une industrie ferme
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Changements économiques{NBSP}: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Afficher un journal au sujet des changements globaux de l'économie
@@ -3934,7 +3932,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Afficher
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Cargaison reçue par mois et qualité du service{NBSP}:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Cargaison reçue par minute et qualité du service{NBSP}:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Regrouper par
 STR_STATION_VIEW_WAITING_STATION                                :Station{NBSP}: En attente

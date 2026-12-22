@@ -39,6 +39,8 @@
 
 #include "table/strings.h"
 
+#include "modular_airport.h"
+
 #include "safeguards.h"
 
 /*
@@ -150,7 +152,7 @@ static void TrainDepotMoveVehicle(const Vehicle *wagon, VehicleID sel, const Veh
 
 	if (wagon == v) return;
 
-	Command<Commands::MoveRailVehicle>::Post(STR_ERROR_CAN_T_MOVE_VEHICLE, v->tile, v->index, wagon == nullptr ? VehicleID::Invalid() : wagon->index, IsCtrlPressed());
+	Command<Commands::MoveRailVehicle>::Post(STR_ERROR_CAN_T_MOVE_VEHICLE, v->tile, v->index, wagon == nullptr ? VehicleID::Invalid() : wagon->index, _ctrl_pressed);
 }
 
 static VehicleTypeIndexArray<VehicleCellSize> _base_block_sizes_depot; ///< Cell size for vehicle images in the depot view.
@@ -300,7 +302,7 @@ struct DepotWindow : Window {
 		this->SetupWidgetData(type);
 		this->FinishInitNested(tile);
 
-		this->owner = GetTileOwner(tile);
+		this->owner = IsMunicipalHangarTile(tile) ? _local_company : GetTileOwner(tile);
 		OrderBackup::Reset();
 	}
 
@@ -601,7 +603,7 @@ struct DepotWindow : Window {
 				} else if (v != nullptr) {
 					SetObjectToPlaceWnd(SPR_CURSOR_MOUSE, PAL_NONE, HT_DRAG, this);
 					SetMouseCursorVehicle(v, EngineImageType::InDepot);
-					_cursor.vehchain = IsCtrlPressed();
+					_cursor.vehchain = _ctrl_pressed;
 
 					this->sel = v->index;
 					this->SetDirty();
@@ -688,9 +690,6 @@ struct DepotWindow : Window {
 	{
 		this->cell_size = GetVehicleImageCellSize(this->type, EngineImageType::InDepot);
 		this->flag_size = maxdim(GetScaledSpriteSize(SPR_FLAG_VEH_STOPPED), GetScaledSpriteSize(SPR_FLAG_VEH_RUNNING));
-		if (this->hscroll != nullptr) {
-			this->hscroll->SetStepSize(GetCharacterHeight(FontSize::Normal)); // Speed up horizontal scrollbar
-		}
 	}
 
 	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
@@ -790,7 +789,7 @@ struct DepotWindow : Window {
 
 		/* Setup disabled buttons. */
 		TileIndex tile(this->window_number);
-		this->SetWidgetsDisabledState(!IsTileOwner(tile, _local_company),
+		this->SetWidgetsDisabledState(!IsTileOwner(tile, _local_company) && !IsMunicipalHangarTile(tile),
 			WID_D_STOP_ALL,
 			WID_D_START_ALL,
 			WID_D_SELL,
@@ -834,7 +833,7 @@ struct DepotWindow : Window {
 				break;
 
 			case WID_D_LOCATION:
-				if (IsCtrlPressed()) {
+				if (_ctrl_pressed) {
 					ShowExtraViewportWindow(TileIndex(this->window_number));
 				} else {
 					ScrollMainWindowToTile(TileIndex(this->window_number));
@@ -866,7 +865,7 @@ struct DepotWindow : Window {
 				break;
 
 			case WID_D_VEHICLE_LIST:
-				ShowVehicleListWindow(GetTileOwner(this->window_number), this->type, TileIndex(this->window_number));
+				ShowVehicleListWindow(this->owner, this->type, TileIndex(this->window_number));
 				break;
 
 			case WID_D_AUTOREPLACE:
@@ -895,7 +894,7 @@ struct DepotWindow : Window {
 		CargoArray capacity{}, loaded{};
 
 		/* Display info for single (articulated) vehicle, or for whole chain starting with selected vehicle */
-		bool whole_chain = (this->type == VehicleType::Train && IsCtrlPressed());
+		bool whole_chain = (this->type == VehicleType::Train && _ctrl_pressed);
 
 		/* loop through vehicle chain and collect cargoes */
 		uint num = 0;
@@ -940,7 +939,7 @@ struct DepotWindow : Window {
 	 */
 	bool OnVehicleSelect(const Vehicle *v) override
 	{
-		if (IsCtrlPressed()) {
+		if (_ctrl_pressed) {
 			/* Share-clone, do not open new viewport, and keep tool active */
 			Command<Commands::CloneVehicle>::Post(STR_ERROR_CAN_T_BUY_TRAIN + to_underlying(v->type), TileIndex(this->window_number), v->index, true);
 		} else {
@@ -963,10 +962,14 @@ struct DepotWindow : Window {
 	 */
 	bool OnVehicleSelect(VehicleList::const_iterator begin, VehicleList::const_iterator end) override
 	{
-		if (!IsCtrlPressed()) {
+		if (!_ctrl_pressed) {
 			/* If CTRL is not pressed: If all the vehicles in this list have the same orders, then copy orders */
-			if (AllEqual(begin, end, VehiclesHaveSameEngineList)) {
-				if (AllEqual(begin, end, VehiclesHaveSameOrderList)) {
+			if (AllEqual(begin, end, [](const Vehicle *v1, const Vehicle *v2) {
+				return VehiclesHaveSameEngineList(v1, v2);
+			})) {
+				if (AllEqual(begin, end, [](const Vehicle *v1, const Vehicle *v2) {
+					return VehiclesHaveSameOrderList(v1, v2);
+				})) {
 					OnVehicleSelect(*begin);
 				} else {
 					ShowErrorMessage(GetEncodedString(STR_ERROR_CAN_T_BUY_TRAIN + to_underlying((*begin)->type)),
@@ -978,8 +981,12 @@ struct DepotWindow : Window {
 			}
 		} else {
 			/* If CTRL is pressed: If all the vehicles in this list share orders, then copy orders */
-			if (AllEqual(begin, end, VehiclesHaveSameEngineList)) {
-				if (AllEqual(begin, end, VehiclesHaveSameSharedOrderList)) {
+			if (AllEqual(begin, end, [](const Vehicle *v1, const Vehicle *v2) {
+				return VehiclesHaveSameEngineList(v1, v2);
+			})) {
+				if (AllEqual(begin, end, [](const Vehicle *v1, const Vehicle *v2) {
+					return v1->FirstShared() == v2->FirstShared();
+				})) {
 					OnVehicleSelect(*begin);
 				} else {
 					ShowErrorMessage(GetEncodedString(STR_ERROR_CAN_T_BUY_TRAIN + to_underlying((*begin)->type)),
@@ -1081,7 +1088,7 @@ struct DepotWindow : Window {
 
 				if (this->type == VehicleType::Train) {
 					if (result.action == DepotGUIAction::DragVehicle && sel != VehicleID::Invalid()) {
-						if (result.wagon != nullptr && result.wagon->index == sel && IsCtrlPressed()) {
+						if (result.wagon != nullptr && result.wagon->index == sel && _ctrl_pressed) {
 							Command<Commands::ReverseTrainDirection>::Post(STR_ERROR_CAN_T_REVERSE_DIRECTION_RAIL_VEHICLE, Vehicle::Get(sel)->tile, Vehicle::Get(sel)->index, true);
 						} else if (result.wagon == nullptr || result.wagon->index != sel) {
 							this->vehicle_over = VehicleID::Invalid();
@@ -1106,7 +1113,7 @@ struct DepotWindow : Window {
 				this->sel = VehicleID::Invalid();
 				this->SetDirty();
 
-				bool sell_cmd = (v->type == VehicleType::Train && (widget == WID_D_SELL_CHAIN || IsCtrlPressed()));
+				bool sell_cmd = (v->type == VehicleType::Train && (widget == WID_D_SELL_CHAIN || _ctrl_pressed));
 				Command<Commands::SellVehicle>::Post(GetCmdSellVehMsg(v->type), v->tile, v->index, sell_cmd, true, ClientID::Invalid);
 				break;
 			}
@@ -1146,7 +1153,7 @@ struct DepotWindow : Window {
 	EventState OnCTRLStateChange() override
 	{
 		if (this->sel != VehicleID::Invalid()) {
-			_cursor.vehchain = IsCtrlPressed();
+			_cursor.vehchain = _ctrl_pressed;
 			this->SetWidgetDirty(WID_D_MATRIX);
 			return EventState::Handled;
 		}

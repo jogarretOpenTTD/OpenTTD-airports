@@ -26,6 +26,8 @@ Sprites (order matters, see SPR_MODAIRPORT_* in table/sprites.h):
   94-95 fire truck, along X, Y
   96    de-icing pad markings
   97-98 de-icing truck, along X, Y
+  ...   (see the comments at each block below)
+  338-341 jet bridge docked at a narrowbody, NE, SE, SW, NW
 
 Usage: python3 make_airports_grf.py <aao_sprites.pkl> <palettes.h> <out.grf> <fao_sprites.pkl>
 (fao_sprites.pkl: grf1sheet.py run on Fake Airport Objects 0.1, with its pickle output.)
@@ -1027,6 +1029,12 @@ while k <= 1.2:
     k += 0.4
 sprites.append((W, H, XO, YO, bytes(b)))
 
+
+
+# 338-341 jet bridge docked at a narrowbody's door (shorter reach than the old full dock), NE, SE, SW, NW.
+for k, idx in enumerate([30, 31, 32, 33]):
+    sprites.append(cut_jetway(aao[idx], JET_VECS[k], 0.45))
+assert len(sprites) == 342, len(sprites)
 
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""

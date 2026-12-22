@@ -654,7 +654,6 @@ STR_GRAPH_TOWN_CARGO_CAPTION                                    :{WHITE}{TOWN} �
 STR_GRAPH_TOWN_RANGE_PRODUCED                                   :Angebot
 STR_GRAPH_TOWN_RANGE_TRANSPORTED                                :Transportiert
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Zeige detailierte Leistungsaufschlüsselung
 
 # Graph key window
@@ -1607,7 +1606,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Höhe der Hüge
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Industriedichte: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Wähle wieviele Industrien generiert werden sollen und welche Anzahl während des Spiels angestrebt wird zu erhalten
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Maximalabstand vom Kartenrand für Ölraffinerien: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Begrenzen, für wie weit von der Kartengrenze Ölraffinerien und Ölbohrinseln gebaut werden können. Auf Inselkarten stellt dies sicher, dass sie sich nahe der Küste befinden. Auf Karten, die größer als 256 Kacheln sind, wird dieser Wert hochskaliert
 
@@ -1919,8 +1917,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Zeitung anzeige
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Eröffnung von Industrien: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Zeitung anzeigen, wenn Industrien eröffnen
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Schließung von Industrien: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Zeitung anzeigen, wenn Industrien schließen
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Änderungen der Wirtschaftslage: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Zeitung bei Änderungen der globalen Konjunktur anzeigen
@@ -3873,7 +3871,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Stations
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Versorgung pro Monat und lokale Bewertung
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Versorgung pro Minute und lokale Bewertung:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Gruppieren nach
 STR_STATION_VIEW_WAITING_STATION                                :Station: Wartend

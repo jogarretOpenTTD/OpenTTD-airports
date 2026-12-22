@@ -750,16 +750,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Zobrazit nebo s
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Doručeno
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Zobrazit nebo skrýt graf nákladu dopraveného do tohoto města
 
-STR_GRAPH_STATION_CAPTION                                       :{WHITE}{STATION} - historie nákladu
-STR_GRAPH_STATION_RANGE_ACCEPTED                                :Přijímáno
-STR_GRAPH_STATION_RANGE_ACCEPTED_TOOLTIP                        :Zobrazit nebo skrýt graf nákladu přijímaného touto stanicí
-STR_GRAPH_STATION_RANGE_WAITING                                 :Čeká
-STR_GRAPH_STATION_RANGE_WAITING_TOOLTIP                         :Zobrazit nebo skrýt graf nákladu čekajícího v této stanici
-STR_GRAPH_STATION_RANGE_SUPPLY                                  :Nabídka
-STR_GRAPH_STATION_RANGE_SUPPLY_TOOLTIP                          :Zobrazit nebo skrýt graf nákladu poskytovaného touto stanicí
-STR_GRAPH_STATION_RANGE_LOST                                    :Ztraceno
-STR_GRAPH_STATION_RANGE_LOST_TOOLTIP                            :Zobrazit nebo skrýt graf nákladu ztraceného v této stanici
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Zobrazit podrobné hodnocení výkonu
 
 # Graph key window
@@ -1187,7 +1177,7 @@ STR_GAME_OPTIONS_VIDEO_DRIVER_INFO                              :Aktuální ovla
 STR_GAME_OPTIONS_INTERFACE                                      :Rozhraní
 
 STR_GAME_OPTIONS_GUI_SCALE_FRAME                                :Velikost uživatelského rozhraní
-STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Přetažením posuvníku změníš velikost rozhraní. Rozsah je omezen velikostí okna. Drž Ctrl pro plynulé přizpůsobení
+STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Přetažením posuvníku změníš velikost rozhraní. Drž Ctrl pro plynulé přizpůsobení
 STR_GAME_OPTIONS_GUI_SCALE_AUTO                                 :Automaticky detekovat velikost
 STR_GAME_OPTIONS_GUI_SCALE_AUTO_TOOLTIP                         :Zaškrtni pro automatické nastavení velikosti uživatelského rozhraní
 
@@ -1721,9 +1711,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Zvol výšku ho
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Množství průmyslu: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Nastavuje množství průmyslu, které bude nyní vytvořeno a udržováno v průběhu hry
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :Generovat pouze primární průmysl: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :Když je tato funkce povolena, bude během generování mapy a během hry vytvářen pouze primární průmysl.
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Maximální vzdálenost ropného průmyslu od okraje mapy: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Omezení, jak daleko od okrajů mapy mohou být postaveny rafinerie a ropné vrty. Je-li při okraji mapy voda, toto omezení zajišťuje, že se rafinerie a ropné vrty vyskytují poblíž pobřeží. Na mapách větších než 256 polí je toto omezení úměrně přizpůsobeno.
 
@@ -2048,14 +2035,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Zobrazovat novi
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Otevírání průmyslu: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Zobrazovat noviny o otevírání průmyslu
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :Uzavírání průmyslu obsluhovaného společností: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :Zobrazovat noviny o uzavření průmyslu, který je obsluhován společností
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :Uzavírání průmyslu obsluhovaného soupeřem/soupeři: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :Zobrazovat noviny o uzavření průmyslu, který je obsluhován konkurencí
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :Uzavírání průmyslu který není obsluhován žádnou společností: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :Zobrazovat noviny o uzavření průmyslu, který není nikým obsluhován
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Zavírání průmyslu: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Zobrazovat noviny o uzavírání průmyslu
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Změny v ekonomice: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Zobrazovat noviny o globálních změnách v ekonomice
@@ -4046,9 +4027,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Ukázat 
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Dodávka za měsíc a místní hodnocení:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Dodávka za minutu a místní hodnocení:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
-STR_STATION_VIEW_GRAPH                                          :Graf
-STR_STATION_VIEW_GRAPH_TOOLTIP                                  :Zobraz graf historie nákladu stanice
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Seskupit podle
 STR_STATION_VIEW_WAITING_STATION                                :Stanice: Čekající

@@ -327,9 +327,8 @@ static uint32_t ConvertAllegroKeyIntoMy(char32_t *character)
 	return key;
 }
 
-static const uint LEFT_BUTTON = 0;
+static const uint LEFT_BUTTON  = 0;
 static const uint RIGHT_BUTTON = 1;
-static const uint MIDDLE_BUTTON = 2;
 
 bool VideoDriver_Allegro::PollEvent()
 {
@@ -352,17 +351,12 @@ bool VideoDriver_Allegro::PollEvent()
 				}
 				switch (button) {
 					case LEFT_BUTTON:
-						_input_pressed.Set(ControlInput::Left);
+						_left_button_down = true;
 						break;
 
 					case RIGHT_BUTTON:
-						_input_pressed.Set(ControlInput::Right);
-						_input_clicked.Set(ControlInput::Right);
-						break;
-
-					case MIDDLE_BUTTON:
-						_input_pressed.Set(ControlInput::Middle);
-						_input_clicked.Set(ControlInput::Middle);
+						_right_button_down = true;
+						_right_button_clicked = true;
 						break;
 
 					default:
@@ -372,15 +366,14 @@ bool VideoDriver_Allegro::PollEvent()
 			} else {
 				/* Released mouse button */
 				if (_rightclick_emulate) {
-					_input_pressed.Reset({ControlInput::Left, ControlInput::Right});
-					_input_clicked.Reset(ControlInput::Left);
+					_right_button_down = false;
+					_left_button_down = false;
+					_left_button_clicked = false;
 				} else if (button == LEFT_BUTTON) {
-					_input_pressed.Reset(ControlInput::Left);
-					_input_clicked.Reset(ControlInput::Left);
+					_left_button_down = false;
+					_left_button_clicked = false;
 				} else if (button == RIGHT_BUTTON) {
-					_input_pressed.Reset(ControlInput::Right);
-				} else if (button == MIDDLE_BUTTON) {
-					_input_pressed.Reset(ControlInput::Middle);
+					_right_button_down = false;
 				}
 			}
 		}
@@ -467,10 +460,10 @@ void VideoDriver_Allegro::Stop()
 
 void VideoDriver_Allegro::InputLoop()
 {
-	bool old_ctrl_pressed = IsCtrlPressed();
+	bool old_ctrl_pressed = _ctrl_pressed;
 
-	_input_pressed.Set(ControlInput::Ctrl, (key_shifts & KB_CTRL_FLAG) != 0);
-	_input_pressed.Set(ControlInput::Shift, (key_shifts & KB_SHIFT_FLAG) != 0);
+	_ctrl_pressed  = !!(key_shifts & KB_CTRL_FLAG);
+	_shift_pressed = !!(key_shifts & KB_SHIFT_FLAG);
 
 	/* Speedup when pressing tab, except when using ALT+TAB
 	 * to switch to another application. */
@@ -482,7 +475,7 @@ void VideoDriver_Allegro::InputLoop()
 	_dirkeys.Set(DirectionKey::Right, key[KEY_RIGHT]);
 	_dirkeys.Set(DirectionKey::Down, key[KEY_DOWN]);
 
-	if (old_ctrl_pressed != IsCtrlPressed()) HandleCtrlChanged();
+	if (old_ctrl_pressed != _ctrl_pressed) HandleCtrlChanged();
 }
 
 void VideoDriver_Allegro::MainLoop()

@@ -955,7 +955,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Уключыц�
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Дастаўлена
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Уключыць/выключыць адлюстраваньне грузу дастаўленага ў гэты горад на ґрафіку
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Паказаць складнікі рэйтынґу
 
 # Graph key window
@@ -1887,7 +1886,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Азначце 
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Колькасць прадпрыемстваў: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Выберыце, колькі прадпрыемстваў ствараць напачатку і на якім узроўні падтрымліваць іх колькасць падчас гульні.
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Макс. адлегласьць ад краю мапы да прадпрыемстваў нафтавае індустрыі: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Гэта наладка абмяжоўвае адлегласьць ад краю мапы да нафтавых платформаў і нафтаперапрацоўчых заводаў. Такім чынам, на краях мапы, якія сканчаюцца вадою, яны будуць будавацца ля берага. На мапах памерам больш 256 гэта значэньне будзе адпаведна павялічана.
 
@@ -2196,8 +2194,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Паказва�
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Адкрыцьцё новых прадпрыемстваў: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Паказаць ґазэту, калі адкрываецца новае прадпрыемства
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Закрыцьцё прадпрыемстваў: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Паказаць ґазэту, калі нейкае прадпрыемства закрываецца
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Зьмены ў эканоміцы: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Паказваць ґазэты аб глабальных зьменах ў эканоміцы
@@ -4064,7 +4062,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Пака
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Прыход за месяц і рэйтынг:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Прыход за хвіліну і рэйтынг:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Групаваць
 STR_STATION_VIEW_WAITING_STATION                                :па станцыі (якія чакаюць)

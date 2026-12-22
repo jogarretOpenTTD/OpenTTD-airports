@@ -1,5 +1,40 @@
 ## 16.x
 
+### 16.0 (2026-12-19)
+
+- Fix #16282: Potential out-of-bounds access after NewGRFs changed mid-game (#16283)
+- Fix: Make "prefer team chat" strings more accurate (#16164)
+
+### 16.0-RC3 (2026-12-08)
+
+- Fix #16257: Update OpenTTD TTF fonts to v0.9.2 (#16258)
+- Fix #16248: [Script] Handle ScriptCompany::COMPANY_SPECTATOR in ScriptCompany::ResolveCompanyID (#16249)
+- Fix: [D3D11] Some colours were rendered as black (#16247)
+- Fix: Incorrect tooltip for town cargo scale selection (#16238)
+- Fix: [Windows] Ensure screen resolution is restored correctly when quiting OpenTTD in fullscreen mode (#16237)
+- Fix: Handle spaces in scheduled script filenames (#16236)
+- Fix: Ignore files with non digit characters between prefix and extension when numbering autosaves (#16207)
+
+### 16.0-RC2 (2026-11-30)
+
+- Feature: D3D11 video driver (#16007⁠, #16136, #16188, #16229)
+- Change: Update OpenTTD TTF fonts to v0.9.1 (#16151)
+- Fix #16191: [Allegro] Disable system cursor when custom cursor is shown (#16193)
+- Fix #16190: Limit number of house accepted cargo types in cargo chain window (#16192)
+- Fix: [NewGRF] Make vehicle's motion_counter decrease when travelling backwards, making animations run backwards (#15555)
+- Fix #16217: Reword incorrect NewGRF debug text (#16218)
+- Fix: Windows being too narrow to show long negative numbers (#16209, #16215)
+- Fix: Render compressed Markdown files in the text viewer (#16195)
+- Fix: Make file extensions checks case insensitive (#16198)
+- Fix #16178: [NewGRF] Game may crash with invalid airport layouts (#16180)
+- Fix #16173: Scroll text in train details totals tab properly (#16177)
+- Fix #16166: Integer overflow of content download bytes (#16168)
+- Fix: Sound too quiet with viewport zoomed out to max (#16157)
+- Fix: Missing click/beep when toggling town/station coverage (#16158)
+- Fix #16148: Ignore initial Map height limit setting when using a heightmap (#16150)
+- Fix #16148: Prevent out-of-bounds access to smallmap heightmap colours (#16149)
+- Fix #16135: Don't close dropdown menu when raising on-screen keyboard (#16138)
+
 ### 16.0-RC1 (2026-10-31)
 
 - Change: Update OpenTTD TTF fonts to v0.9 (#16106)

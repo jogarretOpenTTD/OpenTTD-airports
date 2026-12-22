@@ -154,7 +154,7 @@ static StationID FindNearestHangar(const Aircraft *v)
 	}
 
 	for (const Station *st : Station::Iterate()) {
-		if (st->owner != v->owner || !st->facilities.Test(StationFacility::Airport) || !st->airport.HasHangar()) continue;
+		if ((st->owner != v->owner && st->owner != OWNER_NONE) || !st->facilities.Test(StationFacility::Airport) || !st->airport.HasHangar()) continue;
 
 		const AirportFTAClass *afc = st->airport.GetFTA();
 
@@ -1422,13 +1422,7 @@ static void MaybeCrashAirplane(Aircraft *v)
 	/* Crash the airplane. Remove all goods stored at the station. */
 	for (GoodsEntry &ge : st->goods) {
 		ge.rating = 1;
-		if (!ge.HasData()) continue;
-
-		auto &cargo = ge.GetData().cargo;
-		if (cargo.TotalCount() == 0) continue;
-
-		ge.GetOrCreateHistory().lost += cargo.TotalCount();
-		cargo.Truncate();
+		if (ge.HasData()) ge.GetData().cargo.Truncate();
 	}
 
 	CrashAirplane(v);
@@ -2254,6 +2248,7 @@ ModularAirportStats GetModularAirportStats(StationID st)
 static void SetModularPhase(Aircraft *v, ModularPhase phase)
 {
 	if (phase != ModularPhase::TaxiOut) v->modular_ready_tick = 0;
+	if (to_underlying(phase) != v->modular_phase) v->modular_gate_ready = 0;
 	/* A new task starts with a clean slate: time spent in a hangar or at a gate isn't time stuck in traffic. */
 	if (to_underlying(phase) != v->modular_phase) {
 		v->modular_wait = 0;
@@ -4335,26 +4330,52 @@ static bool MoveModularDepartureToHoldingPad(Aircraft *v, const Station *st)
 	return true;
 }
 
-bool ModularAircraftHoldsAtGate(const Aircraft *v)
+/**
+ * Is another aircraft at this airport ready to leave its gate, and waiting for room on the taxiways for longer?
+ * Gates are let go first come, first served, so nobody waits for ever behind luckier aircraft.
+ * @param v The aircraft asking.
+ * @param st Its airport.
+ * @return True if v has to let another go first.
+ */
+static bool IsModularGateQueueAhead(const Aircraft *v, const Station *st)
+{
+	if (v->modular_gate_ready == 0) return true; // Not in the queue yet: join it first.
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (a == v || !a->IsNormalAircraft() || a->modular_gate_ready == 0 || a->targetairport != st->index) continue;
+		if (a->modular_phase != to_underlying(ModularPhase::AtGate)) continue;
+		if (a->modular_gate_ready < v->modular_gate_ready || (a->modular_gate_ready == v->modular_gate_ready && a->index < v->index)) return true;
+	}
+	return false;
+}
+
+/**
+ * Does an aircraft at a gate of a player-built airport have to stay there for now?
+ * @param v The aircraft.
+ * @param query Only ask (for windows): change nothing.
+ * @return True while the turnaround isn't finished, or it waits for a departure wave or room on the taxiways.
+ */
+bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query)
 {
 	if (v->modular_phase != to_underlying(ModularPhase::AtGate)) return false;
 	if (v->modular_hold != 0) return true;
 	const Station *st = Station::GetIfValid(v->targetairport);
 	if (st == nullptr || !st->airport.modular) return false;
-	/* Departure metering, like real hubs: when the lines to the runways are long, wait at the gate rather
-	 * than block the taxiways. */
+	Aircraft *w = const_cast<Aircraft *>(v);
 	/* At a hub, wait for the next departure wave (a few aircraft come and go any time). */
 	if (st->airport.modular_hub != 0 && !v->modular_wave_released && v->index.base() % MODULAR_BANK_FREE_ONE_IN != 0 && !IsModularFreighter(v)) {
-		if (!IsModularDepartureWave(st)) return !MoveModularDepartureToHoldingPad(const_cast<Aircraft *>(v), st);
-		const_cast<Aircraft *>(v)->modular_wave_released = true; // Released by this wave, even if it has to wait below.
+		if (!IsModularDepartureWave(st)) return query || !MoveModularDepartureToHoldingPad(w, st);
+		if (!query) w->modular_wave_released = true; // Released by this wave, even if it has to wait below.
 	}
 	/* Departure metering, like real hubs: when the lines to the runways are long, wait at the gate rather
-	 * than block the taxiways. */
+	 * than block the taxiways. The aircraft ready longest goes first, and nobody waits longer than a few days. */
 	if (MODULAR_DEPARTURE_METERING) {
+		if (query) return v->modular_gate_ready != 0;
+		if (v->modular_gate_ready == 0) w->modular_gate_ready = std::max<uint64_t>(1, TimerGameTick::counter);
 		ModularTraffic &tr = GetModularTraffic(st);
-		if (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY) {
+		bool long_enough = TimerGameTick::counter - v->modular_gate_ready > MODULAR_HOLD_MAX_DAYS * Ticks::DAY_TICKS;
+		if (!long_enough && (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY || IsModularGateQueueAhead(v, st))) {
 			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: metering, {} taxiing out", v->unitnumber, tr.taxi_out);
-			return !MoveModularDepartureToHoldingPad(const_cast<Aircraft *>(v), st);
+			return !MoveModularDepartureToHoldingPad(w, st);
 		}
 		tr.taxi_out++; // This one goes now: count it, so a whole wave isn't let go in the same tick.
 	}
@@ -4404,6 +4425,7 @@ struct ModularFireTruck {
 	State state = State::Out;
 	uint64_t since = 0;
 	uint8_t slot = 0; ///< Which truck of the pair: the second keeps a tile further back.
+	TileIndex chased = INVALID_TILE; ///< Tile of the aircraft it follows, when the route was last planned.
 };
 static std::vector<ModularFireTruck> _modular_fire_trucks;
 
@@ -4444,38 +4466,68 @@ static void RouteModularFireTruck(ModularFireTruck &truck, const Station *st, Ti
 }
 
 /**
- * Move a fire truck one tick along its route.
+ * Plan a new route for a fire truck that is already moving, without turning back: it first finishes the step
+ * to the tile it is driving to.
  * @param truck The truck.
+ * @param st The airport.
+ * @param goal Where to drive to.
+ */
+static void ReplanModularFireTruck(ModularFireTruck &truck, const Station *st, TileIndex goal)
+{
+	if (truck.next >= truck.route.size()) {
+		RouteModularFireTruck(truck, st, goal);
+		return;
+	}
+	TileIndex step = truck.route[truck.next];
+	std::vector<TileIndex> route{step};
+	if (step != goal) {
+		std::vector<TileIndex> rest = PlanModularRoute(st, step, goal);
+		route.insert(route.end(), rest.begin(), rest.end());
+	}
+	truck.route = std::move(route);
+	truck.next = 0;
+}
+
+/**
+ * Move a fire truck one tick along its route, a pixel at a time so it turns corners without losing pace.
+ * @param truck The truck.
+ * @param speed Pixels per tick.
+ * @param stop_short Stop at a tile centre while this many tiles or fewer of the route are left (to keep back).
  * @return \c true when it has reached the end of its route.
  */
-static bool MoveModularFireTruck(ModularFireTruck &truck)
+static bool MoveModularFireTruck(ModularFireTruck &truck, int speed, size_t stop_short = 0)
 {
-	if (truck.next >= truck.route.size()) return true;
-	TileIndex goal = truck.route[truck.next];
-	int gx = TileX(goal) * TILE_SIZE + TILE_SIZE / 2;
-	int gy = TileY(goal) * TILE_SIZE + TILE_SIZE / 2;
-	TileIndex before = TileVirtXY(truck.x, truck.y);
-	int dx = Clamp(gx - truck.x, -MODULAR_FIRE_TRUCK_SPEED, MODULAR_FIRE_TRUCK_SPEED);
-	int dy = Clamp(gy - truck.y, -MODULAR_FIRE_TRUCK_SPEED, MODULAR_FIRE_TRUCK_SPEED);
-	if (dx != 0) {
-		truck.x += dx;
-		truck.along_x = true;
-		truck.positive = dx > 0;
-	} else if (dy != 0) {
-		truck.y += dy;
-		truck.along_x = false;
-		truck.positive = dy > 0;
+	int ox = truck.x, oy = truck.y;
+	for (int step = 0; step < speed; step++) {
+		if (truck.next >= truck.route.size()) break;
+		bool centred = truck.x % TILE_SIZE == TILE_SIZE / 2 && truck.y % TILE_SIZE == TILE_SIZE / 2;
+		if (centred && truck.route.size() - truck.next <= stop_short) break;
+		TileIndex goal = truck.route[truck.next];
+		int gx = TileX(goal) * TILE_SIZE + TILE_SIZE / 2;
+		int gy = TileY(goal) * TILE_SIZE + TILE_SIZE / 2;
+		if (truck.x != gx) {
+			int d = truck.x < gx ? 1 : -1;
+			truck.x += d;
+			truck.along_x = true;
+			truck.positive = d > 0;
+		} else if (truck.y != gy) {
+			int d = truck.y < gy ? 1 : -1;
+			truck.y += d;
+			truck.along_x = false;
+			truck.positive = d > 0;
+		}
+		if (truck.x == gx && truck.y == gy) truck.next++;
 	}
-	/* Redraw the screen around the truck, before and after the step, not just its tile: the sprite reaches
-	 * over the neighbouring tiles, and redrawing only part of it made the trucks look jerky. */
-	auto dirty = [](int x, int y) {
-		Point pt = RemapCoords(x, y, GetSlopePixelZ(x, y));
-		MarkAllViewportsDirty(pt.x - 32, pt.y - 32, pt.x + 32, pt.y + 24);
-	};
-	dirty(truck.x - dx, truck.y - dy);
-	dirty(truck.x, truck.y);
-	(void)before;
-	if (truck.x == gx && truck.y == gy) truck.next++;
+	if (truck.x != ox || truck.y != oy) {
+		/* Redraw the screen around the truck, before and after the step, not just its tile: the sprite reaches
+		 * over the neighbouring tiles, and redrawing only part of it made the trucks look jerky. */
+		auto dirty = [](int x, int y) {
+			Point pt = RemapCoords(x, y, GetSlopePixelZ(x, y));
+			MarkAllViewportsDirty(pt.x - 32, pt.y - 32, pt.x + 32, pt.y + 24);
+		};
+		dirty(ox, oy);
+		dirty(truck.x, truck.y);
+	}
 	return truck.next >= truck.route.size();
 }
 
@@ -4501,19 +4553,29 @@ static void UpdateModularEmergencies(Station *st)
 		}
 		const Aircraft *a = Aircraft::GetIfValid(truck.follow);
 		bool plane_ok = a != nullptr && a->IsNormalAircraft() && a->targetairport == st->index && a->modular_emergency;
-		bool arrived = MoveModularFireTruck(truck);
+		/* Out and home at a brisk pace; behind the aircraft at a taxiing pace, a tile or two back, so the
+		 * trucks roll along with it instead of dashing and stopping. */
+		bool following = truck.state == ModularFireTruck::State::Following && plane_ok;
+		if (following) {
+			TileIndex at = TileVirtXY(a->x_pos, a->y_pos);
+			if (at != truck.chased) {
+				truck.chased = at;
+				ReplanModularFireTruck(truck, st, at);
+			}
+		}
+		bool arrived = following ? MoveModularFireTruck(truck, 1, 2 + truck.slot) : MoveModularFireTruck(truck, MODULAR_FIRE_TRUCK_SPEED);
 		switch (truck.state) {
 			case ModularFireTruck::State::Out:
 				if (arrived) truck.state = ModularFireTruck::State::Waiting;
 				if (!plane_ok) {
 					truck.state = ModularFireTruck::State::Return;
-					RouteModularFireTruck(truck, st, truck.home);
+					ReplanModularFireTruck(truck, st, truck.home);
 				}
 				break;
 			case ModularFireTruck::State::Waiting:
 				if (!plane_ok) {
 					truck.state = ModularFireTruck::State::Return;
-					RouteModularFireTruck(truck, st, truck.home);
+					ReplanModularFireTruck(truck, st, truck.home);
 				} else if (a->modular_phase == to_underlying(ModularPhase::TaxiIn) || a->modular_phase == to_underlying(ModularPhase::AtGate)) {
 					truck.state = ModularFireTruck::State::Following;
 				}
@@ -4521,7 +4583,7 @@ static void UpdateModularEmergencies(Station *st)
 			case ModularFireTruck::State::Following: {
 				if (!plane_ok) {
 					truck.state = ModularFireTruck::State::Return;
-					RouteModularFireTruck(truck, st, truck.home);
+					ReplanModularFireTruck(truck, st, truck.home);
 					break;
 				}
 				if (a->modular_phase == to_underlying(ModularPhase::AtGate)) {
@@ -4530,21 +4592,11 @@ static void UpdateModularEmergencies(Station *st)
 					if (TimerGameTick::counter - truck.since > Ticks::DAY_TICKS) {
 						const_cast<Aircraft *>(a)->modular_emergency = false;
 						truck.state = ModularFireTruck::State::Return;
-						RouteModularFireTruck(truck, st, truck.home);
+						ReplanModularFireTruck(truck, st, truck.home);
 					}
 					break;
 				}
-				/* Keep a tile or two behind the aircraft. */
-				if (IsModularRetryTick(a, 16)) {
-					RouteModularFireTruck(truck, st, TileVirtXY(a->x_pos, a->y_pos));
-					size_t keep = 2 + truck.slot;
-					if (truck.route.size() > keep) {
-						truck.route.resize(truck.route.size() - keep);
-					} else {
-						truck.route.clear();
-					}
-				}
-				break;
+				break; // Moved above, a tile or two behind the aircraft.
 			}
 			case ModularFireTruck::State::Return:
 				if (arrived) {

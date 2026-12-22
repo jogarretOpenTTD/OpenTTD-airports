@@ -118,3 +118,28 @@
 - Delta demo (WAS, not in the repo): groups Delta / Southwest / Other US airlines / International (+ Delta
   widebodies), FedEx, UPS, Cargo international; areas: Other US = concourse C, Southwest = D, International = F
   and the international terminal.
+
+## v23 — OpenTTD 16.0, municipal airports, big-city airport
+
+- Rebased on the OpenTTD 16.0 release (was the development code of 14 Dec 2026). The fork's savegame versions
+  are renumbered after 16.0's last one, so v22 saves don't load; v23 builds load any vanilla save up to 16.0.
+- Gates are let go first come, first served (Aircraft::modular_gate_ready): with long lines to the runways the
+  departure metering held aircraft at their gates, and whoever the game checked first got each freed slot, so
+  some aircraft (Southwest, freighters) never left. Nobody waits at a gate more than 3 days for metering.
+  ModularAircraftHoldsAtGate(v, query) no longer changes anything when windows ask.
+- Jet bridges reach only as far as the aircraft's door: shorter for regional jets, a little longer for
+  narrowbodies (sprites 338-341; GRF now 342 sprites), two bridges for widebodies as before.
+- Fire trucks move a pixel at a time, finish the step they are on before re-routing (no turning back),
+  and follow at taxiing pace a tile or two behind instead of dashing and stopping.
+- Municipal airports: MakeModularAirportMunicipal(st) hands a player-built airport to no company (like an
+  oil rig). Every company may fly there, buy aircraft in its hangars and service them there (vehicle_cmd,
+  order_cmd, FindNearestHangar, depot and build windows); a shared hangar lists only your own aircraft.
+  Grey fences and buildings.
+- Ready-made "big-city airport" (Midfield, 46 x 16): land on the north runway, take off from the south one, two
+  concourses (72 gates) from a main terminal at the west end, 18 remote stands, cargo, hangar, holding ramps,
+  tower, fire station. Any ready-made airport can be built turned a quarter (AIRPORT_TEMPLATE_TRANSPOSED,
+  also in the toolbar menu), for runways the other way. Test scenario "midfield".
+- USA scenario (built from Josh's map with local tools, not in the repo): the player's and AI infrastructure
+  removed, 73 municipal airports named after the real ones, runways turned the real way (E-W runways along the
+  map's y axis): hubs ATL (Atlanta, turned), LAX (Los Angeles, turned), ORD (no crossings, turned), DFW (no
+  crossings), DEN (Los Angeles); big-city airports for JFK, EWR and 20 more; regional airports for the rest.

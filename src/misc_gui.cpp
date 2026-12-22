@@ -284,7 +284,7 @@ public:
 	{
 		switch (widget) {
 			case WID_LI_LOCATION:
-				if (IsCtrlPressed()) {
+				if (_ctrl_pressed) {
 					ShowExtraViewportWindow(this->tile);
 				} else {
 					ScrollMainWindowToTile(this->tile);
@@ -357,6 +357,7 @@ static const std::initializer_list<const std::string_view> _credits = {
 	"  Peter Nelson (peter1138) - Spiritual descendant from NewGRF gods (since 0.4.5)",
 	"  Cyprian Klimaszewski (rito12) - General coding (since 16)",
 	"  Remko Bijker (Rubidium) - Coder and way more (since 0.4.5)",
+	"  Patric Stout (TrueBrain) - NoProgrammer (since 0.3), sys op",
 	"  Tyler Trahan (2TallTyler) - General / Time Lord (since 13)",
 	"  Richard Wheeler (zephyris) - Precision pixel production (since 15)",
 	"",
@@ -374,7 +375,6 @@ static const std::initializer_list<const std::string_view> _credits = {
 	"  Zden\u011bk Sojka (SmatZ) - Bug finder and fixer (0.6 - 1.3)",
 	"  Jos\u00e9 Soler (Terkhen) - General coding (1.0 - 1.4)",
 	"  Christoph Mallon (Tron) - Programmer, code correctness police (0.3 - 0.5)",
-	"  Patric Stout (TrueBrain) - NoProgrammer (0.3 - 15)",
 	"  Thijs Marinussen (Yexo) - AI Framework, General (0.6 - 1.3)",
 	"  Leif Linse (Zuu) - AI/Game Script (1.2 - 1.6)",
 	"",
@@ -668,7 +668,7 @@ struct TooltipsWindow : public Window
 		/* We can show tooltips while dragging tools. These are shown as long as
 		 * we are dragging the tool. Normal tooltips work with hover or rmb. */
 		switch (this->close_cond) {
-			case TooltipCloseCondition::RightClick: if (!IsRightButtonDown()) this->Close(); break;
+			case TooltipCloseCondition::RightClick: if (!_right_button_down) this->Close(); break;
 			case TooltipCloseCondition::Hover: if (!_mouse_hovering) this->Close(); break;
 			case TooltipCloseCondition::None: break;
 

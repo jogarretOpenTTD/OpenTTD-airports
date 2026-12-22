@@ -68,30 +68,19 @@ public:
 		 * @param rhs The right hand side of the comparison.
 		 * @return \c true iff our \c dest_node is smaller than the other's.
 		 */
-		auto operator<=>(const BaseEdge &rhs) const noexcept
+		bool operator <(const BaseEdge &rhs) const
 		{
-			return this->dest_node <=> rhs.dest_node;
+			return this->dest_node < rhs.dest_node;
 		}
 
-		/**
-		 * Compare with a NodeID.
-		 * @param rhs The right hand side of the comparison.
-		 * @return The std::strong_ordering of the comparison.
-		 */
-		auto operator<=>(NodeID rhs) const noexcept
+		bool operator <(NodeID rhs) const
 		{
-			return this->dest_node <=> rhs;
+			return this->dest_node < rhs;
 		}
 
-		/**
-		 * Compare a NodeID with a BaseEdge
-		 * @param lhs The left hand side of the comparison.
-		 * @param rhs The right hand side of the comparison.
-		 * @return The std::strong_ordering of the comparison.
-		 */
-		friend inline auto operator<=>(NodeID lhs, const LinkGraph::BaseEdge &rhs) noexcept
+		friend inline bool operator <(NodeID lhs, const LinkGraph::BaseEdge &rhs)
 		{
-			return lhs <=> rhs.dest_node;
+			return lhs < rhs.dest_node;
 		}
 	};
 

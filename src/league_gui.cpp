@@ -240,7 +240,7 @@ static void HandleLinkClick(Link link)
 		default: NOT_REACHED();
 	}
 
-	if (IsCtrlPressed()) {
+	if (_ctrl_pressed) {
 		ShowExtraViewportWindow(xy);
 	} else {
 		ScrollMainWindowToTile(xy);

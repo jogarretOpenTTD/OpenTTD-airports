@@ -293,7 +293,7 @@ struct CheatWindow : Window {
 					int32_t val = static_cast<int32_t>(ReadValue(ce->variable, ce->type));
 
 					/* Draw [<][>] boxes for settings of an integer-type */
-					DrawArrowButtons(button_left, y + button_y_offset, Colours::Yellow, this->clicked - (i * 2), true, true);
+					DrawArrowButtons(button_left, y + button_y_offset, Colours::Yellow, clicked - (i * 2), true, true);
 
 					switch (ce->str.base()) {
 						/* Display date for change date cheat */
@@ -448,11 +448,11 @@ struct CheatWindow : Window {
 
 		if (btn == CHT_CHANGE_DATE && x >= SETTING_BUTTON_WIDTH) {
 			/* Click at the date text directly. */
-			this->clicked_cheat = CHT_CHANGE_DATE;
+			clicked_cheat = CHT_CHANGE_DATE;
 			ShowQueryString(GetString(STR_JUST_INT, value), STR_CHEAT_CHANGE_DATE_QUERY_CAPT, 8, this, CS_NUMERAL, QueryStringFlag::AcceptUnchanged);
 			return;
 		} else if (btn == CHT_EDIT_MAX_HL && x >= SETTING_BUTTON_WIDTH) {
-			this->clicked_cheat = CHT_EDIT_MAX_HL;
+			clicked_cheat = CHT_EDIT_MAX_HL;
 			ShowQueryString(GetString(STR_JUST_INT, value), STR_CHEAT_EDIT_MAX_HL_QUERY_CAPT, 8, this, CS_NUMERAL, QueryStringFlag::AcceptUnchanged);
 			return;
 		}
@@ -532,7 +532,7 @@ struct CheatWindow : Window {
 		} else {
 			/* don't allow too fast scrolling */
 			if (this->flags.Test(WindowFlag::Timeout) && this->timeout_timer > 1) {
-				_input_clicked.Reset(ControlInput::Left);
+				_left_button_clicked = false;
 				return;
 			}
 
@@ -564,7 +564,7 @@ struct CheatWindow : Window {
 				this->clicked_setting = sd;
 				this->clicked =  (x >= SETTING_BUTTON_WIDTH / 2) != (_current_text_dir == TD_RTL) ? 2 : 1;
 				this->SetTimeout();
-				_input_clicked.Reset(ControlInput::Left);
+				_left_button_clicked = false;
 			}
 		}
 

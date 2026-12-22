@@ -91,6 +91,7 @@ void VideoDriver_Null::MainLoop()
 			for (const Aircraft *a : Aircraft::Iterate()) {
 				if (!a->IsNormalAircraft()) continue;
 				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {} goal {}x{} path {} next {}x{}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()), IsValidTile(a->modular_target) ? TileX(a->modular_target) : 0, IsValidTile(a->modular_target) ? TileY(a->modular_target) : 0, a->modular_path.size(), a->modular_path.empty() ? 0 : TileX(a->modular_path.front()), a->modular_path.empty() ? 0 : TileY(a->modular_path.front()));
+				Debug(Facility::Misc, Severity::Error, "[null]   detail {} group {} cargo {} load {}/{} hold {} finished {} otime {} hstate {}", a->unitnumber, a->group_id.base(), a->cargo_type, a->cargo.StoredCount(), a->cargo_cap, a->modular_hold, a->vehicle_flags.Test(VehicleFlag::LoadingFinished), a->current_order_time, a->modular_hold_state);
 			}
 			{
 				/* Closest two aircraft on the ground at the same airport, to check that queues never overlap. */

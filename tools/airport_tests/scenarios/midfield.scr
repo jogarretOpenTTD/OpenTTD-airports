@@ -1,0 +1,9 @@
+# Map 128x128, seed 3. The big-city airport, and the same turned a quarter, with two regional airports; 52 planes, freighters too.
+dbg_airport_piece 10 10 10 10 24
+dbg_airport_piece 60 35 60 35 34
+dbg_airport_piece 70 105 70 105 21
+dbg_airport_piece 92 85 92 85 21
+dbg_air_test 92 106 30 20 20
+dbg_air_test 92 106 30 20 6 MAIL
+dbg_air_test 114 86 66 60 20
+dbg_air_test 114 86 66 60 6 MAIL

@@ -429,6 +429,7 @@ protected:
 					/* Width of floats leave too little for main content, push down */
 					main_y = std::max(main_y, left_y);
 					main_y = std::max(main_y, right_y);
+					left_width = right_width = 0;
 					left_offset = right_offset = 0;
 					/* Do not add element_dist here, to keep together elements which were supposed to float besides each other. */
 				}
@@ -537,7 +538,7 @@ protected:
 				break;
 
 			case StoryPageElementType::Location:
-				if (IsCtrlPressed()) {
+				if (_ctrl_pressed) {
 					ShowExtraViewportWindow((TileIndex)pe.referenced_id);
 				} else {
 					ScrollMainWindowToTile((TileIndex)pe.referenced_id);
@@ -700,7 +701,7 @@ public:
 		y_offset += line_height;
 
 		/* Title */
-		DrawStringMultiLine(0, fr.right, y_offset, fr.bottom,
+		y_offset = DrawStringMultiLine(0, fr.right, y_offset, fr.bottom,
 			GetString(STR_STORY_BOOK_TITLE, !page->title.empty() ? page->title.GetDecodedString() : this->selected_generic_title), TextColour::Black, {AlignmentH::Centre, AlignmentV::Top});
 
 		/* Page elements */

@@ -751,7 +751,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Baskuligi diagr
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Liverita
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Baskuligi diagramon de ŝarĝoj, liverataj al tiu ĉi urbo
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Montri detalaj rendimentpritaksoj
 
 # Graph key window
@@ -1716,7 +1715,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Elektu la altec
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Denseco de industriejoj: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Agordu, kiom da entreprenoj estu generitaj, kaj kiu nivelo estu tenata dum la ludo
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Maksimuma distanco de la maprando por olea industrio: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Limigi, kiom for de la eĝo de la mapo konstrueblas olerafinejoj kaj oleplatformoj. Ĉe insulaj mapoj, tio certigas, ke ili estos proksime de la bordo. Ĉe mapoj pli grandaj ol 256 landkvadratoj, tiu ĉi agordo estos laŭskale grandigita
 
@@ -2043,8 +2041,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Montri gazetan 
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Malfermiĝo de entreprenoj: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Montri gazetan anoncon kiam entrepreno malfermiĝas
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Fermiĝo de entreprenoj: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Montri gazetan anoncon kiam entrepreno fermiĝas
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Ekonomiaj ŝanĝoj: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Montri gazetan anoncon pri tutmondaj ekonomiaj ŝanĝoj
@@ -4031,7 +4029,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Montri s
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Provizado po monato kaj lokaj taksoj:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Provizado po minuto kaj lokaj taksoj:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Grupigi laŭ
 STR_STATION_VIEW_WAITING_STATION                                :Stacio: Atendanta

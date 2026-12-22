@@ -31,6 +31,7 @@ SCENARIOS = {
     "no_gate":             dict(map=(6, 6), ticks=8000, window=None, expect_lost=True),
     "hub_waves":           dict(map=(6, 6), ticks=20000, window=5000, waves=dict(window=444, min_y=20, min_share=0.6)),
     "ready_made":          dict(map=(7, 7), ticks=15000, window=5000, seed=3),
+    "midfield":            dict(map=(7, 7), ticks=15000, window=5000, seed=3),
     "los_angeles":         dict(map=(7, 7), ticks=15000, window=5000, seed=3),
     "big_hub":             dict(map=(7, 8), ticks=20000, window=5000, seed=4242),
     "atlanta_no_crossings": dict(map=(7, 8), ticks=20000, window=5000, seed=3),

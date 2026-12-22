@@ -96,14 +96,14 @@ static bool _allowSoftware;
 	CGLPixelFormatAttribute attribs[] = {
 		kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
 		kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
-		kCGLPFAAlphaSize, CGLPixelFormatAttribute{},
-		kCGLPFADepthSize, CGLPixelFormatAttribute{},
+		kCGLPFAAlphaSize, (CGLPixelFormatAttribute)0,
+		kCGLPFADepthSize, (CGLPixelFormatAttribute)0,
 		kCGLPFADoubleBuffer,
 		kCGLPFAAllowOfflineRenderers,
 		kCGLPFASupportsAutomaticGraphicsSwitching,
 		kCGLPFANoRecovery,
-		_allowSoftware ? CGLPixelFormatAttribute{} : kCGLPFAAccelerated,
-		CGLPixelFormatAttribute{}
+		_allowSoftware ? (CGLPixelFormatAttribute)0 : kCGLPFAAccelerated,
+		(CGLPixelFormatAttribute)0
 	};
 
 	CGLPixelFormatObj pxfmt = nullptr;

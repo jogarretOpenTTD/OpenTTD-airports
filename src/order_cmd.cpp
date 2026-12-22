@@ -699,8 +699,11 @@ CommandCost CmdInsertOrder(DoCommandFlags flags, VehicleID veh, VehicleOrderID s
 
 					if (st == nullptr) return CMD_ERROR;
 
-					ret = CheckOwnership(st->owner);
-					if (ret.Failed()) return ret;
+					/* Municipal airports (owned by no company) are open to everyone, hangars included. */
+					if (st->owner != OWNER_NONE) {
+						ret = CheckOwnership(st->owner);
+						if (ret.Failed()) return ret;
+					}
 
 					if (!CanVehicleUseStation(v, st) || !st->airport.HasHangar()) {
 						return CMD_ERROR;

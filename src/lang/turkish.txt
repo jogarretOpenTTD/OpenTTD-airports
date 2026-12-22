@@ -664,7 +664,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Bu kasabadan ta
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Teslim edildi
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Bu kasabaya getirilen kargonun grafiğini aç
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Detaylı performans oranlarını göster
 
 # Graph key window
@@ -1626,9 +1625,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Oyun haritasın
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Endüstri yoğunluğu: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Oyun boyunca kaç tane fabrika oluşturulması gerektiğini ve hangi seviyede bakıma alınması gerektiğini ayarlayın
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :Sadece birincil fabrikaları oluştur: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :Etkinleştirildiğinde, harita oluştururken ve oyun sırasında sadece birincil fabrikalar kurulur.
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Petrol rafinerilerinin kenarlardan azami uzaklığı: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Petrol rafinerilerinin ve platformlarının haritanın sınırlarına ne kadar uzaklıkla inşa edileceğini sınırla. Ada haritalarında sahile yakın olmalarını sağlar. 256 kareden büyük haritalarda bu değer yukarı ölçeklendirilir
 
@@ -1953,8 +1949,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Yeni bir şirke
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Fabrikaların açılışı: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Yeni endüstriler kurulduğunda gazete haberi olarak göster
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Fabrikaların kapanışı: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Endüstriler kapandığında gazete haberi olarak göster
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Ekonomideki değişimler: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Ekonomideki küresel değişiklikleri gazete haberi olarak göster
@@ -3939,7 +3935,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}İstasyo
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Aylık tedarik ve yerel değerlendirmeniz:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Dakika boyunca tedarik ve yerel değerlendirmeniz:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} (%{COMMA})
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Grupla
 STR_STATION_VIEW_WAITING_STATION                                :Durak: Bekleyen

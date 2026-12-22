@@ -664,16 +664,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Mostrar/Ocultar
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Entregue
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Mostrar/Ocultar gráfico das cargas entregues a esta localidade
 
-STR_GRAPH_STATION_CAPTION                                       :{WHITE}{STATION} - Histórico de Carga
-STR_GRAPH_STATION_RANGE_ACCEPTED                                :Aceitas
-STR_GRAPH_STATION_RANGE_ACCEPTED_TOOLTIP                        :Mostrar/Ocultar gráfico das cargas aceitas por esta estação
-STR_GRAPH_STATION_RANGE_WAITING                                 :Aguardando
-STR_GRAPH_STATION_RANGE_WAITING_TOOLTIP                         :Mostrar/Ocultar gráfico das cargas aguardando nesta estação
-STR_GRAPH_STATION_RANGE_SUPPLY                                  :Fornecimento
-STR_GRAPH_STATION_RANGE_SUPPLY_TOOLTIP                          :Mostrar/Ocultar gráfico das cargas fornecidas por esta estação
-STR_GRAPH_STATION_RANGE_LOST                                    :Perdida
-STR_GRAPH_STATION_RANGE_LOST_TOOLTIP                            :Mostrar/Ocultar gráfico das cargas perdidas nesta estação
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Mostrar avaliações detalhadas de desempenho
 
 # Graph key window
@@ -1101,7 +1091,7 @@ STR_GAME_OPTIONS_VIDEO_DRIVER_INFO                              :Controlador atu
 STR_GAME_OPTIONS_INTERFACE                                      :Interface
 
 STR_GAME_OPTIONS_GUI_SCALE_FRAME                                :Tamanho da interface
-STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Arraste o controle deslizante para definir o tamanho da interface. Pressione Ctrl e deslize o controle para um ajuste contínuo
+STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Arraste o controle deslizante para definir o tamanho da interface. Ctrl+Arraste para um ajuste contínuo
 STR_GAME_OPTIONS_GUI_SCALE_AUTO                                 :Detectar automaticamente o tamanho
 STR_GAME_OPTIONS_GUI_SCALE_AUTO_TOOLTIP                         :Marque esta opção para detetar automaticamente o tamanho da interface
 
@@ -1635,9 +1625,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Escolher a altu
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Densidade de indústrias: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Definir quantas indústrias devem ser geradas e que nível deve ser mantido durante o jogo
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :Gerar somente indústrias primárias: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :Quando ativado, somente indústrias primárias são geradas durante a construção do mapa e durante o jogo.
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Distância máxima entre Refinarias de Petróleo e a borda do mapa: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Limite de distância entre a borda do mapa e o local de construção de refinarias e plataformas de petróleo. Em mapas de ilhas isso garante que elas fiquem perto da costa. Em mapas com mais de 256 mosaicos esse valor é aumentado
 
@@ -1962,14 +1949,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Mostrar um jorn
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Abertura de indústrias: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Mostrar um jornal quando uma nova indústria abrir
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :Encerramento de indústrias atendidas pela empresa: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :Mostrar um jornal quando indústrias atendidas pela empresa encerrarem as atividades
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :Encerramento de indústrias atendidas por concorrente(s): {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :Mostrar um jornal quando indústrias atendidas pelos concorrentes encerrarem as atividades
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :Encerramento de indústrias que não são atendidas por ninguém: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :Mostrar um jornal quando indústrias que não são atendidas por ninguém encerram as atividades
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Fechamento de indústrias: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Mostrar um jornal quando uma indústria fechar
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Mudanças econômicas: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Mostrar um jornal quando ocorrem alterações globais na economia
@@ -3954,9 +3935,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Mostrar 
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Fornecimento por mês e avaliação local:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Fornecimento por minuto e avaliação local:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
-STR_STATION_VIEW_GRAPH                                          :Gráfico
-STR_STATION_VIEW_GRAPH_TOOLTIP                                  :Mostrar o gráfico do histórico de carga da estação
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Agrupar por
 STR_STATION_VIEW_WAITING_STATION                                :Estação: Aguardando

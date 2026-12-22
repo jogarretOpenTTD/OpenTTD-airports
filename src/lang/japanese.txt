@@ -645,6 +645,7 @@ STR_GRAPH_CARGO_TOOLTIP_DISABLE_ALL                             :{BLACK}全貨�
 STR_GRAPH_CARGO_PAYMENT_TOGGLE_CARGO                            :{BLACK}この貨物の運送報酬相場の表示/非表示を切り替えます
 STR_GRAPH_CARGO_PAYMENT_CARGO                                   :{TINY_FONT}{BLACK}{STRING}
 
+
 STR_GRAPH_INDUSTRY_CAPTION                                      :{WHITE}{INDUSTRY} - 貨物履歴
 STR_GRAPH_INDUSTRY_RANGE_PRODUCED                               :生産
 STR_GRAPH_INDUSTRY_RANGE_PRODUCED_TOOLTIP                       :この産業が生産した貨物の表示/非表示を切り替えます
@@ -654,7 +655,6 @@ STR_GRAPH_INDUSTRY_RANGE_DELIVERED                              :到着
 STR_GRAPH_INDUSTRY_RANGE_DELIVERED_TOOLTIP                      :この産業へ搬送された貨物の表示/非表示を切り替えます
 STR_GRAPH_INDUSTRY_RANGE_WAITING                                :待機
 STR_GRAPH_INDUSTRY_RANGE_WAITING_TOOLTIP                        :この産業の待機状態の貨物の表示/非表示を切り替えます
-
 STR_GRAPH_TOWN_CARGO_CAPTION                                    :{WHITE}{TOWN} - 貨物履歴
 STR_GRAPH_TOWN_RANGE_PRODUCED                                   :生産
 STR_GRAPH_TOWN_RANGE_PRODUCED_TOOLTIP                           :この街が生産した貨物の表示/非表示を切り替えます
@@ -662,16 +662,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED                                :搬送
 STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :この街から搬送された貨物の表示/非表示を切り替えます
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :到着
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :この街へ搬送された貨物の表示/非表示を切り替えます
-
-STR_GRAPH_STATION_CAPTION                                       :{WHITE}{STATION} - 貨物履歴
-STR_GRAPH_STATION_RANGE_ACCEPTED                                :受入れ
-STR_GRAPH_STATION_RANGE_ACCEPTED_TOOLTIP                        :この停留施設が受入れた貨物の表示/非表示を切り替えます
-STR_GRAPH_STATION_RANGE_WAITING                                 :待機
-STR_GRAPH_STATION_RANGE_WAITING_TOOLTIP                         :この停留施設の待機状態の貨物の表示/非表示を切り替えます
-STR_GRAPH_STATION_RANGE_SUPPLY                                  :供給
-STR_GRAPH_STATION_RANGE_SUPPLY_TOOLTIP                          :この停留施設が供給した貨物の表示/非表示を切り替えます
-STR_GRAPH_STATION_RANGE_LOST                                    :遺失
-STR_GRAPH_STATION_RANGE_LOST_TOOLTIP                            :この停留施設で遺失した貨物の表示/非表示を切り替えます
 
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}格付の詳細情報を表示します
 
@@ -1634,9 +1624,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :(TerraGenesis�
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :産業の密度: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :どの程度の産業が開始時に生成され、ゲーム中にそのレベルを維持するようにするのかを設定します
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :一次産業のみを生成する: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :これを有効にすると、マップ生成時およびゲームプレイ中、一次産業のみが生成されるようになります
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :石油精製所のマップ端からの距離: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :石油精製所はマップの外周付近にのみ建設されます。つまり、外周が海のマップでは海岸沿いに建設されるということです
 
@@ -1961,14 +1948,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :新会社の設
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :産業の開業: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :新しい産業が開設されたときにニュースを表示するかを設定します
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :産業の閉業(自社): {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :自社の輸送網に関わる産業が閉鎖されるときにニュースを表示するかを設定します
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :産業の閉業(他社): {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :他社の輸送網に関わる産業が閉鎖されるときにニュースを表示するかを設定します
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :産業の閉業(その他): {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :いずれの社の輸送網にも関わっていない産業が閉鎖されるときにニュースを表示するかを設定します
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :産業の閉業: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :産業が閉鎖されるときにニュースを表示するかを設定します
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :景気変動: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :景気が変動したときにニュースを表示するかを設定します
@@ -2889,17 +2870,24 @@ STR_STATION_BUILD_DRAG_DROP                                     :{BLACK}任意�
 STR_STATION_BUILD_DRAG_DROP_TOOLTIP                             :{BLACK}ドラッグ&ドロップで任意のサイズの駅を建設します
 
 STR_PICKER_MODE_ALL                                             :すべて
+
+
+
+
+
+
+
+
+
 STR_PICKER_MODE_ALL_TOOLTIP                                     :すべての種類のオブジェクトを表示するように切り替えます
 STR_PICKER_MODE_USED                                            :使用
 STR_PICKER_MODE_USED_TOOLTIP                                    :存在するオブジェクトのみを表示するように切り替えます
 STR_PICKER_MODE_SAVED                                           :お気に入り
 STR_PICKER_MODE_SAVED_TOOLTIP                                   :お気に入りのオブジェクトのみを表示するように切り替えます
-
 STR_PICKER_PREVIEW_SHRINK                                       :-
 STR_PICKER_PREVIEW_SHRINK_TOOLTIP                               :プレビュー画像の高さを小さくします。Ctrlを押しながらクリックすると、最小サイズになります
 STR_PICKER_PREVIEW_EXPAND                                       :+
 STR_PICKER_PREVIEW_EXPAND_TOOLTIP                               :プレビュー画像の高さを大きくします。Ctrlを押しながらクリックすると、最大サイズになります
-
 STR_PICKER_DEFAULT_COLLECTION                                   :デフォルトコレクション
 STR_PICKER_SELECT_COLLECTION_TOOLTIP                            :コレクションを選択してください
 STR_PICKER_COLLECTION_ADD                                       :追加
@@ -2908,12 +2896,10 @@ STR_PICKER_COLLECTION_RENAME                                    :名前変更
 STR_PICKER_COLLECTION_RENAME_TOOLTIP                            :コレクションの名称を変更します
 STR_PICKER_COLLECTION_DELETE                                    :削除
 STR_PICKER_COLLECTION_DELETE_TOOLTIP                            :コレクションを削除します
-
 STR_PICKER_COLLECTION_RENAME_QUERY                              :コレクションの名前変更
 STR_PICKER_COLLECTION_DELETE_QUERY                              :コレクションを削除
 STR_PICKER_COLLECTION_DELETE_QUERY_TEXT                         :{YELLOW}このコレクションを削除してもよろしいですか?
 STR_PICKER_COLLECTION_DELETE_QUERY_DISABLED_TEXT                :{YELLOW}このコレクションを削除してもよろしいですか?無効化されたNewGRFのアイテムが含まれています!
-
 STR_PICKER_STATION_CLASS_TOOLTIP                                :表示する駅の種類を選択してください。Ctrlを押しながらクリックすると、お気に入りへの追加または削除ができます
 STR_PICKER_STATION_TYPE_TOOLTIP                                 :配置する駅の種類を選択してください。Ctrlを押しながらクリックすると、お気に入りへの追加または削除ができます
 STR_PICKER_STATION_COLLECTION_TOOLTIP                           :表示する駅のコレクションを選択してください
@@ -2932,7 +2918,6 @@ STR_PICKER_OBJECT_COLLECTION_TOOLTIP                            :表示するオ
 STR_PICKER_HOUSE_CLASS_TOOLTIP                                  :表示する街エリアを選択してください。Ctrlを押しながらクリックすると、お気に入りへの追加または削除ができます
 STR_PICKER_HOUSE_TYPE_TOOLTIP                                   :配置する建物の種類を選択してください。Ctrlを押しながらクリックすると、お気に入りへの追加または削除ができます
 STR_PICKER_HOUSE_COLLECTION_TOOLTIP                             :表示する建物のコレクションを選択してください
-
 STR_HOUSE_PICKER_CAPTION                                        :建物を選択
 STR_HOUSE_PICKER_NAME                                           :{BLACK}名称: {GOLD}{STRING}
 STR_HOUSE_PICKER_POPULATION                                     :{BLACK}人口: {GOLD}{NUM}
@@ -2943,19 +2928,15 @@ STR_HOUSE_PICKER_YEARS_UNTIL                                    :{BLACK}建築�
 STR_HOUSE_PICKER_SIZE                                           :{BLACK}サイズ: {GOLD}{NUM}x{NUM} タイル
 STR_HOUSE_PICKER_CARGO_ACCEPTED                                 :{BLACK}受入れ貨物: {GOLD}{STRING}
 STR_HOUSE_PICKER_CARGO_PRODUCED                                 :{BLACK}供給貨物: {GOLD}{CARGO_LIST}
-
 STR_HOUSE_PICKER_CLASS_ZONE1                                    :外縁
 STR_HOUSE_PICKER_CLASS_ZONE2                                    :郊外
 STR_HOUSE_PICKER_CLASS_ZONE3                                    :市街外側
 STR_HOUSE_PICKER_CLASS_ZONE4                                    :市街内側
 STR_HOUSE_PICKER_CLASS_ZONE5                                    :都心
-
 STR_HOUSE_PICKER_PROTECT                                        :建て替えを防止
 STR_HOUSE_PICKER_PROTECT_TOOLTIP                                :街が発展する中で、この建物を建て替えから保護するかどうかを選択してください
-
 STR_HOUSE_PICKER_REPLACE                                        :既存建物を置き換え
 STR_HOUSE_PICKER_REPLACE_TOOLTIP                                :この建物を配置するタイル上に既存の建物がある場合、それを自動的に撤去するかどうかを選択してください
-
 STR_STATION_CLASS_DFLT                                          :デフォルト
 STR_STATION_CLASS_DFLT_STATION                                  :デフォルトの駅
 STR_STATION_CLASS_DFLT_ROADSTOP                                 :デフォルトのバス停
@@ -3249,10 +3230,10 @@ STR_LAI_CLEAR_DESCRIPTION_BARE_LAND                             :裸地
 STR_LAI_CLEAR_DESCRIPTION_GRASS                                 :草地
 STR_LAI_CLEAR_DESCRIPTION_FIELDS                                :耕作地
 STR_LAI_CLEAR_DESCRIPTION_DESERT                                :砂漠
+
 STR_LAI_CLEAR_DESCRIPTION_SNOWY_ROCKS                           :岩石 (積雪)
 STR_LAI_CLEAR_DESCRIPTION_SNOWY_ROUGH_LAND                      :荒地 (積雪)
 STR_LAI_CLEAR_DESCRIPTION_SNOWY_GRASS                           :草地 (積雪)
-
 STR_LAI_RAIL_DESCRIPTION_TRACK                                  :鉄道線路
 STR_LAI_RAIL_DESCRIPTION_TRACK_WITH_NORMAL_SIGNALS              :鉄道信号付線路 (閉塞)
 STR_LAI_RAIL_DESCRIPTION_TRACK_WITH_PRESIGNALS                  :鉄道信号付線路 (入口)
@@ -3953,9 +3934,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}停留�
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}月間の貨物別供給と地元評価:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}分間の貨物別供給と地元評価:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
-STR_STATION_VIEW_GRAPH                                          :グラフ
-STR_STATION_VIEW_GRAPH_TOOLTIP                                  :停留施設の貨物履歴グラフを表示します
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}グループ分け:
 STR_STATION_VIEW_WAITING_STATION                                :積込待ち (停留施設別)
@@ -4905,6 +4883,7 @@ STR_TIMETABLE_ORDER_VIEW_TOOLTIP                                :{BLACK}指令�
 STR_TIMETABLE_TOOLTIP                                           :{BLACK}ダイヤ - 指令を選択するにはクリックします
 
 STR_TIMETABLE_NO_TRAVEL                                         :運行計画無
+
 STR_TIMETABLE_NOT_TIMETABLEABLE                                 :運行 (次の手動指令により自動設定)
 STR_TIMETABLE_TRAVEL_NOT_TIMETABLED                             :運行 (ダイヤ設定無)
 STR_TIMETABLE_TRAVEL_NOT_TIMETABLED_SPEED                       :運行 (ダイヤ設定無), 最高速度{VELOCITY}
@@ -4916,7 +4895,6 @@ STR_TIMETABLE_STAY_FOR_ESTIMATED                                :{SPACE}({STRING
 STR_TIMETABLE_AND_TRAVEL_FOR_ESTIMATED                          :{SPACE}(運行 {STRING}・ダイヤ設定無)
 STR_TIMETABLE_STAY_FOR                                          :{SPACE}で{STRING}停車
 STR_TIMETABLE_AND_TRAVEL_FOR                                    :{SPACE}で運行 {STRING}
-
 STR_TIMETABLE_APPROX_TIME                                       :{BLACK}このダイヤは完了までにおよそ{STRING}かかります
 STR_TIMETABLE_TOTAL_TIME                                        :{BLACK}このダイヤを実行するには{STRING}必要です
 STR_TIMETABLE_TOTAL_TIME_INCOMPLETE                             :{BLACK}このダイヤを実行するには少なくとも{STRING}必要です(ダイヤが組まれていない区間があります)
@@ -5180,9 +5158,9 @@ STR_ERROR_BRIDGE_TOO_HIGH_AFTER_LOWER_LAND                      :地形を変更
 STR_ERROR_MUST_DEMOLISH_RIVER_FIRST                             :先に川を撤去しなければなりません
 
 # Company related errors
+
 STR_ERROR_CAN_T_CHANGE_COMPANY_NAME                             :会社名を変更できません
 STR_ERROR_CAN_T_CHANGE_PRESIDENT                                :社長名を変更できません
-
 STR_ERROR_MAXIMUM_PERMITTED_LOAN                                :最高借入金は{CURRENCY_LONG}です
 STR_ERROR_CAN_T_BORROW_ANY_MORE_MONEY                           :これ以上は借入できません
 STR_ERROR_LOAN_ALREADY_REPAID                                   :全額返済済みです
@@ -5207,6 +5185,7 @@ STR_ERROR_STATUE_NO_SUITABLE_PLACE                              :街の中心部
 STR_ERROR_CAN_T_BUILD_HOUSE                                     :建物を建設できません
 
 # Industry related errors
+
 STR_ERROR_TOO_MANY_INDUSTRIES                                   :産業数の制限を超えています
 STR_ERROR_CAN_T_GENERATE_INDUSTRIES                             :産業拠点を建設できません
 STR_ERROR_CAN_T_BUILD_HERE                                      :ここに{STRING}を建設できません
@@ -5225,13 +5204,13 @@ STR_ERROR_CAN_ONLY_BE_POSITIONED                                :マップ端部
 STR_ERROR_FOREST_CAN_ONLY_BE_PLANTED                            :雪線上のみに植林できます
 STR_ERROR_CAN_ONLY_BE_BUILT_ABOVE_SNOW_LINE                     :降雪線より上のみに建設できます
 STR_ERROR_CAN_ONLY_BE_BUILT_BELOW_SNOW_LINE                     :降雪線より下のみに建設できます
-
 STR_ERROR_PROSPECTING_WAS_UNLUCKY                               :不運にも産業の開発に失敗しました。再挑戦してください
 STR_ERROR_NO_SUITABLE_PLACES_FOR_PROSPECTING                    :この産業に適した土地がありませんでした
 STR_ERROR_NO_SUITABLE_PLACES_FOR_INDUSTRIES                     :産業「{STRING}」を建設するのに適切な土地がありません
 STR_ERROR_NO_SUITABLE_PLACES_FOR_INDUSTRIES_EXPLANATION         :よりよいマップを作成するため、パラメーターを変更してみてください
 
 # Station construction related errors
+
 STR_ERROR_CAN_T_BUILD_RAILROAD_STATION                          :ここには鉄道駅を建設できません
 STR_ERROR_CAN_T_BUILD_BUS_STATION                               :ここにはバス停を建設できません
 STR_ERROR_CAN_T_BUILD_TRUCK_STATION                             :ここには荷役所を建設できません
@@ -5239,7 +5218,6 @@ STR_ERROR_CAN_T_BUILD_PASSENGER_TRAM_STATION                    :ここには旅
 STR_ERROR_CAN_T_BUILD_CARGO_TRAM_STATION                        :ここには貨物用電停を建設できません
 STR_ERROR_CAN_T_BUILD_DOCK_HERE                                 :ここには埠頭を建設できません
 STR_ERROR_CAN_T_BUILD_AIRPORT_HERE                              :ここには空港を建設できません
-
 STR_ERROR_ADJOINS_MORE_THAN_ONE_EXISTING                        :複数の既存停留施設に接しています
 STR_ERROR_STATION_TOO_SPREAD_OUT                                :駅が広すぎます
 STR_ERROR_STATION_DISALLOWED_NUMBER_TRACKS                      :サポートされていないホーム数です
@@ -5258,6 +5236,7 @@ STR_ERROR_DRIVE_THROUGH_CORNER                                  :路側型停留
 STR_ERROR_DRIVE_THROUGH_JUNCTION                                :路側型停留所は交差点には設置できません
 
 # Station destruction related errors
+
 STR_ERROR_CAN_T_REMOVE_PART_OF_STATION                          :駅のこの部分を撤去できません
 STR_ERROR_MUST_REMOVE_RAILWAY_STATION_FIRST                     :先に駅を撤去しなければなりません
 STR_ERROR_CAN_T_REMOVE_BUS_STATION                              :バス停を撤去できません
@@ -5266,7 +5245,6 @@ STR_ERROR_CAN_T_REMOVE_PASSENGER_TRAM_STATION                   :旅客用電停
 STR_ERROR_CAN_T_REMOVE_CARGO_TRAM_STATION                       :貨物用電停を撤去できません
 STR_ERROR_MUST_REMOVE_ROAD_STOP_FIRST                           :先にバス停を撤去しなければなりません
 STR_ERROR_THERE_IS_NO_STATION                                   :ここには駅がありません
-
 STR_ERROR_MUST_DEMOLISH_RAILROAD                                :先に駅を撤去しなければなりません
 STR_ERROR_MUST_DEMOLISH_BUS_STATION_FIRST                       :先にバス停を撤去しなければなりません
 STR_ERROR_MUST_DEMOLISH_TRUCK_STATION_FIRST                     :先に荷役所を撤去しなければなりません
@@ -5293,18 +5271,18 @@ STR_ERROR_BUOY_IN_THE_WAY                                       :ブイがあり
 STR_ERROR_BUOY_IS_IN_USE                                        :このブイは他社のものです
 
 # Depot related errors
+
+
+
 STR_ERROR_CAN_T_BUILD_TRAIN_DEPOT                               :ここには列車庫を建設できません
 STR_ERROR_CAN_T_BUILD_ROAD_DEPOT                                :ここには車庫を建設できません
 STR_ERROR_CAN_T_BUILD_TRAM_DEPOT                                :ここには路面車両庫を建設できません
 STR_ERROR_CAN_T_BUILD_SHIP_DEPOT                                :ここには造船所を建設できません
-
 STR_ERROR_CAN_T_RENAME_DEPOT                                    :車庫の名前を変更できません
-
 STR_ERROR_TRAIN_MUST_BE_STOPPED_INSIDE_DEPOT                    :列車庫に戻って運用を停止する必要があります
 STR_ERROR_ROAD_VEHICLE_MUST_BE_STOPPED_INSIDE_DEPOT             :車庫に戻って運用を停止する必要があります
 STR_ERROR_SHIP_MUST_BE_STOPPED_INSIDE_DEPOT                     :造船所に戻って運用を停止する必要があります
 STR_ERROR_AIRCRAFT_MUST_BE_STOPPED_INSIDE_HANGAR                :格納庫に戻って運用を停止する必要があります
-
 STR_ERROR_TRAINS_CAN_ONLY_BE_ALTERED_INSIDE_A_DEPOT             :列車の編成変更は列車庫内でのみ行えます
 STR_ERROR_TRAIN_TOO_LONG                                        :列車が長過ぎます
 STR_ERROR_CAN_T_REVERSE_DIRECTION_RAIL_VEHICLE                  :進行方向を反転できません
@@ -5334,6 +5312,7 @@ STR_ERROR_AUTOREPLACE_INCOMPATIBLE_CARGO                        :新しい輸送
 STR_ERROR_AUTOREPLACE_INCOMPATIBLE_REFIT                        :新しい輸送機器は指令{NUM}において改造することができません
 
 # Rail construction errors
+
 STR_ERROR_IMPOSSIBLE_TRACK_COMBINATION                          :不可能な線路の組み合わせです
 STR_ERROR_MUST_REMOVE_SIGNALS_FIRST                             :先に信号を撤去しなければなりません
 STR_ERROR_NO_SUITABLE_RAILROAD_TRACK                            :適当な線路がありません
@@ -5348,7 +5327,6 @@ STR_ERROR_CAN_T_REMOVE_SIGNALS_FROM                             :ここから信
 STR_ERROR_SIGNAL_CAN_T_CONVERT_SIGNALS_HERE                     :この信号を交換できません
 STR_ERROR_THERE_IS_NO_RAILROAD_TRACK                            :線路がありません
 STR_ERROR_THERE_ARE_NO_SIGNALS                                  :信号がありません
-
 STR_ERROR_CAN_T_CONVERT_RAIL                                    :この線路の種類を変更できません
 
 # Road construction errors
@@ -5528,6 +5506,7 @@ STR_ERROR_CAN_T_MAKE_ROAD_VEHICLE_TURN                          :車両を反転
 STR_ERROR_AIRCRAFT_IS_IN_FLIGHT                                 :航空機は飛行中です
 
 # Order related errors
+
 STR_ERROR_NO_MORE_SPACE_FOR_ORDERS                              :これ以上の指令を追加できません
 STR_ERROR_TOO_MANY_ORDERS                                       :指令が多すぎます
 STR_ERROR_CAN_T_INSERT_NEW_ORDER                                :新規指令を挿入できません
@@ -5541,7 +5520,6 @@ STR_ERROR_CAN_T_ADD_ORDER                                       :この輸送機
 STR_ERROR_CAN_T_ADD_ORDER_SHARED                                :指令を共有している輸送機器がその停留施設に辿り着けません
 STR_ERROR_CAN_T_COPY_ORDER_VEHICLE_LIST                         :すべての輸送機器の指令が同一ではありません
 STR_ERROR_CAN_T_SHARE_ORDER_VEHICLE_LIST                        :すべての輸送機器の指令が共有されてはいません
-
 STR_ERROR_CAN_T_SHARE_ORDER_LIST                                :指令リストを共有できません
 STR_ERROR_CAN_T_STOP_SHARING_ORDER_LIST                         :指令リストの共有を解除できません
 STR_ERROR_CAN_T_COPY_ORDER_LIST                                 :指令リストをコピーできません

@@ -101,7 +101,7 @@ static void PlaceAirport(TileIndex tile)
 
 	uint8_t airport_type = AirportClass::Get(_selected_airport_class)->GetSpec(_selected_airport_index)->GetIndex();
 	uint8_t layout = _selected_airport_layout;
-	bool adjacent = IsCtrlPressed();
+	bool adjacent = _ctrl_pressed;
 
 	auto proc = [=](bool test, StationID to_join) -> bool {
 		if (test) {
@@ -122,7 +122,7 @@ static void PlaceAirport(TileIndex tile)
  */
 static void PlaceAirportPieces(TileIndex start_tile, TileIndex end_tile, AirportPiece piece, bool cargo = false, bool one_way = false, uint8_t extra = 0)
 {
-	bool adjacent = IsCtrlPressed();
+	bool adjacent = _ctrl_pressed;
 	uint8_t p = to_underlying(piece) | (cargo ? AIRPORT_PIECE_CARGO_FLAG : 0) | (one_way ? to_underlying(AIRPORT_PIECE_ONE_WAY_STYLE) << AIRPORT_PIECE_STYLE_SHIFT : 0) | extra;
 
 	auto proc = [=](bool test, StationID to_join) -> bool {
@@ -244,7 +244,13 @@ struct BuildAirToolbarWindow : Window {
 				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA, to_underlying(AirportTemplate::AtlantaStyle)));
 				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, to_underlying(AirportTemplate::AtlantaNoCrossings)));
 				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_LOS_ANGELES, to_underlying(AirportTemplate::LosAngelesStyle)));
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_MIDFIELD, to_underlying(AirportTemplate::Midfield)));
 				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_REGIONAL, to_underlying(AirportTemplate::Regional)));
+				/* The same airports turned a quarter, for runways the other way. */
+				for (AirportTemplate t : {AirportTemplate::AtlantaStyle, AirportTemplate::AtlantaNoCrossings, AirportTemplate::LosAngelesStyle, AirportTemplate::Midfield, AirportTemplate::Regional}) {
+					static const StringID names[] = {STR_AIRPORT_READY_ATLANTA, STR_AIRPORT_READY_REGIONAL, STR_AIRPORT_READY_LOS_ANGELES, STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, STR_AIRPORT_READY_MIDFIELD};
+					list.push_back(MakeDropDownListStringItem(GetString(STR_AIRPORT_READY_TURNED, names[to_underlying(t)]), to_underlying(t) | AIRPORT_TEMPLATE_TRANSPOSED));
+				}
 				ShowDropDownList(this, std::move(list), -1, WID_AT_READY);
 				break;
 			}
@@ -291,7 +297,8 @@ struct BuildAirToolbarWindow : Window {
 		if (HandlePlacePushButton(this, WID_AT_READY, SPR_CURSOR_AIRPORT, HT_RECT)) {
 			this->last_user_action = WID_AT_READY;
 			uint w, h;
-			GetAirportTemplate(static_cast<AirportTemplate>(index), w, h);
+			GetAirportTemplate(static_cast<AirportTemplate>(index & ~AIRPORT_TEMPLATE_TRANSPOSED), w, h);
+			if ((index & AIRPORT_TEMPLATE_TRANSPOSED) != 0) std::swap(w, h);
 			SetTileSelectSize(w, h);
 		}
 	}

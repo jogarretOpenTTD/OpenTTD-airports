@@ -272,7 +272,7 @@ STR_TRUNCATION_ELLIPSIS                                         :……
 
 # Common window strings
 STR_LIST_FILTER_TITLE                                           :{BLACK}篩選：
-STR_LIST_FILTER_OSKTITLE                                        :{BLACK}輸入一個或多個關鍵字詞以篩選此列表
+STR_LIST_FILTER_OSKTITLE                                        :{BLACK}輸入關鍵字詞篩選
 STR_LIST_FILTER_TOOLTIP                                         :{BLACK}輸入一個或多個關鍵字詞以篩選您想查閱或更改的選項
 
 STR_TOOLTIP_GROUP_ORDER                                         :{BLACK}選擇群組次序
@@ -662,16 +662,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED                                :已運送
 STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :切換顯示從該市鎮運輸的貨物圖表
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :已交付
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :切換顯示運往該市鎮的貨物圖表
-
-STR_GRAPH_STATION_CAPTION                                       :{WHITE}{STATION} - 貨物記錄
-STR_GRAPH_STATION_RANGE_ACCEPTED                                :已接收
-STR_GRAPH_STATION_RANGE_ACCEPTED_TOOLTIP                        :切換顯示該車站的貨物交付圖表
-STR_GRAPH_STATION_RANGE_WAITING                                 :庫存
-STR_GRAPH_STATION_RANGE_WAITING_TOOLTIP                         :切換顯示該車站的待運貨物圖表
-STR_GRAPH_STATION_RANGE_SUPPLY                                  :供應
-STR_GRAPH_STATION_RANGE_SUPPLY_TOOLTIP                          :切換顯示該車站的貨物供應圖表
-STR_GRAPH_STATION_RANGE_LOST                                    :流失
-STR_GRAPH_STATION_RANGE_LOST_TOOLTIP                            :切換顯示該車站的貨物流失圖表
 
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}顯示詳細營運評比
 
@@ -1100,7 +1090,7 @@ STR_GAME_OPTIONS_VIDEO_DRIVER_INFO                              :驅動程式：
 STR_GAME_OPTIONS_INTERFACE                                      :介面
 
 STR_GAME_OPTIONS_GUI_SCALE_FRAME                                :介面大小
-STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :拖曳滑動以設定介面大小。範圍受視窗大小限制。按住 <Ctrl> 鍵以精細調整
+STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :拖曳滑動以設定介面大小。按住 <Ctrl> 鍵以精細調整
 STR_GAME_OPTIONS_GUI_SCALE_AUTO                                 :自動選取大小
 STR_GAME_OPTIONS_GUI_SCALE_AUTO_TOOLTIP                         :啟用以自動選取介面大小
 
@@ -1634,9 +1624,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :選擇產生版
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :工業設施密度：{STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :此設定控制工業設定出現的密度。遊戲進行時，系統仍會根據此設定來決定工業設施的數量。
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :僅產生基礎工業：{STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :啟用後，地圖產生和遊戲過程中只會產生基礎工業。
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :煉油廠與地圖邊緣之最遠距離：{STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :僅於地圖邊緣建造煉油廠，在島嶼型地圖中它們將處於海邊。在大於256格的地圖上，此數值會按比例增加
 
@@ -1961,14 +1948,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :當一所公司
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :工業開業：{STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :當有新工業開張時顯示報紙訊息。
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :自家公司服務的工業設施關閉：{STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :當自家所服務的工業設施關閉時顯示報紙訊息
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :競爭對手服務的工業設施關閉：{STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :當對手所服務的工業設施關閉時顯示報紙訊息
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :閒置的工業設施關閉：{STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :當閒置的工業設施關閉時顯示報紙訊息
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :關閉工業：{STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :當工業設施關閉時顯示報紙報導訊息
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :經濟變動：{STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :顯示關於經濟總體變動的報紙訊息。
@@ -2616,10 +2597,10 @@ STR_COMPANY_VIEW_JOIN_TOOLTIP                                   :{BLACK}加入�
 
 # Network chat
 STR_NETWORK_CHAT_SEND                                           :{BLACK}傳送
+
 STR_NETWORK_CHAT_COMPANY_CAPTION                                :[隊伍]：
 STR_NETWORK_CHAT_CLIENT_CAPTION                                 :[密語] {STRING}：
 STR_NETWORK_CHAT_ALL_CAPTION                                    :[全體]：
-
 STR_NETWORK_CHAT_COMPANY                                        :[隊伍] {STRING}：{WHITE}{STRING}
 STR_NETWORK_CHAT_TO_COMPANY                                     :[隊伍] 給 {STRING}：{WHITE}{STRING}
 STR_NETWORK_CHAT_CLIENT                                         :[密語] {STRING}：{WHITE}{STRING}
@@ -2804,7 +2785,7 @@ STR_TRANSPARENT_HOUSES_TOOLTIP                                  :{BLACK}切換�
 STR_TRANSPARENT_INDUSTRIES_TOOLTIP                              :{BLACK}切換工業是否透明。按住 CTRL 點選可鎖定
 STR_TRANSPARENT_BUILDINGS_TOOLTIP                               :{BLACK}切換建築物是否透明，如車站、廠棚、航點等。按住 <Ctrl> 點選可鎖定
 STR_TRANSPARENT_BRIDGES_TOOLTIP                                 :{BLACK}切換橋樑是否透明。按住 CTRL 點選可鎖定
-STR_TRANSPARENT_STRUCTURES_TOOLTIP                              :{BLACK}切換公用設施是否透明，如燈塔、天線塔等。按住 CTRL 點選可鎖定
+STR_TRANSPARENT_STRUCTURES_TOOLTIP                              :{BLACK}切換公用設施是否透明，如燈塔、電波塔等。按住 CTRL 點選可鎖定
 STR_TRANSPARENT_CATENARY_TOOLTIP                                :{BLACK}切換供電線是否透明。按住 CTRL 點選可鎖定
 STR_TRANSPARENT_TEXT_TOOLTIP                                    :{BLACK}切換裝載和盈利的提示是否透明。按住 <CTRL> 點選可鎖定
 STR_TRANSPARENT_INVISIBLE_TOOLTIP                               :{BLACK}讓物件完全隱藏，而非透明顯示
@@ -3102,7 +3083,7 @@ STR_OBJECT_BUILD_PREVIEW_TOOLTIP                                :{BLACK}預覽�
 STR_OBJECT_BUILD_SIZE                                           :{BLACK}大小：{GOLD}{NUM} x {NUM} 格
 
 STR_OBJECT_CLASS_LTHS                                           :燈塔
-STR_OBJECT_CLASS_TRNS                                           :天線塔
+STR_OBJECT_CLASS_TRNS                                           :電波塔
 
 # Tree planting window (last eight for SE only)
 STR_PLANT_TREE_CAPTION                                          :{WHITE}樹木
@@ -3332,7 +3313,7 @@ STR_LAI_BRIDGE_DESCRIPTION_ROAD_TUBULAR_STEEL                   :管狀道路橋
 
 STR_LAI_BRIDGE_DESCRIPTION_AQUEDUCT                             :水道橋
 
-STR_LAI_OBJECT_DESCRIPTION_TRANSMITTER                          :天線塔
+STR_LAI_OBJECT_DESCRIPTION_TRANSMITTER                          :電波塔
 STR_LAI_OBJECT_DESCRIPTION_LIGHTHOUSE                           :燈塔
 STR_LAI_OBJECT_DESCRIPTION_COMPANY_HEADQUARTERS                 :公司總部
 STR_LAI_OBJECT_DESCRIPTION_COMPANY_OWNED_LAND                   :公司所有土地
@@ -3953,9 +3934,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}顯示�
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}每月供應量和本地評價︰
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}每分鐘供應量和本地評價︰
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}：{YELLOW}{COMMA} / {STRING}（{COMMA}%）
-
-STR_STATION_VIEW_GRAPH                                          :圖表
-STR_STATION_VIEW_GRAPH_TOOLTIP                                  :檢視車站貨物記錄圖表
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}群組方式
 STR_STATION_VIEW_WAITING_STATION                                :車站名：等候中

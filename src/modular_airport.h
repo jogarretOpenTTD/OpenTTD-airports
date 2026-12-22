@@ -61,14 +61,26 @@ enum class AirportLandmark : uint8_t {
 /** Command parameter: for a landmark, which one, in bits 3-4 of the piece byte. */
 static constexpr uint8_t AIRPORT_PIECE_LANDMARK_SHIFT = 3;
 
+/**
+ * Is this the hangar of a municipal airport (owned by no company)? Every company may buy, keep and service
+ * its aircraft there.
+ * @param tile The tile.
+ * @return True for such a hangar.
+ */
+bool IsMunicipalHangarTile(TileIndex tile);
+
 /** Ready-made player-built airports. */
 enum class AirportTemplate : uint8_t {
 	AtlantaStyle, ///< Five parallel runways, seven concourses, cargo apron, hangars: a big hub.
 	Regional, ///< One runway, a terminal with twelve gates, a cargo corner and a hangar.
 	LosAngelesStyle, ///< Two pairs of parallel runways around a horseshoe of terminals with piers, like LAX.
 	AtlantaNoCrossings, ///< Like AtlantaStyle, but landing on the inner runways and taking off from the outer ones: no runway crossings, long taxis.
+	Midfield, ///< Two parallel runways, landing on one and taking off from the other, with two concourses between them: a big city's airport.
 	End,
 };
+
+/** Flag on the template number of #CmdBuildAirportTemplate: build it turned a quarter, its rows becoming columns (x and y swapped). */
+static constexpr uint8_t AIRPORT_TEMPLATE_TRANSPOSED = 0x80;
 
 /** One step of building a ready-made airport: a rectangle of pieces, relative to its north corner. */
 struct AirportTemplateOp {

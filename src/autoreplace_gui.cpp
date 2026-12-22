@@ -15,9 +15,7 @@
 #include "strings_func.h"
 #include "window_func.h"
 #include "autoreplace_func.h"
-#include "company_base.h"
 #include "company_func.h"
-#include "group.h"
 #include "engine_base.h"
 #include "window_gui.h"
 #include "engine_gui.h"
@@ -153,7 +151,7 @@ class ReplaceVehicleWindow : public Window {
 				const uint num_engines = GetGroupNumEngines(_local_company, this->sel_group, eid);
 
 				/* Skip drawing the engines we don't have any of and haven't set for replacement */
-				if (num_engines == 0 && GetEngineRenew(_local_company, this->sel_group, eid, false) == nullptr) continue;
+				if (num_engines == 0 && EngineReplacementForCompany(Company::Get(_local_company), eid, this->sel_group) == EngineID::Invalid()) continue;
 			} else {
 				if (!CheckAutoreplaceValidity(this->sel_engine[0], eid, _local_company)) continue;
 			}
@@ -219,8 +217,8 @@ class ReplaceVehicleWindow : public Window {
 			} else {
 				if (this->reset_sel_engine && this->sel_engine[0] != EngineID::Invalid()) {
 					/* Select the current replacement for sel_engine[0]. */
-					const EngineRenew *er = GetEngineRenew(_local_company, this->sel_group, this->sel_engine[0], false);
-					this->sel_engine[1] = er == nullptr ? EngineID::Invalid() : er->to;
+					const Company *c = Company::Get(_local_company);
+					this->sel_engine[1] = EngineReplacementForCompany(c, this->sel_engine[0], this->sel_group);
 				}
 				/* Regenerate the list on the right. Note: This resets sel_engine[1] to EngineID::Invalid(), if it is no longer available. */
 				this->GenerateReplaceVehList(false);
@@ -436,13 +434,15 @@ public:
 				break;
 
 			case WID_RV_INFO_TAB: {
+				const Company *c = Company::Get(_local_company);
 				std::string str;
 				if (this->sel_engine[0] != EngineID::Invalid()) {
-					const EngineRenew *er = GetEngineRenew(_local_company, this->sel_group, this->sel_engine[0], false);
-					if (er == nullptr) {
+					if (!EngineHasReplacementForCompany(c, this->sel_engine[0], this->sel_group)) {
 						str = GetString(STR_REPLACE_NOT_REPLACING);
 					} else {
-						str = GetString(er->replace_when_old ? STR_REPLACE_REPLACING_WHEN_OLD : STR_ENGINE_NAME, PackEngineNameDParam(er->to, EngineNameContext::PurchaseList));
+						bool when_old = false;
+						EngineID e = EngineReplacementForCompany(c, this->sel_engine[0], this->sel_group, &when_old);
+						str = GetString(when_old ? STR_REPLACE_REPLACING_WHEN_OLD : STR_ENGINE_NAME, PackEngineNameDParam(e, EngineNameContext::PurchaseList));
 					}
 				} else {
 					str = GetString(STR_REPLACE_NOT_REPLACING_VEHICLE_SELECTED);
@@ -467,16 +467,18 @@ public:
 	{
 		if (this->engines[0].NeedRebuild() || this->engines[1].NeedRebuild()) this->GenerateLists();
 
+		Company *c = Company::Get(_local_company);
+
 		/* Disable the "Start Replacing" button if:
 		 *    Either engines list is empty
 		 * or The selected replacement engine has a replacement (to prevent loops). */
 		this->SetWidgetDisabledState(WID_RV_START_REPLACE,
-				this->sel_engine[0] == EngineID::Invalid() || this->sel_engine[1] == EngineID::Invalid() || EngineHasReplacement(_local_company, this->sel_group, this->sel_engine[1], true));
+				this->sel_engine[0] == EngineID::Invalid() || this->sel_engine[1] == EngineID::Invalid() || EngineReplacementForCompany(c, this->sel_engine[1], this->sel_group) != EngineID::Invalid());
 
 		/* Disable the "Stop Replacing" button if:
 		 *   The left engines list (existing vehicle) is empty
 		 *   or The selected vehicle has no replacement set up */
-		this->SetWidgetDisabledState(WID_RV_STOP_REPLACE, this->sel_engine[0] == EngineID::Invalid() || !EngineHasReplacement(_local_company, this->sel_group, this->sel_engine[0], false));
+		this->SetWidgetDisabledState(WID_RV_STOP_REPLACE, this->sel_engine[0] == EngineID::Invalid() || !EngineHasReplacementForCompany(c, this->sel_engine[0], this->sel_group));
 
 		this->DrawWidgets();
 
@@ -550,7 +552,7 @@ public:
 			case WID_RV_TRAIN_WAGONREMOVE_TOGGLE: {
 				const Group *g = Group::GetIfValid(this->sel_group);
 				if (g != nullptr) {
-					Command<Commands::SetGroupFlag>::Post(this->sel_group, GroupFlag::ReplaceWagonRemoval, !g->flags.Test(GroupFlag::ReplaceWagonRemoval), IsCtrlPressed());
+					Command<Commands::SetGroupFlag>::Post(this->sel_group, GroupFlag::ReplaceWagonRemoval, !g->flags.Test(GroupFlag::ReplaceWagonRemoval), _ctrl_pressed);
 				} else {
 					/* toggle renew_keep_length */
 					Command<Commands::ChangeCompanySetting>::Post("company.renew_keep_length", Company::Get(_local_company)->settings.renew_keep_length ? 0 : 1);
@@ -563,7 +565,7 @@ public:
 					this->HandleButtonClick(WID_RV_START_REPLACE);
 					ReplaceClick_StartReplace(false);
 				} else {
-					bool replacement_when_old = EngineHasReplacementWhenOld(_local_company, this->sel_group, this->sel_engine[0], false);
+					bool replacement_when_old = EngineHasReplacementWhenOldForCompany(Company::Get(_local_company), this->sel_engine[0], this->sel_group);
 					ShowDropDownMenu(this, _start_replace_dropdown, replacement_when_old ? 1 : 0, WID_RV_START_REPLACE, !this->replace_engines ? 1 << 1 : 0, 0);
 				}
 				break;
@@ -604,7 +606,7 @@ public:
 
 				/* If Ctrl is pressed on the left side and we don't have any engines of the selected type, stop autoreplacing.
 				 * This is most common when we have finished autoreplacing the engine and want to remove it from the list. */
-				if (click_side == 0 && IsCtrlPressed() && e != EngineID::Invalid() &&
+				if (click_side == 0 && _ctrl_pressed && e != EngineID::Invalid() &&
 					(GetGroupNumEngines(_local_company, sel_group, e) == 0 || GetGroupNumEngines(_local_company, ALL_GROUP, e) == 0)) {
 						EngineID veh_from = e;
 						Command<Commands::SetAutoreplace>::Post(this->sel_group, veh_from, EngineID::Invalid(), false);

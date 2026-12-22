@@ -130,7 +130,7 @@ public:
 
 		switch (widget) {
 			case WID_W_CENTER_VIEW: // scroll to location
-				if (IsCtrlPressed()) {
+				if (_ctrl_pressed) {
 					ShowExtraViewportWindow(this->GetCenterTile());
 				} else {
 					ScrollMainWindowToTile(this->GetCenterTile());

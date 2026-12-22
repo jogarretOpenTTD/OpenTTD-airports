@@ -101,6 +101,7 @@ void Blitter_8bppOptimized::Draw(Blitter::BlitterParams *bp, BlitterMode mode, Z
 				case BlitterMode::Transparent:
 				case BlitterMode::TransparentRemap: {
 					const uint8_t *remap = bp->remap;
+					src += pixels;
 					do {
 						*dst = remap[*dst];
 						dst++;
@@ -110,7 +111,7 @@ void Blitter_8bppOptimized::Draw(Blitter::BlitterParams *bp, BlitterMode mode, Z
 
 				default:
 					std::copy_n(src, pixels, dst);
-					dst += pixels;
+					dst += pixels; src += pixels;
 					break;
 			}
 		}

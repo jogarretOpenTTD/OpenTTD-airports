@@ -133,36 +133,13 @@ public:
 	/**
 	 * (Re-)validate the file storage cache. Only makes a change if the storage was invalid, or if \a force_reload.
 	 * @param force_reload Always reload the file storage cache.
-	 * @param update_list Add new items to the list, but preserve existing order.
-	 * @return \c true iff the list was updated.
 	 */
-	bool ValidateFileList(bool force_reload = false, bool update_list = false)
+	void ValidateFileList(bool force_reload = false)
 	{
-		if (force_reload || update_list || !this->file_list_valid) {
-			if (!update_list) this->clear();
+		if (force_reload || !this->file_list_valid) {
 			this->BuildFileList(this->abstract_filetype, SaveLoadOperation::Load, this->show_dirs);
 			this->file_list_valid = true;
-			return true;
 		}
-
-		return false;
-	}
-
-	/**
-	 * Find file information of a file by its name from the file list.
-	 * @param file The filename to return information about. Can be the actual name
-	 *             or a numbered entry into the filename list.
-	 * @param rescan_if_not_found Set if the file list should be scanned if the file name was not found.
-	 * @return The information on the file, or \c nullptr if the file is not available.
-	 */
-	const FiosItem *FindItemWithRescan(std::string_view file, bool rescan_if_not_found)
-	{
-		const FiosItem *item = this->FindItem(file);
-		if (item == nullptr && rescan_if_not_found) {
-			this->ValidateFileList(false, true);
-			item = this->FindItem(file);
-		}
-		return item;
 	}
 
 	AbstractFileType abstract_filetype; ///< The abstract file type to list.
@@ -490,7 +467,7 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 13 = one-way taxiway from x1,y1 to x2,y2, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport, 23 = Atlanta-style hub without runway crossings).");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 13 = one-way taxiway from x1,y1 to x2,y2, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport, 23 = Atlanta-style hub without runway crossings, 24 = big-city airport; 30-34 = the same turned a quarter).");
 		return true;
 	}
 	if (argv.size() != 6) return false;
@@ -536,9 +513,9 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 	} else if (*piece == 10) {
 		/* Piece 10: toggle the perimeter fence of the airport at the start tile. */
 		ret = Command<Commands::ToggleAirportFence>::Do(DoCommandFlag::Execute, start);
-	} else if (*piece >= 20 && *piece <= 23) {
+	} else if ((*piece >= 20 && *piece <= 24) || (*piece >= 30 && *piece <= 34)) {
 		/* Pieces 20, 21, 22: ready-made Atlanta-style hub, regional airport, Los Angeles-style airport, north corner at the start tile. */
-		ret = Command<Commands::BuildAirportTemplate>::Do(DoCommandFlag::Execute, start, static_cast<uint8_t>(*piece - 20));
+		ret = Command<Commands::BuildAirportTemplate>::Do(DoCommandFlag::Execute, start, static_cast<uint8_t>(*piece >= 30 ? (*piece - 30) | AIRPORT_TEMPLATE_TRANSPOSED : *piece - 20));
 	} else if (*piece == 12) {
 		/* Piece 12: make the airport at the start tile a hub, or not. */
 		ret = Command<Commands::ToggleAirportHub>::Do(DoCommandFlag::Execute, start);
@@ -674,6 +651,8 @@ static bool ConDbgAirTest(std::span<std::string_view> argv)
  * @param argv Arguments.
  * @return Whether the arguments were understood.
  */
+
+
 static bool ConDbgTowns(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
@@ -681,8 +660,9 @@ static bool ConDbgTowns(std::span<std::string_view> argv)
 		return true;
 	}
 	for (const Town *t : Town::Iterate()) {
-		IConsolePrint(CC_DEFAULT, "town {} at {}x{} population {}", t->index, TileX(t->xy), TileY(t->xy), t->cache.population);
+		IConsolePrint(CC_DEFAULT, "town {} at {}x{} population {} name {}", t->index, TileX(t->xy), TileY(t->xy), t->cache.population, GetString(STR_TOWN_NAME, t->index));
 	}
+	IConsolePrint(CC_DEFAULT, "map {}x{}", Map::SizeX(), Map::SizeY());
 	return true;
 }
 
@@ -954,8 +934,8 @@ static bool ConLoad(std::span<std::string_view> argv)
 	if (argv.size() != 2) return false;
 
 	std::string_view file = argv[1];
-	bool updated = _console_file_list_savegame.ValidateFileList();
-	const FiosItem *item = _console_file_list_savegame.FindItemWithRescan(file, !updated);
+	_console_file_list_savegame.ValidateFileList();
+	const FiosItem *item = _console_file_list_savegame.FindItem(file);
 	if (item != nullptr) {
 		if (item->type.abstract == AbstractFileType::Savegame) {
 			_switch_mode = SwitchMode::LoadGame;
@@ -981,8 +961,8 @@ static bool ConLoadScenario(std::span<std::string_view> argv)
 	if (argv.size() != 2) return false;
 
 	std::string_view file = argv[1];
-	bool updated = _console_file_list_scenario.ValidateFileList();
-	const FiosItem *item = _console_file_list_scenario.FindItemWithRescan(file, !updated);
+	_console_file_list_scenario.ValidateFileList();
+	const FiosItem *item = _console_file_list_scenario.FindItem(file);
 	if (item != nullptr) {
 		if (item->type.abstract == AbstractFileType::Scenario) {
 			_switch_mode = SwitchMode::LoadGame;
@@ -1008,8 +988,8 @@ static bool ConLoadHeightmap(std::span<std::string_view> argv)
 	if (argv.size() != 2) return false;
 
 	std::string_view file = argv[1];
-	bool updated = _console_file_list_heightmap.ValidateFileList();
-	const FiosItem *item = _console_file_list_heightmap.FindItemWithRescan(file, !updated);
+	_console_file_list_heightmap.ValidateFileList();
+	const FiosItem *item = _console_file_list_heightmap.FindItem(file);
 	if (item != nullptr) {
 		if (item->type.abstract == AbstractFileType::Heightmap) {
 			_switch_mode = SwitchMode::StartHeightmap;
@@ -1035,8 +1015,8 @@ static bool ConRemove(std::span<std::string_view> argv)
 	if (argv.size() != 2) return false;
 
 	std::string_view file = argv[1];
-	bool updated = _console_file_list_savegame.ValidateFileList();
-	const FiosItem *item = _console_file_list_savegame.FindItemWithRescan(file, !updated);
+	_console_file_list_savegame.ValidateFileList();
+	const FiosItem *item = _console_file_list_savegame.FindItem(file);
 	if (item != nullptr) {
 		if (item->type.abstract == AbstractFileType::Savegame) {
 			if (!FioRemove(item->name)) {
@@ -2515,7 +2495,7 @@ static bool ConCompanies(std::span<std::string_view> argv)
 		std::string colour = GetString(STR_COLOUR_DARK_BLUE + to_underlying(_company_colours[c->index]));
 		IConsolePrint(CC_INFO, "#:{}({}) Company Name: '{}'  Year Founded: {}  Money: {}  Loan: {}  Value: {}  (T:{}, R:{}, P:{}, S:{}) {}",
 			c->index + 1, colour, company_name,
-			c->inaugurated_year, c->money, c->current_loan, CalculateCompanyValue(c),
+			c->inaugurated_year, (int64_t)c->money, (int64_t)c->current_loan, (int64_t)CalculateCompanyValue(c),
 			c->group_all[VehicleType::Train].num_vehicle,
 			c->group_all[VehicleType::Road].num_vehicle,
 			c->group_all[VehicleType::Aircraft].num_vehicle,
@@ -3303,7 +3283,7 @@ static void ConDumpRoadTypes()
 			grfs.emplace(grfid, grf);
 		}
 		IConsolePrint(CC_DEFAULT, "  {:02d} {} {}, Flags: {}{}{}{}{}, GRF: {}, {}",
-				rt,
+				(uint)rt,
 				RoadTypeIsTram(rt) ? "Tram" : "Road",
 				rti->label.AsString(),
 				rti->flags.Test(RoadTypeFlag::Catenary)        ? 'c' : '-',
@@ -3342,7 +3322,7 @@ static void ConDumpRailTypes()
 			grfs.emplace(grfid, grf);
 		}
 		IConsolePrint(CC_DEFAULT, "  {:02d} {}, Flags: {}{}{}{}{}{}, GRF: {}, {}",
-				rt,
+				(uint)rt,
 				rti->label.AsString(),
 				rti->flags.Test(RailTypeFlag::Catenary)        ? 'c' : '-',
 				rti->flags.Test(RailTypeFlag::NoLevelCrossing) ? 'l' : '-',

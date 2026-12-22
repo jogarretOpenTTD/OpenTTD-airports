@@ -415,7 +415,7 @@ struct CompanyFinancesWindow : Window {
 			case WID_CF_BALANCE_VALUE:
 			case WID_CF_LOAN_VALUE:
 			case WID_CF_OWN_VALUE: {
-				uint64_t max_value = GetParamMaxValue(CompanyFinancesWindow::max_money.base());
+				uint64_t max_value = GetParamMaxValue(CompanyFinancesWindow::max_money);
 				size.width = std::max(GetStringBoundingBox(GetString(STR_FINANCES_NEGATIVE_INCOME, max_value)).width, GetStringBoundingBox(GetString(STR_FINANCES_POSITIVE_INCOME, max_value)).width);
 				size.width += padding.width;
 				break;
@@ -512,11 +512,11 @@ struct CompanyFinancesWindow : Window {
 				break;
 
 			case WID_CF_INCREASE_LOAN: // increase loan
-				Command<Commands::IncreaseLoan>::Post(STR_ERROR_CAN_T_BORROW_ANY_MORE_MONEY, IsCtrlPressed() ? LoanCommand::Max : LoanCommand::Interval, 0);
+				Command<Commands::IncreaseLoan>::Post(STR_ERROR_CAN_T_BORROW_ANY_MORE_MONEY, _ctrl_pressed ? LoanCommand::Max : LoanCommand::Interval, 0);
 				break;
 
 			case WID_CF_REPAY_LOAN: // repay loan
-				Command<Commands::DecreaseLoan>::Post(STR_ERROR_CAN_T_REPAY_LOAN, IsCtrlPressed() ? LoanCommand::Max : LoanCommand::Interval, 0);
+				Command<Commands::DecreaseLoan>::Post(STR_ERROR_CAN_T_REPAY_LOAN, _ctrl_pressed ? LoanCommand::Max : LoanCommand::Interval, 0);
 				break;
 
 			case WID_CF_INFRASTRUCTURE: // show infrastructure details
@@ -548,7 +548,7 @@ struct CompanyFinancesWindow : Window {
 	 * If it has, rescale the window to fit the new amount.
 	 */
 	const IntervalTimer<TimerWindow> rescale_interval = {std::chrono::seconds(3), [this](auto) {
-		const Money company_max = abs(Company::Get(this->window_number)->money);
+		const Money company_max = std::abs(Company::Get(this->window_number)->money);
 		if (company_max > CompanyFinancesWindow::max_money) {
 			CompanyFinancesWindow::max_money = std::max(company_max * 2, CompanyFinancesWindow::max_money * 4);
 			this->SetupWidgets();
@@ -978,7 +978,7 @@ public:
 
 					LiveryScheme scheme = this->visible_schemes.GetNthSetBit(row).value();
 
-					if (IsCtrlPressed()) {
+					if (_ctrl_pressed) {
 						this->sel.schemes.Flip(scheme);
 					} else {
 						this->sel.schemes = scheme;
@@ -1012,7 +1012,7 @@ public:
 			/* Set company colour livery */
 			for (LiveryScheme scheme : this->visible_schemes) {
 				/* Changed colour for the selected scheme, or all visible schemes if CTRL is pressed. */
-				if (this->sel.schemes.Test(scheme) || IsCtrlPressed()) {
+				if (this->sel.schemes.Test(scheme) || _ctrl_pressed) {
 					Command<Commands::SetCompanyColour>::Post(scheme, widget == WID_SCL_PRI_COL_DROPDOWN, colour);
 				}
 			}
@@ -2190,7 +2190,7 @@ struct CompanyWindow : Window
 
 			case WID_C_VIEW_HQ: {
 				TileIndex tile = Company::Get(this->window_number)->location_of_HQ;
-				if (IsCtrlPressed()) {
+				if (_ctrl_pressed) {
 					ShowExtraViewportWindow(tile);
 				} else {
 					ScrollMainWindowToTile(tile);
@@ -2258,7 +2258,7 @@ struct CompanyWindow : Window
 
 	void OnPlaceObject([[maybe_unused]] Point pt, TileIndex tile) override
 	{
-		if (Command<Commands::BuildObject>::Post(STR_ERROR_CAN_T_BUILD_COMPANY_HEADQUARTERS, tile, OBJECT_HQ, 0) && !IsShiftPressed()) {
+		if (Command<Commands::BuildObject>::Post(STR_ERROR_CAN_T_BUILD_COMPANY_HEADQUARTERS, tile, OBJECT_HQ, 0) && !_shift_pressed) {
 			ResetObjectToPlace();
 			this->RaiseButtons();
 		}
@@ -2282,7 +2282,7 @@ struct CompanyWindow : Window
 			case WID_C_GIVE_MONEY: {
 				auto value = ParseInteger<uint64_t>(*str, 10, true);
 				if (!value.has_value()) return;
-				Money money = ClampTo<int64_t>(*value / GetCurrency().rate);
+				Money money = *value / GetCurrency().rate;
 				Command<Commands::GiveMoney>::Post(STR_ERROR_CAN_T_GIVE_MONEY, money, this->window_number);
 				break;
 			}

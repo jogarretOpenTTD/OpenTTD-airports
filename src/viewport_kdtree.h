@@ -28,26 +28,16 @@ struct ViewportSignKdtreeItem {
 	int32_t center;
 	int32_t top;
 
-	/**
-	 * Compare with another instance of this class.
-	 * @param other The other instance.
-	 * @return \c true iff the other instance matches this value.
-	 */
-	constexpr bool operator==(const ViewportSignKdtreeItem &other) const noexcept
+	bool operator== (const ViewportSignKdtreeItem &other) const
 	{
 		if (this->type != other.type) return false;
 		return this->id == other.id;
 	}
 
-	/**
-	 * Compare with another instance of this class.
-	 * @param other The other instance.
-	 * @return The std::strong_ordering of the comparison.
-	 */
-	constexpr auto operator<=>(const ViewportSignKdtreeItem &other) const noexcept
+	bool operator< (const ViewportSignKdtreeItem &other) const
 	{
-		if (this->type != other.type) return this->type <=> other.type;
-		return this->id <=> other.id;
+		if (this->type != other.type) return this->type < other.type;
+		return this->id < other.id;
 	}
 
 	static ViewportSignKdtreeItem MakeStation(StationID id);

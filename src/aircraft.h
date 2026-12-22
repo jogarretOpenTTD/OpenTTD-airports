@@ -57,7 +57,7 @@ void UpdateAircraftCache(Aircraft *v, bool update_range = false);
 
 void AircraftLeaveHangar(Aircraft *v, Direction exit_dir);
 void AircraftNextAirportPos_and_Order(Aircraft *v);
-bool ModularAircraftHoldsAtGate(const Aircraft *v);
+bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query = false);
 /** Where an airport fire truck is: world pixel position and heading. */
 struct ModularFireTruckView { int x, y; bool along_x; bool positive; };
 void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
@@ -124,6 +124,7 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	TileIndex modular_face_tile = INVALID_TILE; ///< NOSAVE: The next tile on its way, so it can face along the taxiway while it waits.
 	TileIndex modular_wait_tile = INVALID_TILE; ///< NOSAVE: The tile it waits to enter, so a long wait gets its turn at a merge.
 	bool modular_emergency = false; ///< NOSAVE: Declared an emergency: lands first, fire trucks meet it.
+	uint64_t modular_gate_ready = 0; ///< NOSAVE: When it was ready to leave its gate but had to wait for room on the taxiways; first come, first served.
 	bool modular_wave_released = false; ///< NOSAVE: A departure wave let this aircraft go; it may still wait for a free taxiway (metering).
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 

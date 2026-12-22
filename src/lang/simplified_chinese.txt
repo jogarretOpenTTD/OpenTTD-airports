@@ -663,7 +663,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :切换显示从
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :已接受
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :切换显示运往该城镇的货物图表
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}查看详细数据
 
 # Graph key window
@@ -1091,7 +1090,7 @@ STR_GAME_OPTIONS_VIDEO_DRIVER_INFO                              :驱动程序：
 STR_GAME_OPTIONS_INTERFACE                                      :界面
 
 STR_GAME_OPTIONS_GUI_SCALE_FRAME                                :界面大小
-STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :拖动滑块以设置界面大小。范围受窗口大小限制。按住 <Ctrl> 键以精准调整
+STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :拖动滑块以设置界面大小。按住 <Ctrl> 键以精准调整
 STR_GAME_OPTIONS_GUI_SCALE_AUTO                                 :自动检测大小
 STR_GAME_OPTIONS_GUI_SCALE_AUTO_TOOLTIP                         :启用以自动检测界面大小
 
@@ -1625,9 +1624,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :选择生成地
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :工业密度：{STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :设置生成地图时工业设施的密度。游戏进行时地图的工业密度将保持在此水平。
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :仅生成初级工业：{STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :启用后，在生成地图以及游戏进行时只会在地图上生成初级工业
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :石油工业距地图边缘的最大距离：{STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :限制炼油厂和油井到地图边缘或海岛海岸的最大距离。对于大于 256 格的地图，该值将按比例放大
 
@@ -1952,14 +1948,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :报纸报道新
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :工业开业：{STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :报纸报道产业投产
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :自家公司服务的工业设施倒闭：{STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :报纸报道自家公司服务的工业设施倒闭
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :对手公司服务的工业设施倒闭：{STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :报纸报道竞争对手服务的工业设施倒闭
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :闲置的工业设施倒闭：{STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :报纸报道闲置的工业设施倒闭
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :工业倒闭：{STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :报纸报道产业倒闭
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :经济变化：{STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :报纸报道全球经济变化情况
@@ -3944,7 +3934,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}显示�
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}每月供应数量与本地评价：
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}每分钟供应量与本地评价：
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}：{YELLOW}{COMMA} / {STRING}（{COMMA}%）
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}群组方式
 STR_STATION_VIEW_WAITING_STATION                                :等候装载的货物，按站名排序

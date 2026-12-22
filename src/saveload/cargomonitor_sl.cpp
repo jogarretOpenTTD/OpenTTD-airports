@@ -19,7 +19,7 @@
 /** Temporary storage of cargo monitoring data for loading or saving it. */
 struct TempStorage {
 	CargoMonitorID number;
-	OverflowSafeInt32 amount;
+	uint32_t amount;
 };
 
 /** Description of the #TempStorage structure for the purpose of load and save. */

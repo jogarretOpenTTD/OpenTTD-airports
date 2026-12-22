@@ -1042,16 +1042,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Przełącz wyś
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Dostarczony
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Przełącz wyświetlanie wykresu ładunku dostarczonego do tego miasta
 
-STR_GRAPH_STATION_CAPTION                                       :{WHITE}{STATION} - Historia Ładunków
-STR_GRAPH_STATION_RANGE_ACCEPTED                                :Zaakceptowany
-STR_GRAPH_STATION_RANGE_ACCEPTED_TOOLTIP                        :Przełącz wyświetlanie wykresu ładunku zaakceptowanego na tej stacji
-STR_GRAPH_STATION_RANGE_WAITING                                 :Czekający
-STR_GRAPH_STATION_RANGE_WAITING_TOOLTIP                         :Przełącz wyświetlanie wykresu ładunku czekającego na tej stacji
-STR_GRAPH_STATION_RANGE_SUPPLY                                  :Dostępny
-STR_GRAPH_STATION_RANGE_SUPPLY_TOOLTIP                          :Przełącz wyświetlanie wykresu ładunku dostępnego na tej stacji
-STR_GRAPH_STATION_RANGE_LOST                                    :Zmarnowany
-STR_GRAPH_STATION_RANGE_LOST_TOOLTIP                            :Przełącz wyświetlanie wykresu ładunku zmarnowanego na tej stacji
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Pokaż szczegóły oceny wydajności
 
 # Graph key window
@@ -1480,7 +1470,7 @@ STR_GAME_OPTIONS_VIDEO_DRIVER_INFO                              :Bieżący stero
 STR_GAME_OPTIONS_INTERFACE                                      :Interfejs
 
 STR_GAME_OPTIONS_GUI_SCALE_FRAME                                :Rozmiar interfejsu
-STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Przeciągnij suwak, aby ustawić rozmiar interfejsu. Zakres jest ograniczony przez wymiary okna gry. Przeciągnij z użyciem Ctrl, aby uzyskać płynną regulację
+STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Przeciągnij suwak, aby ustawić rozmiar interfejsu. Przeciągnij z użyciem Ctrl, aby uzyskać płynną regulację
 STR_GAME_OPTIONS_GUI_SCALE_AUTO                                 :Wykryj rozmiar automatycznie
 STR_GAME_OPTIONS_GUI_SCALE_AUTO_TOOLTIP                         :Włącz, aby rozmiar interfejsu był wykrywany automatycznie
 
@@ -2014,9 +2004,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Wybierz wysoko�
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Liczba przedsiębiorstw: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Określa liczbę przedsiębiorstw na początku i w trakcie gry
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :Generuj wyłącznie sektor pierwotny: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :Jeśli włączone, podczas tworzenia mapy i rozgrywki generowane są wyłącznie przedsiębiorstwa z sektora pierwotnego.
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Maksymalna odległość rafinerii i platform wiertniczych od krawędzi mapy: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Limit odległości rafinerii i platform wiertniczych od krawędzi mapy. Na mapach wyspiarskich wartość ta umożliwia budowanie ich w pobliżu wybrzeża. Na mapach większych niż 256 pól wartość ta jest odpowiednio zwiększana
 
@@ -2126,8 +2113,8 @@ STR_CONFIG_SETTING_LIVERIES_NONE                                :Wył.
 STR_CONFIG_SETTING_LIVERIES_OWN                                 :Własnej firmy
 STR_CONFIG_SETTING_LIVERIES_ALL                                 :Wszystkich firm
 
-STR_CONFIG_SETTING_PREFER_TEAMCHAT                              :Używaj klawisza <ENTER> do czatu drużynowego: {STRING}
-STR_CONFIG_SETTING_PREFER_TEAMCHAT_HELPTEXT                     :Zaznacz tę opcję, aby używać klawisza <ENTER> do czatu firmowego, a kombinacji <Ctrl+ENTER> do czatu publicznego
+STR_CONFIG_SETTING_PREFER_TEAMCHAT                              :Otwórz czat drużynowy (jeśli jest dostępny) bez użycia klawiszy modyfikujących: {STRING}
+STR_CONFIG_SETTING_PREFER_TEAMCHAT_HELPTEXT                     :Włącz tę opcję, aby klawisz „Czat”, zamiast czatu publicznego, otwierał czat firmowy (pod warunkiem, że jest on dostępny, tj. nie jest się w trybie widza lub więcej niż jeden gracz kontroluje firmę)
 
 STR_CONFIG_SETTING_SCROLLWHEEL_MULTIPLIER                       :Prędkość przesuwania widoku: {STRING}
 STR_CONFIG_SETTING_SCROLLWHEEL_MULTIPLIER_HELPTEXT              :Kontrola czułości przewijania kółkiem myszy
@@ -2341,14 +2328,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Wyświetl wiado
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Otwarcie przedsiębiorstw: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Wyświetl wiadomość w gazecie, gdy powstaje nowe przedsiębiorstwo
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :Zamykanie przedsiębiorstw obsługiwanych przez twoją firmę: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :Wyświetl wiadomość w gazecie, gdy zamykane jest przedsiębiorstwo obsługiwane przez twoją firmę
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :Zamykanie przedsiębiorstw obsługiwanych przez przeciwników: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :Wyświetl wiadomość w gazecie, gdy zamykane jest przedsiębiorstwo obsługiwane przez konkurencyjną firmę
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :Zamykanie przedsiębiorstw nieobsługiwanych przez żadną firmę: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :Wyświetl wiadomość w gazecie, gdy zamykane jest przedsiębiorstwo nieobsługiwane przez żadną firmę
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Zamknięcie przedsiębiorstw: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Wyświetl wiadomość w gazecie kiedy przedsiębiorstwa są likwidowane
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Zmiany ekonomiczne: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Wyświetl wiadomość w gazecie o globalnych zmianach w ekonomii
@@ -4333,9 +4314,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Pokaż o
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Miesięczna dostawa i lokalna ocena:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Dostawa w ciągu minuty i lokalna ocena:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
-STR_STATION_VIEW_GRAPH                                          :Wykres
-STR_STATION_VIEW_GRAPH_TOOLTIP                                  :Wyświetl na wykresie historię stanu ładunków na tej stacji
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Grupuj według
 STR_STATION_VIEW_WAITING_STATION                                :Stacja: W oczekiwaniu

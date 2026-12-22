@@ -566,7 +566,6 @@ STR_GRAPH_CARGO_PAYMENT_CARGO                                   :{TINY_FONT}{BLA
 
 
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}แสดงรายละเอียดความพึงพอใจของผู้ใช้บริการ
 
 # Graph key window
@@ -1352,7 +1351,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE                                 :ประเภ
 STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :(TerraGenesis เท่านั้น) เนินหรือภูเขาในพื้นที่
 
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :ระยะห่างที่สุดจากขอบแผนที่ของโรงกลั่นน้ำมัน: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :โรงกลั่นน้ำมันจะสามารถตั้งได้เฉพาะบริเวณใกล้ๆขอบแผนที่เท่านั้น การตั้งค่านี้จะสามารถตั้งให้สร้างโรงกลั่นน้ำมันได้ห่างสูงสุดเท่าใดจากของแผนที่
 
@@ -1619,8 +1617,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :แสดงข
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :อุตสาหกรรมเปิดตัวใหม่: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :แสดงข่าวเกี่ยวกับโรงงานเปิดใหม่
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :อุตสาหกรรมปิดตัวลง: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :แสดงข่าวเกี่ยวกับโรงงานที่ปิดตัว
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :การเปลี่ยนแปลงทางเศรษฐกิจ: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :แสดงข่าวเกี่ยวกับการเปลี่ยนแปลงทางเศรษฐศาสตร์ของโลก
@@ -3222,7 +3220,6 @@ STR_STATION_VIEW_EXCLUSIVE_RIGHTS_COMPANY                       :{YELLOW}{COMPAN
 STR_STATION_VIEW_RATINGS_BUTTON                                 :{BLACK}ความพึงพอใจ
 STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}แสดงความพึงพอใจของสถานี
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}จัดกลุ่มโดย
 STR_STATION_VIEW_WAITING_STATION                                :จำนวนที่รอ: เรียงตามชื่อสถานี

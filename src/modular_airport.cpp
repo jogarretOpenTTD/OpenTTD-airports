@@ -560,6 +560,60 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({20, 0, 20, 0, TOWER});
 			break;
 
+		case AirportTemplate::Midfield: {
+			/* A big city's airport: the north runway for landings, the south one for takeoffs, and between
+			 * them two concourses reaching east from the main terminal, the alley between them open at the east
+			 * end. East of the concourses an apron joins all the taxiways; beyond it cargo, hangars and
+			 * holding ramps. Arrivals cross nothing on the way in, departures nothing on the way out. */
+			width = 46;
+			height = 16;
+			const uint8_t HANGAR_BODY = TERM | (to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::HangarBody) << AIRPORT_PIECE_LANDMARK_SHIFT);
+			(void)HANGAR_BODY;
+			auto rect = [&](uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t piece) { ops.push_back({x1, y1, x2, y2, piece}); };
+			rect(2, 0, 43, 0, RWY);
+			rect(2, 15, 43, 15, RWY);
+			for (uint8_t x : {2, 9, 16, 23, 30, 37, 43}) {
+				rect(x, 1, x, 1, TWY);
+				rect(x, 14, x, 14, TWY);
+			}
+			/* Two-lane taxiways along both runways, and the alley between the concourses. */
+			rect(2, 2, 44, 3, TWY);
+			rect(2, 12, 44, 13, TWY);
+			rect(7, 7, 37, 8, TWY);
+			/* Main terminal at the west end, concourses A (north) and B (south) with gates on both sides. */
+			rect(2, 4, 6, 11, TERM);
+			rect(7, 4, 24, 4, GATE);
+			rect(7, 5, 24, 5, CONC);
+			rect(7, 6, 24, 6, GATE);
+			rect(7, 9, 24, 9, GATE);
+			rect(7, 10, 24, 10, CONC);
+			rect(7, 11, 24, 11, GATE);
+			/* Apron east of the concourses, with a row of remote stands on each side of the alley. */
+			rect(25, 4, 37, 6, TWY);
+			rect(25, 9, 37, 11, TWY);
+			rect(27, 5, 35, 5, GATE);
+			rect(27, 10, 35, 10, GATE);
+			/* Service area: cargo stands and the cargo building, a hangar, holding ramps, tower and fire station. */
+			rect(38, 4, 43, 4, CARGO_STAND);
+			rect(38, 5, 43, 5, CARGO_BLDG);
+			rect(38, 6, 44, 6, TWY);
+			rect(38, 7, 39, 8, HGR);
+			rect(40, 7, 43, 7, HOLDPAD);
+			rect(40, 8, 44, 8, TWY);
+			rect(44, 7, 44, 7, TWY);
+			rect(38, 9, 44, 9, TWY);
+			rect(38, 10, 41, 10, CARGO_STAND);
+			rect(38, 11, 41, 11, CARGO_BLDG);
+			rect(42, 10, 42, 10, TOWER);
+			rect(43, 10, 43, 10, FIRE);
+			rect(42, 11, 44, 11, TWY);
+			rect(44, 4, 44, 5, TWY);
+			rect(44, 10, 44, 10, TWY);
+			ops.push_back({2, 0, 2, 0, static_cast<uint8_t>(AIRPORT_TEMPLATE_ROLE_OP | to_underlying(RunwayRole::Landing))});
+			ops.push_back({2, 15, 2, 15, static_cast<uint8_t>(AIRPORT_TEMPLATE_ROLE_OP | to_underlying(RunwayRole::Takeoff))});
+			break;
+		}
+
 		case AirportTemplate::LosAngelesStyle: {
 			/* Inspired by Los Angeles (LAX): a runway pair north and south (outer ones land, inner ones take off)
 			 * around the horseshoe of the central terminal area, open to the east. Separate terminals sit on

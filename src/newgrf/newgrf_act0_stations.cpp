@@ -64,19 +64,19 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 				statspec->renderdata.reserve(tiles);
 
 				for (uint t = 0; t < tiles; t++) {
-					NewGRFSpriteLayout &dts = statspec->renderdata.emplace_back();
-					dts.consistent_max_offset = UINT16_MAX; // Spritesets are unknown, so no limit.
+					NewGRFSpriteLayout *dts = &statspec->renderdata.emplace_back();
+					dts->consistent_max_offset = UINT16_MAX; // Spritesets are unknown, so no limit.
 
 					if (buf.HasData(4) && buf.PeekDWord() == 0) {
 						buf.Skip(4);
 						extern const DrawTileSpriteSpan _station_display_datas_rail[8];
 						const DrawTileSpriteSpan &dtss = _station_display_datas_rail[t % 8];
-						dts.ground = dtss.ground;
-						dts.seq.insert(dts.seq.end(), dtss.GetSequence().begin(), dtss.GetSequence().end());
+						dts->ground = dtss.ground;
+						dts->seq.insert(dts->seq.end(), dtss.GetSequence().begin(), dtss.GetSequence().end());
 						continue;
 					}
 
-					ReadSpriteLayoutSprite(buf, false, false, false, GrfSpecFeature::Stations, &dts.ground);
+					ReadSpriteLayoutSprite(buf, false, false, false, GrfSpecFeature::Stations, &dts->ground);
 					/* On error, bail out immediately. Temporary GRF data was already freed */
 					if (_cur_gps.skip_sprites < 0) return ChangeInfoResult::Disabled;
 
@@ -98,7 +98,7 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 						/* On error, bail out immediately. Temporary GRF data was already freed */
 						if (_cur_gps.skip_sprites < 0) return ChangeInfoResult::Disabled;
 					}
-					dts.seq = std::move(tmp_layout);
+					dts->seq = std::move(tmp_layout);
 				}
 
 				/* Number of layouts must be even, alternating X and Y */
@@ -128,7 +128,7 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 			}
 
 			case 0x0B: // Callback mask
-				statspec->callback_mask = StationCallbackMasks{buf.ReadByte()};
+				statspec->callback_mask = static_cast<StationCallbackMasks>(buf.ReadByte());
 				break;
 
 			case 0x0C: // Disallowed number of platforms
@@ -196,7 +196,7 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 				if (_cur_gps.grffile->grf_version >= 7) {
 					statspec->cargo_triggers = TranslateRefitMask(buf.ReadDWord());
 				} else {
-					statspec->cargo_triggers = static_cast<CargoTypes>(buf.ReadDWord());
+					statspec->cargo_triggers = (CargoTypes)buf.ReadDWord();
 				}
 				break;
 
@@ -232,7 +232,7 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 
 			case 0x16: // Animation info
 				statspec->animation.frames = buf.ReadByte();
-				statspec->animation.status = AnimationStatus{buf.ReadByte()};
+				statspec->animation.status = static_cast<AnimationStatus>(buf.ReadByte());
 				break;
 
 			case 0x17: // Animation speed
@@ -240,7 +240,7 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 				break;
 
 			case 0x18: // Animation triggers
-				statspec->animation.triggers = StationAnimationTriggers{buf.ReadWord()};
+				statspec->animation.triggers = static_cast<StationAnimationTriggers>(buf.ReadWord());
 				break;
 
 			/* 0x19 road routing (not implemented) */
@@ -251,10 +251,10 @@ static ChangeInfoResult StationChangeInfo(uint first, uint last, int prop, ByteR
 				statspec->renderdata.reserve(tiles);
 
 				for (uint t = 0; t < tiles; t++) {
-					NewGRFSpriteLayout &dts = statspec->renderdata.emplace_back();
+					NewGRFSpriteLayout *dts = &statspec->renderdata.emplace_back();
 					uint num_building_sprites = buf.ReadByte();
 					/* On error, bail out immediately. Temporary GRF data was already freed */
-					if (ReadSpriteLayout(buf, num_building_sprites, false, GrfSpecFeature::Stations, true, false, &dts)) return ChangeInfoResult::Disabled;
+					if (ReadSpriteLayout(buf, num_building_sprites, false, GrfSpecFeature::Stations, true, false, dts)) return ChangeInfoResult::Disabled;
 				}
 
 				/* Number of layouts must be even, alternating X and Y */

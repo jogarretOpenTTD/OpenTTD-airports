@@ -15,7 +15,6 @@
 #include "articulated_vehicles.h"
 #include "textbuf_gui.h"
 #include "command_func.h"
-#include "company_base.h"
 #include "company_func.h"
 #include "vehicle_gui.h"
 #include "newgrf_badge.h"
@@ -45,6 +44,8 @@
 #include "widgets/build_vehicle_widget.h"
 
 #include "table/strings.h"
+
+#include "modular_airport.h"
 
 #include "safeguards.h"
 
@@ -248,8 +249,8 @@ static bool EnginePowerVsRunningCostSorter(const GUIEngineListItem &a, const GUI
 	/* Using double for more precision when comparing close values.
 	 * This shouldn't have any major effects in performance nor in keeping
 	 * the game in sync between players since it's used in GUI only in client side */
-	double v_a = static_cast<double>(p_a) / static_cast<double>(r_a.base());
-	double v_b = static_cast<double>(p_b) / static_cast<double>(r_b.base());
+	double v_a = (double)p_a / (double)r_a;
+	double v_b = (double)p_b / (double)r_b;
 	/* Use EngineID to sort if both have same power/running cost,
 	 * since we want consistent sorting.
 	 * Also if both have no power then sort with reverse of running cost to simulate
@@ -1029,7 +1030,7 @@ void DrawEngineList(VehicleType type, const Rect &r, const GUIEngineList &eng_li
 
 			DrawString(cr.left, cr.right, textr.top + small_text_y_offset, GetString(STR_JUST_COMMA, num_engines), TextColour::Black, AlignmentH::ForceRight, false, FontSize::Small);
 
-			if (GetEngineRenew(_local_company, selected_group, item.engine_id, false) != nullptr) {
+			if (EngineHasReplacementForCompany(Company::Get(_local_company), item.engine_id, selected_group)) {
 				DrawSpriteIgnorePadding(SPR_GROUP_REPLACE_ACTIVE, num_engines == 0 ? PALETTE_CRASH : PAL_NONE, rr, {AlignmentH::Centre, AlignmentV::Middle});
 			}
 		}
@@ -1082,7 +1083,7 @@ void DrawEngineList(VehicleType type, const Rect &r, const GUIEngineList &eng_li
 				/* No extra interesting info to show in this case */
 				break;
 			case STR_SORT_BY_RUNNING_COST.base():
-				if (Money running_cost = e->GetRunningCost(); running_cost != 0) {
+				if (int running_cost = e->GetRunningCost(); running_cost != 0) {
 					sort_prop_detail = GetString(TimerGameEconomy::UsingWallclockUnits() ? STR_PURCHASE_SORT_DETAILS_RUNNINGCOST_PERIOD : STR_PURCHASE_SORT_DETAILS_RUNNINGCOST_YEAR, running_cost);
 				}
 				break;
@@ -1300,7 +1301,7 @@ struct BuildVehicleWindow : Window {
 		this->querystrings[WID_BV_FILTER] = &this->vehicle_editbox;
 		this->vehicle_editbox.cancel_button = QueryString::ACTION_CLEAR;
 
-		this->owner = (tile != INVALID_TILE) ? GetTileOwner(tile) : _local_company;
+		this->owner = (tile != INVALID_TILE && !IsMunicipalHangarTile(tile)) ? GetTileOwner(tile) : _local_company;
 
 		this->eng_list.ForceRebuild();
 		this->GenerateBuildList(); // generate the list, since we need it in the next line
@@ -1758,7 +1759,7 @@ struct BuildVehicleWindow : Window {
 				}
 				this->SelectEngine(e);
 				this->SetDirty();
-				if (IsCtrlPressed()) {
+				if (_ctrl_pressed) {
 					this->OnClick(pt, WID_BV_SHOW_HIDE, 1);
 				} else if (click_count > 1 && !this->listview_mode) {
 					this->OnClick(pt, WID_BV_BUILD, 1);

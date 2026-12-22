@@ -67,15 +67,9 @@ public:
 			this->flow -= flow;
 		}
 
-		/**
-		 * Compare a NodeID with an EdgeAnnotation
-		 * @param dest The left hand side of the comparison.
-		 * @param rhs The right hand side of the comparison.
-		 * @return The std::strong_ordering of the comparison.
-		 */
-		friend inline auto operator<=>(NodeID dest, const EdgeAnnotation &rhs) noexcept
+		friend inline bool operator <(NodeID dest, const EdgeAnnotation &rhs)
 		{
-			return dest <=> rhs.base.dest_node;
+			return dest < rhs.base.dest_node;
 		}
 	};
 

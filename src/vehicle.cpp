@@ -16,7 +16,6 @@
 #include "viewport_func.h"
 #include "news_func.h"
 #include "command_func.h"
-#include "company_base.h"
 #include "company_func.h"
 #include "train.h"
 #include "aircraft.h"
@@ -246,9 +245,8 @@ bool Vehicle::NeedsServicing() const
 	if (needed_money > GetAvailableMoney(c->index)) return false;
 
 	for (const Vehicle *v = this; v != nullptr; v = (v->type == VehicleType::Train) ? Train::From(v)->GetNextUnit() : nullptr) {
-		const EngineRenew *er = GetEngineRenew(v->owner, v->group_id, v->engine_type, true);
-		EngineID new_engine = er == nullptr ? EngineID::Invalid() : er->to;
-		bool replace_when_old = er != nullptr && er->replace_when_old;
+		bool replace_when_old = false;
+		EngineID new_engine = EngineReplacementForCompany(c, v->engine_type, v->group_id, &replace_when_old);
 
 		/* Check engine availability */
 		if (new_engine == EngineID::Invalid() || !Engine::Get(new_engine)->company_avail.Test(v->owner)) continue;
@@ -1089,9 +1087,9 @@ void CallVehicleTicks()
 		int z = v->z_pos;
 
 		const Company *c = Company::Get(_current_company);
-		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, Money{c->settings.engine_renew_money}));
+		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, (Money)c->settings.engine_renew_money));
 		CommandCost res = Command<Commands::AutoreplaceVehicle>::Do(DoCommandFlag::Execute, v->index);
-		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, -Money{c->settings.engine_renew_money}));
+		SubtractMoneyFromCompany(_current_company, CommandCost(ExpensesType::NewVehicles, -(Money)c->settings.engine_renew_money));
 
 		if (!IsLocalCompany()) continue;
 
@@ -1479,7 +1477,7 @@ void AgeVehicle(Vehicle *v)
 	/* Don't warn if a renew is active */
 	if (c->settings.engine_renew && v->GetEngine()->company_avail.Any()) return;
 	/* Don't warn if a replacement is active */
-	if (EngineHasReplacement(v->owner, v->group_id, v->engine_type, true)) return;
+	if (EngineHasReplacementForCompany(c, v->engine_type, v->group_id)) return;
 
 	StringID str;
 	if (age == TimerGameCalendar::DateAtStartOfYear(TimerGameCalendar::Year{-1})) {
@@ -3353,17 +3351,6 @@ bool VehiclesHaveSameEngineList(const Vehicle *v1, const Vehicle *v2)
 bool VehiclesHaveSameOrderList(const Vehicle *v1, const Vehicle *v2)
 {
 	return std::ranges::equal(v1->Orders(), v2->Orders(), [](const Order &o1, const Order &o2) { return o1.Equals(o2); });
-}
-
-/**
- * Checks if two vehicles have the same shared list of orders.
- * @param v1 First vehicle.
- * @param v2 Second vehicle.
- * @return True if same, false if different.
- */
-bool VehiclesHaveSameSharedOrderList(const Vehicle *v1, const Vehicle *v2)
-{
-	return v1->FirstShared() == v2->FirstShared();
 }
 
 /** Vehicle sub-coordinate data for moving into a new tile. */

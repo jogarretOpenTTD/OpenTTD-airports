@@ -32,6 +32,7 @@ CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdToggleAirportHub(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdSetRunwayRole(DoCommandFlags flags, TileIndex tile);
 CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex area_start, GroupID group);
+bool MakeModularAirportMunicipal(Station *st);
 CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_t template_id);
 CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex area_start, uint8_t piece, StationID station_to_join, bool adjacent);
 CommandCost CmdBuildDock(DoCommandFlags flags, TileIndex tile, StationID station_to_join, bool adjacent);

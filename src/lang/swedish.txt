@@ -663,16 +663,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Slå på/av gra
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Levererad
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Slå på/av grafen för leverans av gods till denna stad
 
-STR_GRAPH_STATION_CAPTION                                       :{WHITE}{STATION} - Godshistorik
-STR_GRAPH_STATION_RANGE_ACCEPTED                                :Accepterad
-STR_GRAPH_STATION_RANGE_ACCEPTED_TOOLTIP                        :Slå på/av grafen över gods som accepteras av denna station
-STR_GRAPH_STATION_RANGE_WAITING                                 :Väntande
-STR_GRAPH_STATION_RANGE_WAITING_TOOLTIP                         :Slå på/av grafen över gods som väntar på denna station
-STR_GRAPH_STATION_RANGE_SUPPLY                                  :Tillgång
-STR_GRAPH_STATION_RANGE_SUPPLY_TOOLTIP                          :Slå på/av grafen över godstillgång för denna station
-STR_GRAPH_STATION_RANGE_LOST                                    :Förlorat
-STR_GRAPH_STATION_RANGE_LOST_TOOLTIP                            :Slå på/av grafen över förlorat gods vid denna station
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Visa detaljerad prestationsgradering
 
 # Graph key window
@@ -1100,7 +1090,7 @@ STR_GAME_OPTIONS_VIDEO_DRIVER_INFO                              :Nuvarande drivr
 STR_GAME_OPTIONS_INTERFACE                                      :Gränssnitt
 
 STR_GAME_OPTIONS_GUI_SCALE_FRAME                                :Gränssnittets storlek
-STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Dra i reglaget för att ställa in gränssnittets storlek. Skalan begränsas av fönstrets storlek. Ctrl+drag för steglös justering
+STR_GAME_OPTIONS_GUI_SCALE_TOOLTIP                              :Dra i reglaget för att ställa in gränssnittets storlek. Ctrl+Drag för steglös justering
 STR_GAME_OPTIONS_GUI_SCALE_AUTO                                 :Känn av storleken automatiskt
 STR_GAME_OPTIONS_GUI_SCALE_AUTO_TOOLTIP                         :Aktivera för automatisk inställning av gränssnittets storlek
 
@@ -1634,9 +1624,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Välj höjden p
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Industritäthet: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Ange hur många industrier som ska genereras och vilken nivå som ska bibehållas under spelet
 
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY                  :Generera endast primära industrier: {STRING}
-STR_CONFIG_SETTING_SPAWN_PRIMARY_INDUSTRY_ONLY_HELPTEXT         :Om det är aktiverat genereras endast primära industrier under kartgenerering och spel.
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Maximalt avstånd mellan oljeindustrier och kartans kant: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Begränsar hur långt från kartans kant oljeraffinaderier och oljeplattformar kan byggas. På ö-kartor säkerställer detta att de är nära kusten. På kartor större än 256 rutor skalas detta värde upp
 
@@ -1746,8 +1733,8 @@ STR_CONFIG_SETTING_LIVERIES_NONE                                :Inga
 STR_CONFIG_SETTING_LIVERIES_OWN                                 :Egna företaget
 STR_CONFIG_SETTING_LIVERIES_ALL                                 :Alla företag
 
-STR_CONFIG_SETTING_PREFER_TEAMCHAT                              :Prioritera lagchat med <ENTER>: {STRING}
-STR_CONFIG_SETTING_PREFER_TEAMCHAT_HELPTEXT                     :Växla mellan bindning av intern företagschatt och offentlig chatt till <ENTER> resp. <Ctrl+ENTER>
+STR_CONFIG_SETTING_PREFER_TEAMCHAT                              :Om tillgängligt, öppna lagchatt utan modifieringsnycklar: {STRING}
+STR_CONFIG_SETTING_PREFER_TEAMCHAT_HELPTEXT                     :Växla huruvida 'Chatt'-knappen ska öppna den interna företagschatten under förutsättning att den är tillgänglig, alltså inte i åskådarläge och då mer än en spelare kontrollerar ett företag, istället för den offentliga chatten
 
 STR_CONFIG_SETTING_SCROLLWHEEL_MULTIPLIER                       :Mushjulshastighet: {STRING}
 STR_CONFIG_SETTING_SCROLLWHEEL_MULTIPLIER_HELPTEXT              :Kontrollera känsligheten hos skrollning med mushjulet
@@ -1961,14 +1948,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Visa en dagstid
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Invigning av industrier: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Visa en dagstidning när nya industrier startas
 
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY                  :Nedläggning av industrier som betjänas av företaget: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_COMPANY_HELPTEXT         :Visa en dagstidning när industrier som betjänas av företaget avvecklas
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER                    :Nedläggning av industrier som betjänas av motståndare: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_OTHER_HELPTEXT           :Visa en dagstidning när industrier som betjänas av motståndare avvecklas
-
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED                 :Nedläggning av industrier som inte betjänas av någon: {STRING}
-STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_UNSERVED_HELPTEXT        :Visa en dagstidning när industrier som inte betjänas av någon avvecklas
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Nedläggning av Industrier: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Visa en dagstidning när industrier läggs ned
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Ekonomiska förändringar: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Visa en dagstidning om förändringar i den globala ekonomin
@@ -3953,9 +3934,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Visa sta
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Resurser per månad och lokal gradering:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Resurser per minut och lokal gradering:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
-STR_STATION_VIEW_GRAPH                                          :Graf
-STR_STATION_VIEW_GRAPH_TOOLTIP                                  :Visar graf över stationens godshistorik
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Gruppera med hänsyn till
 STR_STATION_VIEW_WAITING_STATION                                :Station: väntar

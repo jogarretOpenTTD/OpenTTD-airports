@@ -240,12 +240,13 @@ uint32_t MxSetMusicSource(MxStreamCallback music_callback)
 }
 
 
-void MxInitialize(uint rate)
+bool MxInitialize(uint rate)
 {
 	std::lock_guard<std::mutex> lock{ _music_stream_mutex };
 	_play_rate = rate;
 	_max_size  = UINT_MAX / _play_rate;
 	_music_stream = nullptr; /* rate may have changed, any music source is now invalid */
+	return true;
 }
 
 /**

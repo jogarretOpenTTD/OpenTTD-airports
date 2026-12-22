@@ -68,6 +68,12 @@ uint8_t GoodsEntry::ConvertState() const
 	return res;
 }
 
+enum TriggerArea : uint8_t {
+	TA_TILE,
+	TA_PLATFORM,
+	TA_WHOLE,
+};
+
 /**
  * Get the tile area of a rail station with trigger area type.
  * @param st The rail station or rail waypoint.
@@ -75,15 +81,15 @@ uint8_t GoodsEntry::ConvertState() const
  * @param ta Trigger area type.
  * @return The tile area.
  */
-static TileArea GetRailTileArea(const BaseStation *st, TileIndex tile, TriggerArea ta)
+TileArea GetRailTileArea(const BaseStation *st, TileIndex tile, TriggerArea ta)
 {
 	switch (ta) {
 		default: NOT_REACHED();
 
-		case TriggerArea::Tile:
+		case TA_TILE:
 			return {tile, 1, 1};
 
-		case TriggerArea::Platform: {
+		case TA_PLATFORM: {
 			TileIndex start, end;
 			Axis axis = GetRailStationAxis(tile);
 			TileIndexDiff delta = TileOffsByAxis(axis);
@@ -94,7 +100,7 @@ static TileArea GetRailTileArea(const BaseStation *st, TileIndex tile, TriggerAr
 			return TileArea(start, TileX(end) - TileX(start) + 1, TileY(end) - TileY(start) + 1);
 		}
 
-		case TriggerArea::Whole:
+		case TA_WHOLE:
 			return st->GetTileArea(Station::IsExpected(st) ? StationType::Rail : StationType::RailWaypoint);
 	}
 }
@@ -775,7 +781,7 @@ void DeallocateSpecFromStation(BaseStation *st, uint8_t specindex)
 	if (specindex == 0) return;
 
 	/* Check all tiles over the station to check if the specindex is still in use */
-	for (TileIndex tile : GetRailTileArea(st, INVALID_TILE, TriggerArea::Whole)) {
+	for (TileIndex tile : GetRailTileArea(st, INVALID_TILE, TA_WHOLE)) {
 		if (st->TileBelongsToRailStation(tile) && GetCustomStationSpecIndex(tile) == specindex) {
 			return;
 		}
@@ -928,17 +934,18 @@ void AnimateStationTile(TileIndex tile)
 void TriggerStationAnimation(BaseStation *st, TileIndex trigger_tile, StationAnimationTrigger trigger, CargoType cargo_type)
 {
 	/* List of coverage areas for each animation trigger */
-	static const EnumIndexArray<TriggerArea, StationAnimationTrigger, StationAnimationTrigger::End> tas{
-		TriggerArea::Tile, // Built
-		TriggerArea::Whole, // NewCargo
-		TriggerArea::Whole, // CargoTaken
-		TriggerArea::Platform, // VehicleArrives
-		TriggerArea::Platform, // VehicleDeparts
-		TriggerArea::Platform, // VehicleLoads
-		TriggerArea::Whole, // AcceptanceTick
-		TriggerArea::Tile, // TileLoop
-		TriggerArea::Platform, // PathReservation
+	static const TriggerArea tas[] = {
+		TA_TILE, // Built
+		TA_WHOLE, // NewCargo
+		TA_WHOLE, // CargoTaken
+		TA_PLATFORM, // VehicleArrives
+		TA_PLATFORM, // VehicleDeparts
+		TA_PLATFORM, // VehicleLoads
+		TA_WHOLE, // AcceptanceTick
+		TA_TILE, // TileLoop
+		TA_PLATFORM, // PathReservation
 	};
+	static_assert(std::size(tas) == static_cast<size_t>(StationAnimationTrigger::End));
 
 	assert(st != nullptr);
 
@@ -949,7 +956,7 @@ void TriggerStationAnimation(BaseStation *st, TileIndex trigger_tile, StationAni
 	uint16_t random_bits = Random();
 
 	/* Check all tiles over the station to check if the specindex is still in use */
-	for (TileIndex tile : GetRailTileArea(st, trigger_tile, tas[trigger])) {
+	for (TileIndex tile : GetRailTileArea(st, trigger_tile, tas[static_cast<size_t>(trigger)])) {
 		if (st->TileBelongsToRailStation(tile)) {
 			const StationSpec *ss = GetStationSpec(tile);
 			if (ss != nullptr && ss->animation.triggers.Test(trigger)) {
@@ -973,8 +980,8 @@ void TriggerStationAnimation(BaseStation *st, TileIndex trigger_tile, StationAni
 void TriggerStationRandomisation(BaseStation *st, TileIndex trigger_tile, StationRandomTrigger trigger, CargoType cargo_type)
 {
 	/* List of coverage areas for each animation trigger */
-	static constexpr EnumIndexArray<TriggerArea, StationRandomTrigger, StationRandomTrigger::End> tas{
-		TriggerArea::Whole, TriggerArea::Whole, TriggerArea::Platform, TriggerArea::Platform, TriggerArea::Platform, TriggerArea::Platform
+	static constexpr TriggerArea tas[] = {
+		TA_WHOLE, TA_WHOLE, TA_PLATFORM, TA_PLATFORM, TA_PLATFORM, TA_PLATFORM
 	};
 
 	assert(st != nullptr);
@@ -993,8 +1000,8 @@ void TriggerStationRandomisation(BaseStation *st, TileIndex trigger_tile, Statio
 	}
 
 	/* Store triggers now for var 5F */
-	TriggerArea ta = tas[trigger];
-	if (ta == TriggerArea::Whole) st->waiting_random_triggers.Set(trigger);
+	TriggerArea ta = tas[to_underlying(trigger)];
+	if (ta == TA_WHOLE) st->waiting_random_triggers.Set(trigger);
 	StationRandomTriggers used_random_triggers;
 
 	/* Check all tiles over the station to check if the specindex is still in use */

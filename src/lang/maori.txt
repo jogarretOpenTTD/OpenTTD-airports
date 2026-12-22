@@ -663,7 +663,6 @@ STR_GRAPH_TOWN_RANGE_TRANSPORTED_TOOLTIP                        :Hohoko i te kau
 STR_GRAPH_TOWN_RANGE_DELIVERED                                  :Kua tukuna
 STR_GRAPH_TOWN_RANGE_DELIVERED_TOOLTIP                          :Hohoko i te kauwhata mō te utanga kua kawea ki tēnei tāone
 
-
 STR_GRAPH_PERFORMANCE_DETAIL_TOOLTIP                            :{BLACK}Whakaari i ngā taipitopito arotake tutukinga
 
 # Graph key window
@@ -1625,7 +1624,6 @@ STR_CONFIG_SETTING_TERRAIN_TYPE_HELPTEXT                        :Kōwhiri i te t
 STR_CONFIG_SETTING_INDUSTRY_DENSITY                             :Apiapi ahumahi: {STRING}
 STR_CONFIG_SETTING_INDUSTRY_DENSITY_HELPTEXT                    :Tautuhi kia whia ngā ahumahi i te tīmata, i te toenga hoki o te kēmu
 
-
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE                        :Roa mōrahi ki te tapa mō ngā ahumahi Hinu: {STRING}
 STR_CONFIG_SETTING_OIL_REF_EDGE_DISTANCE_HELPTEXT               :Te tepe mō te mamao ki te tapa o te mahere me hangaia ai ngā whare whakapai hinu me ngā papahinu. I ngā mahere moutere, ka whakatūturu tēnei ka tata ngaua ahumahi ki te takutai. I ngā mahere rahi ake i te 256 papariki, ka whakarahia taua uara
 
@@ -1950,8 +1948,8 @@ STR_CONFIG_SETTING_NEWS_COMPANY_INFORMATION_HELPTEXT            :Whakaari i tēt
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN                           :Whakatuwheratanga o ngā ahumahi: {STRING}
 STR_CONFIG_SETTING_NEWS_INDUSTRY_OPEN_HELPTEXT                  :Whakaari i tētahi nūpepa ina whakatuwheratia ngā ahumahi hou
 
-
-
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE                          :Kati o ngā ahumahi: {STRING}
+STR_CONFIG_SETTING_NEWS_INDUSTRY_CLOSE_HELPTEXT                 :Whakaari i tētahi nūpepa ina katia ngā ahumahi
 
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES                         :Panonitanga ōhanga: {STRING}
 STR_CONFIG_SETTING_NEWS_ECONOMY_CHANGES_HELPTEXT                :Whakaari i ngā nūpepa mō ngā panoni i te ōhanga
@@ -3931,7 +3929,6 @@ STR_STATION_VIEW_RATINGS_TOOLTIP                                :{BLACK}Whakaari
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MONTH                     :{BLACK}Ratonga i ia marama me te hau:
 STR_STATION_VIEW_SUPPLY_RATINGS_TITLE_MINUTE                    :{BLACK}Ratonga i ia meneti me te hau:
 STR_STATION_VIEW_CARGO_SUPPLY_RATING                            :{WHITE}{STRING}: {YELLOW}{COMMA} / {STRING} ({COMMA}%)
-
 
 STR_STATION_VIEW_GROUP                                          :{BLACK}Whakarōpū
 STR_STATION_VIEW_WAITING_STATION                                :Teihana: Kei te tatari

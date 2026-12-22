@@ -4164,7 +4164,7 @@ static uint GetModularGatePreference(const Aircraft *v, TileIndex t)
 				pull += 20;
 			}
 		}
-		if (nearest_own != UINT_MAX) pull += static_cast<int>(std::min<uint>(nearest_own, 40)) * 3 - 30;
+		if (nearest_own != UINT_MAX) pull += static_cast<int>(std::min<uint>(nearest_own, 60)) * 5 - 30;
 		return static_cast<uint>(std::max<int>(0, 80 + pull));
 	}
 	for (DiagDirection d : EnumRange(DiagDirection::End)) {

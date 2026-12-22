@@ -5297,7 +5297,9 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			}
 			/* Most servicing and fixing is done at the gate; every so often an aircraft goes to the hangar
 			 * for a heavy check instead of flying on. */
-			if (v->modular_line_checks >= MODULAR_HEAVY_CHECK_EVERY && st->airport.HasHangar() && v->current_order.IsType(OT_GOTO_STATION)) {
+			/* Only where it may use a hangar: its own airline's or the airport's, not another airline's. */
+			if (v->modular_line_checks >= MODULAR_HEAVY_CHECK_EVERY && st->airport.HasHangar() && v->current_order.IsType(OT_GOTO_STATION) &&
+					ChooseModularHangar(v, st) != INVALID_TILE) {
 				v->modular_line_checks = 1;
 				v->current_order.MakeGoToDepot(st->index, OrderDepotTypeFlag::Service);
 				SetWindowWidgetDirty(WindowClass::VehicleView, v->index, WID_VV_START_STOP);
@@ -5397,6 +5399,15 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			if (v->modular_target == INVALID_TILE || !IsModularAirportTileOf(v->modular_target, st->index) || GetAirportPiece(v->modular_target) != AirportPiece::Hangar) {
 				v->modular_path.clear();
 				v->modular_target = ChooseModularHangar(v, st);
+				if (v->modular_target == INVALID_TILE && v->current_order.IsType(OT_GOTO_DEPOT) &&
+						v->current_order.GetDepotOrderType().Test(OrderDepotTypeFlag::Service) && !v->current_order.GetDepotActionType().Test(OrderDepotActionFlag::Halt)) {
+					/* Only servicing, and no hangar here it may use (they all belong to other airlines): skip it. */
+					v->current_order.Free();
+					v->modular_hold_state = 0;
+					v->modular_hold_pad = INVALID_TILE;
+					ChooseModularGroundTask(v, st);
+					break;
+				}
 				if (v->modular_target == INVALID_TILE) {
 					/* No reachable hangar: report it as lost and wait. */
 					if (v->modular_wait < UINT16_MAX) v->modular_wait++;

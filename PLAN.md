@@ -190,3 +190,23 @@
   SLC, LAX), American (DFW, CLT, MIA, PHL), United (ORD, DEN, SFO, IAH, EWR), Southwest (LAS, DEN, PHX, BWI),
   Alaska (SEA), FedEx (MEM, IND), UPS (SDF) - each with its own hangars at its hubs and 9-25 aircraft in its WAS
   livery on hub-and-spoke routes (105 in all).
+
+## v26 — going round, holding ramps that work, cargo by airline, longer maintenance
+
+- Going round: an aircraft held up behind one standing still (not the one ahead in a line for the same runway, not
+  one that waits for it, and only after both have stood a moment) takes a free parallel lane past it and rejoins its
+  route just beyond, up to six tiles on and four extra tiles of driving.
+- Takeoff lines keep the mouth of every runway crossing clear, so aircraft crossing to and from the gates get through.
+- Holding ramps were never built by any ready-made airport: building a holding ramp over taxiway counted as "already
+  built". Fixed; every real-layout airport now has its ramps. Aircraft wait on one only if it is close (12 taxi tiles)
+  and on their side of the runways: with the ramps finally there, departures drove across two runways to wait and back
+  again, and Atlanta's gates emptied.
+- Taxiway markings: strips up to four lanes wide show a centre line on every lane; only wider aprons stay plain.
+- Cargo by airline: freighters in a group (FedEx, UPS, ...) prefer stands beside their own group's aircraft and keep
+  away from another group's; ungrouped freighters go anywhere.
+- Maintenance: 4-7.5 days parked by the hangar, then 2 days inside for the heavy check (hold state 8).
+- Cargo buildings draw a truck yard only where a road comes up behind them; otherwise they are all warehouse
+  (sprites 342-405).
+- Atlanta: an eight-stand parking apron before the maintenance hangar; holding ramps on the aprons at both ends of
+  the south cargo complex.
+- Crash fix: the per-tick traffic snapshot is rebuilt when a vehicle was deleted during the tick.

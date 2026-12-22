@@ -467,7 +467,7 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
 		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
-		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 13 = one-way taxiway from x1,y1 to x2,y2, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport, 23 = Atlanta-style hub without runway crossings, 24 = big-city airport; 30-34 = the same turned a quarter).");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 13 = one-way taxiway from x1,y1 to x2,y2, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport, 23 = Atlanta-style hub without runway crossings, 24 = big-city airport; 30-34 = the same turned a quarter; 40-44 = mirrored).");
 		return true;
 	}
 	if (argv.size() != 6) return false;
@@ -513,9 +513,9 @@ static bool ConDbgAirportPiece(std::span<std::string_view> argv)
 	} else if (*piece == 10) {
 		/* Piece 10: toggle the perimeter fence of the airport at the start tile. */
 		ret = Command<Commands::ToggleAirportFence>::Do(DoCommandFlag::Execute, start);
-	} else if ((*piece >= 20 && *piece <= 24) || (*piece >= 30 && *piece <= 34)) {
+	} else if ((*piece >= 20 && *piece <= 24) || (*piece >= 30 && *piece <= 34) || (*piece >= 40 && *piece <= 44)) {
 		/* Pieces 20, 21, 22: ready-made Atlanta-style hub, regional airport, Los Angeles-style airport, north corner at the start tile. */
-		ret = Command<Commands::BuildAirportTemplate>::Do(DoCommandFlag::Execute, start, static_cast<uint8_t>(*piece >= 30 ? (*piece - 30) | AIRPORT_TEMPLATE_TRANSPOSED : *piece - 20));
+		ret = Command<Commands::BuildAirportTemplate>::Do(DoCommandFlag::Execute, start, static_cast<uint8_t>(*piece >= 40 ? (*piece - 40) | AIRPORT_TEMPLATE_MIRRORED : *piece >= 30 ? (*piece - 30) | AIRPORT_TEMPLATE_TRANSPOSED : *piece - 20));
 	} else if (*piece == 12) {
 		/* Piece 12: make the airport at the start tile a hub, or not. */
 		ret = Command<Commands::ToggleAirportHub>::Do(DoCommandFlag::Execute, start);

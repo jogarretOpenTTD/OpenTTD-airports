@@ -138,8 +138,10 @@
 - Ready-made "big-city airport" (Midfield, 46 x 16): land on the north runway, take off from the south one, two
   concourses (72 gates) from a main terminal at the west end, 18 remote stands, cargo, hangar, holding ramps,
   tower, fire station. Any ready-made airport can be built turned a quarter (AIRPORT_TEMPLATE_TRANSPOSED,
-  also in the toolbar menu), for runways the other way. Test scenario "midfield".
+  also in the toolbar menu), for runways the other way, and mirrored (AIRPORT_TEMPLATE_MIRRORED, east and west
+  swapped). Test scenarios "midfield" and "mirrored".
 - USA scenario (built from Josh's map with local tools, not in the repo): the player's and AI infrastructure
-  removed, 73 municipal airports named after the real ones, runways turned the real way (E-W runways along the
-  map's y axis): hubs ATL (Atlanta, turned), LAX (Los Angeles, turned), ORD (no crossings, turned), DFW (no
-  crossings), DEN (Los Angeles); big-city airports for JFK, EWR and 20 more; regional airports for the rest.
+  removed, 73 municipal airports named after the real ones, runways the real way (on that map east is -x and
+  north is -y, so E-W runways run along x): hubs ATL (Atlanta, mirrored so the main terminal is at the west end),
+  LAX (Los Angeles, mirrored), ORD (no crossings), DFW (no crossings, turned), DEN (Los Angeles, turned);
+  big-city airports for JFK, EWR and 20 more; regional airports for the rest.

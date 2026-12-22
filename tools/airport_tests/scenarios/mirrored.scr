@@ -1,0 +1,9 @@
+# Map 128x128, seed 3. The ready-made Atlanta-style hub, mirrored (terminal at the east end), and three ready-made regional airports; 54 planes.
+dbg_airport_piece 20 20 20 20 40
+dbg_airport_piece 70 105 70 105 21
+dbg_airport_piece 60 70 60 70 21
+dbg_airport_piece 92 56 92 56 21
+dbg_air_test 92 106 30 24 18
+dbg_air_test 82 71 30 24 18
+dbg_air_test 114 57 30 24 14
+dbg_air_test 114 57 30 24 4 MAIL

@@ -2147,8 +2147,13 @@ static constexpr uint16_t MODULAR_MERGE_TURN = 120; ///< Ticks of waiting at a m
 static constexpr uint MODULAR_ARRIVAL_PRIORITY_STACK = 6;
 static constexpr bool MODULAR_TAKEOFF_FIFO = true; // First come, first served onto the runway.
 static constexpr uint MODULAR_HOLD_MAX_DAYS = 3; ///< A departure leaves its holding ramp after this long, line or no line.
+/* Holding states (Aircraft::modular_hold_state) of an aircraft on its way into a hangar: to a ramp next to it, waiting there, done waiting. */
+static constexpr uint8_t MODULAR_HOLD_TO_SERVICE_PAD = 5;
+static constexpr uint8_t MODULAR_HOLD_AT_SERVICE_PAD = 6;
+static constexpr uint8_t MODULAR_HOLD_SERVICE_DONE = 7;
+static constexpr uint MODULAR_SERVICE_PAD_RANGE = 8; ///< A holding ramp this close to a hangar (tiles) is a waiting area for it.
 static constexpr uint MODULAR_HOLD_FOR_INBOUND = 0; ///< Non-zero: departures also give up their gates for aircraft still in the air (more taxiing, tested worse).
-static constexpr uint8_t MODULAR_HEAVY_CHECK_EVERY = 8; ///< After this many services at the gate, an aircraft goes to a hangar for a heavy check. ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
+static constexpr uint8_t MODULAR_HEAVY_CHECK_EVERY = 5; ///< After this many services at the gate, an aircraft goes to a hangar for a heavy check. ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
@@ -2349,7 +2354,7 @@ static uint8_t GetModularTurnaround(const Aircraft *v)
 {
 	uint ticks = 2 * Ticks::DAY_TICKS + 4 * Ticks::DAY_TICKS * GetModularHeaviness(v) / 256;
 	/* Freighters take longer: pallets and containers, not passengers walking off. */
-	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = ticks * 3 + 2 * Ticks::DAY_TICKS;
+	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = (ticks * 3 + 2 * Ticks::DAY_TICKS) * 3 / 4;
 	return static_cast<uint8_t>(std::min<uint>(255, ticks / MODULAR_TURNAROUND_UNIT));
 }
 
@@ -3492,6 +3497,26 @@ static Direction GetModularGateFacing(TileIndex gate)
 }
 
 /**
+ * Is a departing aircraft waiting in line behind another one for the same runway?
+ * @param v The aircraft.
+ * @param st Its airport.
+ * @param goal Where it is going.
+ * @return \c true if the way ahead is held by an aircraft taxiing out to the same runway.
+ */
+static bool IsModularInRunwayLine(const Aircraft *v, const Station *st, TileIndex goal)
+{
+	if (GetModularPhase(v) != ModularPhase::TaxiOut) return false;
+	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+	std::vector<TileIndex> route = PlanModularRoute(st, here, goal);
+	for (size_t i = 0; i < route.size() && i < 3; i++) {
+		const Aircraft *h = GetModularTileHolder(st, route[i], v);
+		if (h == nullptr) continue;
+		return GetModularPhase(h) == ModularPhase::TaxiOut && h->modular_runway == v->modular_runway;
+	}
+	return false;
+}
+
+/**
  * Move one step on the ground towards \a goal along a reserved route, waiting while the way isn't free.
  * @param v The aircraft.
  * @param st The airport.
@@ -3515,6 +3540,9 @@ static bool ModularTaxiTowards(Aircraft *v, const Station *st, TileIndex goal, D
 		}
 		/* Watchdog: after waiting very long, squeeze past the aircraft in the way rather than wait forever. */
 		bool ghost = ShouldModularSqueezePast(v, st);
+		/* Not in a line for the runway, though: waiting behind an aircraft for the same runway is just queueing.
+		 * Sidestepping into the next lane made the lines bunch up side by side, facing every way. */
+		if (ghost && IsModularInRunwayLine(v, st, goal)) ghost = false;
 		/* Stuck: first look for a way round, or pull over to let the other pass. Squeeze past only if that fails for long. */
 		if (ghost && v->modular_wait < MODULAR_WAIT_GHOST_ALWAYS && IsModularRetryTick(v, 16)) {
 			if (TryModularDetour(v, st, goal)) {
@@ -4527,7 +4555,7 @@ static bool MoveModularFireTruck(ModularFireTruck &truck, int speed, size_t stop
 		 * over the neighbouring tiles, and redrawing only part of it made the trucks look jerky. */
 		auto dirty = [](int x, int y) {
 			Point pt = RemapCoords(x, y, GetSlopePixelZ(x, y));
-			MarkAllViewportsDirty(pt.x - 32, pt.y - 32, pt.x + 32, pt.y + 24);
+			MarkAllViewportsDirty(pt.x - 48, pt.y - 48, pt.x + 48, pt.y + 32);
 		};
 		dirty(ox, oy);
 		dirty(truck.x, truck.y);
@@ -4604,7 +4632,10 @@ static void UpdateModularEmergencies(Station *st)
 			}
 			case ModularFireTruck::State::Return:
 				if (arrived) {
-					MarkTileDirtyByTile(TileVirtXY(truck.x, truck.y));
+					/* Back in the station: wipe the whole sprite off the screen, not just its tile, or a
+					 * red bit of it stayed behind. */
+					Point pt = RemapCoords(truck.x, truck.y, GetSlopePixelZ(truck.x, truck.y));
+					MarkAllViewportsDirty(pt.x - 48, pt.y - 48, pt.x + 48, pt.y + 32);
 					it = _modular_fire_trucks.erase(it);
 					continue;
 				}
@@ -4686,9 +4717,30 @@ static bool IsModularDeicingSeason()
  * @param st The airport.
  * @return The nearest free holding ramp, or \c INVALID_TILE.
  */
+/**
+ * Is this holding ramp next to a hangar, a waiting area for aircraft going in?
+ * @param st The airport.
+ * @param t The holding ramp.
+ * @return \c true if a hangar of the airport is within MODULAR_SERVICE_PAD_RANGE tiles.
+ */
+static bool IsModularServicePad(const Station *st, TileIndex t)
+{
+	for (TileIndex h : st->airport.modular_hangars) {
+		if (DistanceManhattan(t, h) <= MODULAR_SERVICE_PAD_RANGE) return true;
+	}
+	return false;
+}
+
 static TileIndex ChooseModularHoldingPad(const Aircraft *v, const Station *st)
 {
 	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
+	bool has_other_pads = false;
+	for (TileIndex t : st->airport) {
+		if (IsModularAirportTileOf(t, st->index) && IsHoldingPad(t) && !IsModularServicePad(st, t)) {
+			has_other_pads = true;
+			break;
+		}
+	}
 	TileIndex best = INVALID_TILE;
 	uint best_dist = UINT_MAX;
 	for (TileIndex t : st->airport) {
@@ -4702,6 +4754,40 @@ static TileIndex ChooseModularHoldingPad(const Aircraft *v, const Station *st)
 		}
 		if (taken || IsModularTileTaken(st, t, v)) continue;
 		uint d = ModularRouteLength(st, here, t);
+		if (d == UINT_MAX) continue;
+		/* Leave the ramps next to the hangars for aircraft waiting to go in, if the airport has others. */
+		if (has_other_pads && IsModularServicePad(st, t)) continue;
+		if (d < best_dist) {
+			best_dist = d;
+			best = t;
+		}
+	}
+	return best;
+}
+
+/**
+ * A free holding ramp close to a hangar, where an aircraft waits for its turn in the hangar.
+ * @param v The aircraft.
+ * @param st The airport.
+ * @param hangar The hangar it is going to.
+ * @return The ramp, or INVALID_TILE if there is none free within a few tiles of the hangar.
+ */
+static TileIndex ChooseModularServicePad(const Aircraft *v, const Station *st, TileIndex hangar)
+{
+	TileIndex best = INVALID_TILE;
+	uint best_dist = MODULAR_SERVICE_PAD_RANGE + 1;
+	for (TileIndex t : st->airport) {
+		if (!IsModularAirportTileOf(t, st->index) || !IsHoldingPad(t)) continue;
+		if (DistanceManhattan(t, hangar) > MODULAR_SERVICE_PAD_RANGE) continue;
+		bool taken = false;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (a != v && a->IsNormalAircraft() && a->modular_hold_pad == t && a->modular_hold_state != 0) {
+				taken = true;
+				break;
+			}
+		}
+		uint d = ModularRouteLength(st, t, hangar);
+		if (taken || IsModularTileTaken(st, t, v)) continue;
 		if (d < best_dist) {
 			best_dist = d;
 			best = t;
@@ -5034,7 +5120,13 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				 * turnaround, so the hangars aren't swamped by every aircraft due for a service. */
 				if (st->airport.HasHangar()) {
 					VehicleServiceInDepot(v);
-					if (v->modular_line_checks < UINT8_MAX) v->modular_line_checks++;
+					/* The count isn't saved: after loading, start each aircraft somewhere different in its cycle, so
+					 * heavy checks are spread out from the start instead of all coming after the same number of visits. */
+					if (v->modular_line_checks == 0) {
+						v->modular_line_checks = 1 + v->index.base() % MODULAR_HEAVY_CHECK_EVERY;
+					} else if (v->modular_line_checks < UINT8_MAX) {
+						v->modular_line_checks++;
+					}
 				}
 				AircraftEntersTerminal(v);
 			}
@@ -5058,7 +5150,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			/* Most servicing and fixing is done at the gate; every so often an aircraft goes to the hangar
 			 * for a heavy check instead of flying on. */
 			if (v->modular_line_checks >= MODULAR_HEAVY_CHECK_EVERY && st->airport.HasHangar() && v->current_order.IsType(OT_GOTO_STATION)) {
-				v->modular_line_checks = 0;
+				v->modular_line_checks = 1;
 				v->current_order.MakeGoToDepot(st->index, OrderDepotTypeFlag::Service);
 				SetWindowWidgetDirty(WindowClass::VehicleView, v->index, WID_VV_START_STOP);
 				Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} goes to the hangar for a heavy check", TimerGameTick::counter, v->unitnumber);
@@ -5149,6 +5241,8 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 		case ModularPhase::TaxiToHangar: {
 			if (!WantsModularHangar(v, st) && v->modular_path.empty()) {
 				/* Orders changed. */
+				v->modular_hold_state = 0;
+				v->modular_hold_pad = INVALID_TILE;
 				ChooseModularGroundTask(v, st);
 				break;
 			}
@@ -5167,9 +5261,37 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				TileIndex other = ChooseModularHangar(v, st, v->modular_target);
 				if (other != INVALID_TILE) v->modular_target = other;
 			}
+			/* Waiting for a hangar slot: first park on a holding ramp next to the hangar for a day or two, like
+			 * aircraft lined up outside a maintenance base, then go in. */
+			if (v->modular_hold_state == 0) {
+				TileIndex pad = ChooseModularServicePad(v, st, v->modular_target);
+
+				v->modular_hold_state = (pad != INVALID_TILE) ? MODULAR_HOLD_TO_SERVICE_PAD : MODULAR_HOLD_SERVICE_DONE;
+				v->modular_hold_pad = pad;
+				v->modular_path.clear();
+			}
+			if (v->modular_hold_state == MODULAR_HOLD_TO_SERVICE_PAD) {
+				if (!IsModularAirportTileOf(v->modular_hold_pad, st->index) || !IsHoldingPad(v->modular_hold_pad)) {
+					v->modular_hold_state = MODULAR_HOLD_SERVICE_DONE;
+				} else if (ModularTaxiTowards(v, st, v->modular_hold_pad, Direction::Invalid)) {
+					v->modular_hold_state = MODULAR_HOLD_AT_SERVICE_PAD;
+					v->modular_hold_since = TimerGameTick::counter;
+					Debug(Facility::Misc, Severity::Debug1, "[modapt] t {} aircraft {} waits by the hangar at {}x{}", TimerGameTick::counter, v->unitnumber, TileX(v->modular_hold_pad), TileY(v->modular_hold_pad));
+				}
+				break;
+			}
+			if (v->modular_hold_state == MODULAR_HOLD_AT_SERVICE_PAD) {
+				if (TimerGameTick::counter - v->modular_hold_since < Ticks::DAY_TICKS + (v->index.base() % 8) * Ticks::DAY_TICKS / 4) break;
+				v->modular_hold_state = MODULAR_HOLD_SERVICE_DONE;
+				v->modular_hold_pad = INVALID_TILE;
+				v->modular_path.clear();
+				break;
+			}
 			Direction into = DiagDirToDir(ReverseDiagDir(GetAirportPieceDirection(v->modular_target)));
 			if (ModularTaxiTowards(v, st, v->modular_target, into)) {
 				v->modular_target = INVALID_TILE;
+				v->modular_hold_state = 0;
+				v->modular_hold_pad = INVALID_TILE;
 				SetModularPhase(v, ModularPhase::InHangar);
 				v->cur_speed = 0;
 				VehicleEnterDepot(v);

@@ -166,3 +166,27 @@
 - The toolbar's ready-made menu lists every airport as designed, turned a quarter, and mirrored.
 - USA scenario: the real layouts at their cities, each turned and mirrored to face the real way; JFK on land won
   from the bay south-east of New York, Newark to the west; median airport 22 tiles from its city.
+
+## v25 — tidy takeoff lines, hangar waiting ramps, Atlanta closer to the real one, airlines demo
+
+- Takeoff lines stay single file: an aircraft waiting behind one bound for the same runway is just queueing, so it no
+  longer counts as stuck and never detours or squeezes past into the next lane (which bunched lines up side by side,
+  facing every way). Delta demo: squeezes 61 -> ~40 over the same stretch, no overlaps.
+- Fire trucks: the screen is wiped around a truck when it gets home and disappears (a red bit used to stay behind),
+  and a wider area round it as it moves.
+- Freighters spend 25% less time at their stands.
+- Waiting for the hangar: an aircraft going in for a heavy check first parks on a free holding ramp within a few
+  tiles of the hangar for 1-3 days, then rolls in (hold states 5-7). Ramps next to hangars are kept for this if the
+  airport has others. Heavy checks every 5th visit, and the (unsaved) count starts somewhere different for each
+  aircraft after loading, so some go from the start.
+- Atlanta: the south cargo complex now lies between the south runway pair and the fifth runway, as at the real
+  airport; the fifth runway is for takeoffs (departures reach it down the east end-around, freighters push straight
+  onto its taxiway; arrivals from two runways merging into the west end-around locked each other in). North of the
+  airfield cargo to the west and a longer maintenance base (12 tiles, 6 doors) to the east, its holding ramps at the
+  east end, just before the doors on the one-way taxiway.
+- Saves: a municipal airport may have tiles owned by airlines (their hangars), which the savegame check rejected.
+- USA demos (built with local tools): WAS 0.2 (57415332) instead of 0.1 in both; the error pause from add-ons missing
+  where they were built is cleared. "Airlines Demo": seven airline companies with no AI - Delta (ATL, JFK, MSP, DTW,
+  SLC, LAX), American (DFW, CLT, MIA, PHL), United (ORD, DEN, SFO, IAH, EWR), Southwest (LAS, DEN, PHX, BWI),
+  Alaska (SEA), FedEx (MEM, IND), UPS (SDF) - each with its own hangars at its hubs and 9-25 aircraft in its WAS
+  livery on hub-and-spoke routes (105 in all).

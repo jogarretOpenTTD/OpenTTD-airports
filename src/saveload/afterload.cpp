@@ -935,7 +935,9 @@ bool AfterLoadGame()
 				BaseStation *bst = BaseStation::GetByTile(t);
 
 				/* Sanity check */
-				if (!IsBuoy(t) && bst->owner != GetTileOwner(t)) SlErrorCorrupt("Wrong owner for station tile");
+				/* At a municipal airport (owned by no company) the airlines own their own hangars and taxiways to them. */
+				bool municipal_part = bst->owner == OWNER_NONE && IsAirport(t) && Station::IsExpected(bst) && Station::From(bst)->airport.modular;
+				if (!IsBuoy(t) && bst->owner != GetTileOwner(t) && !municipal_part) SlErrorCorrupt("Wrong owner for station tile");
 
 				/* Set up station spread */
 				bst->spread.Add(t);

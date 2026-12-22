@@ -329,9 +329,10 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 	switch (t) {
 		case AirportTemplate::AtlantaStyle: {
 			/* Inspired by Atlanta: two runway pairs north and south of a field of parallel concourses, a fifth
-			 * runway further south; about a third of the real gates, so it fits a normal map. */
+			 * runway further south beyond the south cargo complex; about a third of the real gates, so it fits a
+			 * normal map. */
 			width = 62;
-			height = 34;
+			height = 35;
 			const size_t first_op = ops.size();
 			const uint8_t L = 1, R = 58;
 			const uint8_t connectors[] = {1, 9, 17, 25, 33, 41, 49, 58};
@@ -391,9 +392,18 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({30, 19, R, 19, ONE_WAY});
 			links(20);
 			auto plain_links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
-			row(21, RWY); plain_links(22); row(23, TWY); plain_links(24);
-			for (uint8_t x : extra_exits) ops.push_back({x, 24, x, 24, TWY});
-			row(25, RWY);
+			row(21, RWY); plain_links(22); row(23, TWY);
+			/* The south cargo complex, between the south pair and the fifth runway as at Atlanta: cargo buildings
+			 * with stands on both sides, joined to the taxiways either side at both ends; holding ramps at the
+			 * east end where freighters wait for a stand. */
+			ops.push_back({1, 24, 9, 27, TWY});
+			ops.push_back({49, 24, 58, 27, TWY});
+			ops.push_back({10, 24, 48, 24, CARGO_STAND});
+			ops.push_back({10, 25, 48, 26, CARGO_BLDG});
+			ops.push_back({10, 27, 48, 27, CARGO_STAND});
+			ops.push_back({51, 25, 56, 25, HOLDPAD});
+			row(28, TWY); plain_links(29);
+			row(30, RWY);
 			/* One-way end-around taxiways past the ends of the departure runways, like Atlanta's: aircraft that
 			 * landed on an outer runway reach the terminals without crossing a runway, and traffic never meets
 			 * head-on. North: both ends lead from the arrival side (row 2) down to the terminal lanes (row 6).
@@ -401,9 +411,16 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			 * departures down to the south runways. */
 			ops.push_back({0, 2, 0, 6, ONE_WAY});
 			ops.push_back({59, 2, 59, 6, ONE_WAY});
-			ops.push_back({59, 15, 59, 23, ONE_WAY});
+			ops.push_back({59, 15, 59, 28, ONE_WAY});
 			ops.push_back({58, 23, 1, 23, ONE_WAY});
+			ops.push_back({58, 28, 1, 28, ONE_WAY});
 			ops.push_back({0, 23, 0, 15, ONE_WAY});
+			/* Land on the south runway of the pair; the fifth runway, beyond the cargo complex, is for takeoffs:
+			 * departures reach it down the east end-around without crossing anything, and the freighters at the
+			 * south cargo stands push back straight onto its taxiway. Arrivals from two runways merging into the
+			 * west end-around locked each other in. */
+			ops.push_back({1, 21, 1, 21, static_cast<uint8_t>(AIRPORT_TEMPLATE_ROLE_OP | to_underlying(RunwayRole::Landing))});
+			ops.push_back({1, 30, 1, 30, static_cast<uint8_t>(AIRPORT_TEMPLATE_ROLE_OP | to_underlying(RunwayRole::Takeoff))});
 			ops.insert(ops.end(), flow.begin(), flow.end());
 			/* Everything above is laid out with the runways from row 0; move it to make room for the cargo areas
 			 * north and south of the runways and the landside road on the west. */
@@ -426,17 +443,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({12, 1, 24, 1, CARGO_STAND});
 			ops.push_back({8, 0, 30, 0, CARGO_BLDG});
 			/* More cargo stands further along, not at the building, for the busy times. */
-			ops.push_back({32, 1, 50, 1, CARGO_STAND});
+			ops.push_back({32, 1, 44, 1, CARGO_STAND});
 			ops.push_back({2, 2, 2, 6, ONE_WAY});
-			/* South cargo area, beyond the outermost south runway and its grass strip, on the loop that runs west
-			 * to the end-around; one link from the runway, east of the stands. */
-			ops.push_back({61, 27, 61, 31, ONE_WAY});
-			ops.push_back({60, 31, 3, 31, ONE_WAY});
-			ops.push_back({2, 31, 2, 27, ONE_WAY});
-			ops.push_back({56, 30, 56, 30, TWY});
-			ops.push_back({38, 32, 52, 32, CARGO_STAND});
-			ops.push_back({36, 33, 58, 33, CARGO_BLDG});
-			ops.push_back({20, 32, 36, 32, CARGO_STAND});
 			/* Landside at the west end, like Atlanta's domestic terminal: the main terminal building where the
 			 * west lanes were (concourse T's gates join it), with the road from outside and bus stops at the kerb. */
 			ops.push_back({3, 12, 3, 17, TERM});
@@ -452,11 +460,14 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* Remote stands along the airside of that road, used when the gates are full; buses serve them. */
 			ops.push_back({44, 12, 55, 12, GATE});
 			ops.push_back({44, 17, 51, 17, GATE});
-			/* Maintenance base out by the north cargo area: a big hangar, a door every other tile. */
-			ops.push_back({52, 0, 59, 1, HGR});
-			/* Holding ramps beside the cargo taxiways, just before the stands, where freighters wait for a stand. */
+			/* Maintenance base out by the north cargo area, like Delta TechOps: a long hangar, a door every other
+			 * tile, and holding ramps at its east end, where aircraft coming along the one-way taxiway wait for their
+			 * turn inside. Mixing the base into the
+			 * west end sent all its traffic down the arrivals' end-around. */
+			ops.push_back({46, 0, 57, 1, HGR});
+			ops.push_back({58, 1, 60, 1, HOLDPAD}); // Just before the hangar on the one-way taxiway: wait, then roll on in.
+			/* Holding ramps beside the cargo taxiway, just before the stands, where freighters wait for a stand. */
 			ops.push_back({26, 1, 30, 1, HOLDPAD});
-			ops.push_back({53, 32, 57, 32, HOLDPAD});
 			break;
 		}
 

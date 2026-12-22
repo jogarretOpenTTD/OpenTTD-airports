@@ -245,6 +245,9 @@ void DrawModularAirportTile(TileInfo *ti)
 				AirportPiece p = GetAirportPiece(n);
 				if (!IsTaxiablePiece(p)) continue;
 				if (p == AirportPiece::Hangar && ReverseDiagDir(GetAirportPieceDirection(n)) != dir) continue;
+				/* Holding ramps are parking boxes, not lanes: no lines between them or from a lane into them, only
+				 * the one line from a ramp out to the taxiway it is reached from. */
+				if (p == AirportPiece::Taxiway && IsHoldingPad(n)) continue;
 				/* Keep the markings calm on wide aprons: no line between two taxiway tiles deep inside an area of
 				 * taxiway at least five tiles wide. Strips up to four lanes wide get a centre line on every lane, so the
 				 * lanes aircraft pass each other on show. */
@@ -449,14 +452,15 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			ops.push_back({60, 2, 3, 2, ONE_WAY});
 			ops.push_back({30, 3, 30, 3, TWY});
 			ops.push_back({60, 3, 60, 3, TWY});
-			ops.push_back({35, 3, 35, 3, TWY});
-			ops.push_back({35, 3, 35, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({30, 3, 30, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
 			ops.push_back({60, 3, 60, 3, static_cast<uint8_t>(AIRPORT_TEMPLATE_DIR_OP | to_underlying(DiagDirection::NW))});
+			/* A lane back east along the north side of the runway, from the maintenance apron to the hangar doors:
+			 * aircraft park on the apron west of the hangar, step down at x 35 and come round to roll in. It
+			 * starts at the link up from the terminals, so arrivals that turn off north further west keep to the
+			 * cargo taxiway. */
+			ops.push_back({35, 3, 58, 3, ONE_WAY});
 			ops.push_back({12, 1, 24, 1, CARGO_STAND});
 			ops.push_back({8, 0, 30, 0, CARGO_BLDG});
-			/* More cargo stands further along, not at the building, for the busy times. */
-			ops.push_back({32, 1, 44, 1, CARGO_STAND});
 			ops.push_back({2, 2, 2, 6, ONE_WAY});
 			/* Landside at the west end, like Atlanta's domestic terminal: the main terminal building where the
 			 * west lanes were (concourse T's gates join it), with the road from outside and bus stops at the kerb. */
@@ -478,10 +482,10 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			 * turn inside. Mixing the base into the
 			 * west end sent all its traffic down the arrivals' end-around. */
 			ops.push_back({46, 0, 57, 1, HGR});
-			/* A parking apron just before the hangar on the one-way taxiway, where aircraft due a heavy check stand
-			 * for a few days before they roll on in. */
-			ops.push_back({58, 1, 61, 1, HOLDPAD});
-			ops.push_back({58, 0, 61, 0, HOLDPAD});
+			/* The maintenance apron, west of the hangar like Delta's at Atlanta: aircraft due a heavy check park here
+			 * for a couple of weeks, then take the lane round to the hangar doors. */
+			ops.push_back({36, 1, 44, 1, HOLDPAD});
+			ops.push_back({32, 1, 35, 1, CARGO_STAND});
 			/* Holding ramps beside the cargo taxiway, just before the stands, where freighters wait for a stand. */
 			ops.push_back({26, 1, 30, 1, HOLDPAD});
 			break;

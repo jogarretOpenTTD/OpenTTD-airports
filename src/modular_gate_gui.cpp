@@ -9,6 +9,7 @@
 
 #include "stdafx.h"
 #include "aircraft.h"
+#include "cargotype.h"
 #include "company_base.h"
 #include "engine_base.h"
 #include "group.h"
@@ -121,6 +122,26 @@ static StationID ModularPreviousStop(const Aircraft *v, StationID here)
 		if (s != here) return s;
 	}
 	return StationID::Invalid();
+}
+
+/**
+ * The name of a gate or cargo stand: its number among the airport's gates (or stands), in map order.
+ * @param st The airport.
+ * @param tile The gate.
+ * @return For example "Gate 12".
+ */
+static std::string ModularGateLabel(const Station *st, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsTileType(tile, TileType::Station) || !IsModularAirportTile(tile) || GetAirportPiece(tile) != AirportPiece::Gate) return {};
+	bool cargo = GetGateType(tile) == GateType::Cargo;
+	uint number = 0;
+	for (TileIndex t : st->airport) {
+		if (!IsTileType(t, TileType::Station) || GetStationIndex(t) != st->index || !IsModularAirportTile(t) || GetAirportPiece(t) != AirportPiece::Gate) continue;
+		if ((GetGateType(t) == GateType::Cargo) != cargo) continue;
+		number++;
+		if (t == tile) break;
+	}
+	return fmt::format("{} {}", cargo ? "Stand" : "Gate", number);
 }
 
 /** The board: the flight at the gate, or the one on its way to it. */
@@ -264,4 +285,209 @@ void ShowModularGateBoard(TileIndex tile)
 {
 	if (BringWindowToFrontById(WindowClass::ModularGateBoard, tile.base()) != nullptr) return;
 	new ModularGateBoardWindow(_modular_gate_board_desc, tile);
+}
+
+/** Widgets of the airport board. */
+enum ModularAirportBoardWidgets : WidgetID {
+	WID_MAB_CAPTION, ///< Caption: the airport.
+	WID_MAB_PANEL, ///< The board.
+};
+
+/** Departures and arrivals of a whole player-built airport, like the screens in the terminal. */
+struct ModularAirportBoardWindow : Window {
+	static constexpr uint ROWS = 10; ///< Flights shown each way.
+	struct Row {
+		std::string flight, place, where, status;
+		TextColour colour = TextColour::White;
+		VehicleID vehicle = VehicleID::Invalid();
+	};
+	std::vector<Row> departures, arrivals;
+
+	ModularAirportBoardWindow(WindowDesc &desc, StationID st) : Window(desc)
+	{
+		this->Refresh(st);
+		this->InitNested(st.base());
+	}
+
+	void Refresh(StationID sid)
+	{
+		this->departures.clear();
+		this->arrivals.clear();
+		const Station *st = Station::GetIfValid(sid);
+		if (st == nullptr) return;
+		auto station_name = [](StationID s) { return Station::IsValidID(s) ? GetString(STR_STATION_NAME, s) : std::string{"-"}; };
+		struct Item { uint64_t key; Row row; };
+		std::vector<Item> dep, arr;
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (!a->IsNormalAircraft()) continue;
+			ModularPhase phase = static_cast<ModularPhase>(a->modular_phase);
+			TileIndex here = TileVirtXY(a->x_pos, a->y_pos);
+			bool on_field = IsValidTile(here) && st->airport.Contains(here);
+			Row r;
+			r.flight = ModularFlightNumber(a);
+			r.vehicle = a->index;
+			if (on_field && (phase == ModularPhase::AtGate || phase == ModularPhase::TaxiOut || phase == ModularPhase::TakeoffRoll)) {
+				/* Where to: its current order once it has left the gate, else the next one. */
+				StationID to = ModularNextDestination(a, st->index);
+				if (phase != ModularPhase::AtGate && a->current_order.IsType(OT_GOTO_STATION) && a->current_order.GetDestination().ToStationID() != st->index) {
+					to = a->current_order.GetDestination().ToStationID();
+				}
+				r.place = station_name(to);
+				uint64_t key;
+				/* Like a terminal screen: the flights at their gates first (the longest there first, as they leave
+				 * soonest), then a few taxiing out. Those taking off have gone. */
+				if (phase == ModularPhase::TakeoffRoll) continue;
+				if (phase == ModularPhase::TaxiOut) {
+					r.status = "Taxiing out"; r.colour = TextColour::Green; key = UINT64_MAX / 2;
+				} else {
+					r.where = ModularGateLabel(st, here);
+					uint64_t at_gate = static_cast<uint64_t>(std::max<int64_t>(0, a->current_order_time));
+					key = UINT32_MAX - std::min<uint64_t>(at_gate, UINT32_MAX - 4);
+					if (a->modular_gate_ready != 0) {
+						uint days = static_cast<uint>((TimerGameTick::counter - a->modular_gate_ready) / Ticks::DAY_TICKS);
+						r.status = days > 0 ? fmt::format("Delayed {}d", days) : "Ready";
+						r.colour = TextColour::Orange;
+					} else if (st->airport.modular_hub != 0 && !a->modular_wave_released && (!IsValidCargoType(a->cargo_type) || IsCargoInClass(a->cargo_type, CargoClass::Passengers))) {
+						r.status = "Next bank";
+						r.colour = TextColour::White;
+					} else {
+						r.status = (IsValidCargoType(a->cargo_type) && !IsCargoInClass(a->cargo_type, CargoClass::Passengers)) ? "Loading" : "Boarding";
+						r.colour = TextColour::Green;
+					}
+				}
+				dep.push_back({key, r});
+			} else if (a->targetairport == st->index && phase != ModularPhase::AtGate && phase != ModularPhase::InHangar && phase != ModularPhase::TaxiToHangar && phase != ModularPhase::TaxiOut) {
+				r.place = station_name(ModularPreviousStop(a, st->index));
+				uint64_t key;
+				switch (phase) {
+					case ModularPhase::TaxiIn: r.where = ModularGateLabel(st, a->modular_target); r.status = "Landed"; r.colour = TextColour::LightBlue; key = 2; break;
+					case ModularPhase::Rollout: r.status = "Landed"; r.colour = TextColour::LightBlue; key = 2; break;
+					case ModularPhase::Final: r.status = "Final approach"; r.colour = TextColour::Yellow; key = 0; break;
+					case ModularPhase::Approach: r.status = a->modular_hold != 0 ? "Holding" : "Approaching"; r.colour = a->modular_hold != 0 ? TextColour::Orange : TextColour::Yellow; key = 1; break;
+					default: {
+						/* Still on its way: nearest first. */
+						uint d = DistanceManhattan(here, st->xy);
+						r.status = "En route"; r.colour = TextColour::White; key = 4 + d;
+						break;
+					}
+				}
+				arr.push_back({key, r});
+			}
+		}
+		std::ranges::sort(dep, {}, &Item::key);
+		std::ranges::sort(arr, {}, &Item::key);
+		uint taxiing = 0;
+		for (const Item &it : dep) {
+			if (this->departures.size() >= ROWS) break;
+			if (it.key == UINT64_MAX / 2 && ++taxiing > 3 && dep.size() > ROWS) continue;
+			this->departures.push_back(it.row);
+		}
+		/* A mix, like the screens: every aircraft on final, a few holding or approaching, a few landed, then the next
+		 * ones still on their way. Taxiing out is capped the same way on the departures side. */
+		std::map<uint64_t, uint> per;
+		auto bucket = [](uint64_t key) { return std::min<uint64_t>(key, 4); };
+		for (const Item &it : arr) {
+			if (this->arrivals.size() >= ROWS) break;
+			uint b = static_cast<uint>(bucket(it.key));
+			if (b == 1 || b == 2) {
+				if (per[b] >= 3) continue;
+				per[b]++;
+			}
+			this->arrivals.push_back(it.row);
+		}
+	}
+
+	std::string GetWidgetString(WidgetID widget, StringID stringid) const override
+	{
+		if (widget == WID_MAB_CAPTION) {
+			return GetString(STR_JUST_RAW_STRING, fmt::format("Departures and arrivals - {}", Station::IsValidID(this->window_number) ? GetString(STR_STATION_NAME, this->window_number) : std::string{}));
+		}
+		return this->Window::GetWidgetString(widget, stringid);
+	}
+
+	int LineHeight() const { return GetCharacterHeight(FontSize::Normal) + WidgetDimensions::scaled.vsep_normal; }
+
+	void UpdateWidgetSize(WidgetID widget, Dimension &size, [[maybe_unused]] const Dimension &padding, [[maybe_unused]] Dimension &fill, [[maybe_unused]] Dimension &resize) override
+	{
+		if (widget != WID_MAB_PANEL) return;
+		size.width = std::max<uint>(size.width, ScaleGUITrad(520));
+		size.height = WidgetDimensions::scaled.frametext.Vertical() + (2 * ROWS + 3) * this->LineHeight();
+	}
+
+	void DrawWidget(const Rect &r, WidgetID widget) const override
+	{
+		if (widget != WID_MAB_PANEL) return;
+		Rect ir = r.Shrink(WidgetDimensions::scaled.frametext);
+		int w = ir.Width();
+		/* Columns: flight, from/to, gate, status. */
+		int c1 = ir.left, c2 = ir.left + w * 18 / 100, c3 = ir.left + w * 62 / 100, c4 = ir.left + w * 75 / 100;
+		auto section = [&](const char *title, const char *place, const std::vector<Row> &rows) {
+			DrawString(c1, c2 - 4, ir.top, title, TextColour::Yellow);
+			DrawString(c2, c3 - 4, ir.top, place, TextColour::Grey);
+			ir.top += this->LineHeight();
+			if (rows.empty()) {
+				DrawString(c1, ir.right, ir.top, "-", TextColour::Grey);
+				ir.top += this->LineHeight();
+			}
+			for (const Row &row : rows) {
+				DrawString(c1, c2 - 4, ir.top, row.flight, TextColour::White);
+				DrawString(c2, c3 - 4, ir.top, row.place, TextColour::White);
+				DrawString(c3, c4 - 4, ir.top, row.where, TextColour::LightBlue);
+				DrawString(c4, ir.right, ir.top, row.status, row.colour);
+				ir.top += this->LineHeight();
+			}
+		};
+		section("Departures", "To", this->departures);
+		ir.top += this->LineHeight() / 2;
+		section("Arrivals", "From", this->arrivals);
+	}
+
+	void OnClick(Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
+	{
+		if (widget != WID_MAB_PANEL) return;
+		/* Which row: the same walk as drawing. */
+		const NWidgetBase *nw = this->GetWidget<NWidgetBase>(WID_MAB_PANEL);
+		int y = pt.y - nw->pos_y - WidgetDimensions::scaled.frametext.top;
+		int lh = this->LineHeight();
+		int row = y / lh - 1;
+		const Row *hit = nullptr;
+		if (row >= 0 && row < static_cast<int>(this->departures.size())) hit = &this->departures[row];
+		int arr_top = (1 + static_cast<int>(std::max<size_t>(this->departures.size(), 1))) * lh + lh / 2 + lh;
+		int arow = (y - arr_top) / lh;
+		if (hit == nullptr && y >= arr_top && arow < static_cast<int>(this->arrivals.size())) hit = &this->arrivals[arow];
+		if (hit != nullptr) {
+			const Vehicle *v = Vehicle::GetIfValid(hit->vehicle);
+			if (v != nullptr) ShowVehicleViewWindow(v);
+		}
+	}
+
+	const IntervalTimer<TimerWindow> refresh_interval = {std::chrono::seconds(1), [this](auto) {
+		this->Refresh(static_cast<StationID>(this->window_number));
+		this->SetDirty();
+	}};
+};
+
+static constexpr std::initializer_list<NWidgetPart> _nested_modular_airport_board_widgets = {
+	NWidget(NWID_HORIZONTAL),
+		NWidget(WWT_CLOSEBOX, Colours::Grey),
+		NWidget(WWT_CAPTION, Colours::Grey, WID_MAB_CAPTION), SetStringTip(STR_JUST_RAW_STRING, STR_TOOLTIP_WINDOW_TITLE_DRAG_THIS),
+	EndContainer(),
+	NWidget(WWT_PANEL, Colours::Grey, WID_MAB_PANEL), SetToolTip(STR_AIRPORT_BOARD_TOOLTIP), EndContainer(),
+};
+
+static WindowDesc _modular_airport_board_desc(
+	WindowPosition::Automatic, "modular_airport_board", 0, 0,
+	WindowClass::ModularAirportBoard, WindowClass::None,
+	{},
+	_nested_modular_airport_board_widgets
+);
+
+/**
+ * Show the departures and arrivals board of a player-built airport.
+ * @param st The airport.
+ */
+void ShowModularAirportBoard(StationID st)
+{
+	if (BringWindowToFrontById(WindowClass::ModularAirportBoard, st.base()) != nullptr) return;
+	new ModularAirportBoardWindow(_modular_airport_board_desc, st);
 }

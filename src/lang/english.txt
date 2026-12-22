@@ -3093,6 +3093,7 @@ STR_AIRPORT_READY_LAS_VEGAS                                     :Las Vegas (LAS)
 STR_AIRPORT_READY_ORLANDO                                       :Orlando (MCO): 4 runways, the main terminal with four X-shaped airside satellites, Terminal C (64 x 40)
 STR_AIRPORT_READY_CHARLOTTE                                     :Charlotte Douglas (CLT): 3 parallel runways, the main terminal with concourses A-E fanning out (58 x 28)
 STR_AIRPORT_READY_TURNED                                        :Turned a quarter: {STRING}
+STR_AIRPORT_BOARD_TOOLTIP                                       :{BLACK}Flights leaving and coming in. Click a flight for the aircraft
 STR_GATE_BOARD_TOOLTIP                                          :{BLACK}The flight at this gate, or on its way to it. Click to open the aircraft
 STR_AIRPORT_READY_MIRRORED                                      :Mirrored: {STRING}
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}

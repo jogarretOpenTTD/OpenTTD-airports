@@ -529,5 +529,6 @@ inline void SetRunwayTileRole(Tile t, RunwayRole role)
 }
 
 void ShowModularGateBoard(TileIndex tile);
+void ShowModularAirportBoard(StationID st);
 
 #endif /* MODULAR_AIRPORT_H */

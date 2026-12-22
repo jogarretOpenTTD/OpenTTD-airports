@@ -221,7 +221,8 @@
   days: 115 at gates (113 in v26), 10 aircraft stopped on the taxiways (23).
   Tried and dropped: no mid-field runway crossings (every arrival round the end-around: 76 at gates), and none at the
   east end only (94).
-- Maintenance: 12-19 days parked by the hangar, then 5 days inside.
+- Maintenance: 12-19 days parked by the hangar, then 5 days inside. A heavy check only where the aircraft may use a
+  hangar (its airline's or the airport's); one already sent where there is none goes on with its orders.
 - Speed with ~1400 aircraft: runway roles cached per airport (were worked out for every aircraft choosing a runway),
   route lengths read from the cached distance tables instead of planning each route, and the count of aircraft
   queuing for each runway entry made once a tick per airport. About 2.5x faster in that game.

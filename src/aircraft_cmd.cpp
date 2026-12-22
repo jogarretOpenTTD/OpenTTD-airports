@@ -2341,15 +2341,15 @@ static constexpr uint MODULAR_TURNAROUND_UNIT = 8;
 
 /**
  * How long does an aircraft stay at its gate to be serviced, unloaded and boarded, at least?
- * About a day for a small plane, up to four days for the biggest jets.
+ * About two days for a small plane, up to six days for the biggest jets.
  * @param v The aircraft.
  * @return The turnaround time in units of MODULAR_TURNAROUND_UNIT ticks.
  */
 static uint8_t GetModularTurnaround(const Aircraft *v)
 {
-	uint ticks = Ticks::DAY_TICKS + 3 * Ticks::DAY_TICKS * GetModularHeaviness(v) / 256;
+	uint ticks = 2 * Ticks::DAY_TICKS + 4 * Ticks::DAY_TICKS * GetModularHeaviness(v) / 256;
 	/* Freighters take longer: pallets and containers, not passengers walking off. */
-	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = ticks * 3 + Ticks::DAY_TICKS;
+	if (IsValidCargoType(v->cargo_type) && !IsCargoInClass(v->cargo_type, CargoClass::Passengers)) ticks = ticks * 3 + 2 * Ticks::DAY_TICKS;
 	return static_cast<uint8_t>(std::min<uint>(255, ticks / MODULAR_TURNAROUND_UNIT));
 }
 
@@ -4057,9 +4057,13 @@ static TileIndex ChooseModularHangar(const Aircraft *v, const Station *st, TileI
 	bool wide = GetModularHeaviness(v) >= 128;
 	for (TileIndex h : st->airport.modular_hangars) {
 		if (h == avoid) continue;
+		/* At a municipal airport: our own airline's hangars, or the airport's; never another airline's. */
+		Owner o = GetTileOwner(h);
+		if (o != v->owner && o != OWNER_NONE) continue;
 		/* Widebodies need a big hangar; small aircraft leave those free if they can. */
 		uint d = ModularRouteLength(st, here, h);
 		if (d == UINT_MAX) continue;
+		if (o == OWNER_NONE && st->owner == OWNER_NONE) d += 30; // Our own hangar first.
 		bool big = IsModularBigHangar(h, st->index);
 		if (wide && !big) d += 40;
 		if (!wide && big) d += 10;
@@ -4372,8 +4376,8 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query)
 		if (query) return v->modular_gate_ready != 0;
 		if (v->modular_gate_ready == 0) w->modular_gate_ready = std::max<uint64_t>(1, TimerGameTick::counter);
 		ModularTraffic &tr = GetModularTraffic(st);
-		bool long_enough = TimerGameTick::counter - v->modular_gate_ready > MODULAR_HOLD_MAX_DAYS * Ticks::DAY_TICKS;
-		if (!long_enough && (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY || IsModularGateQueueAhead(v, st))) {
+		/* No time limit: letting everyone who waited long go at once flooded the taxiways and locked in the arrivals. */
+		if (tr.taxi_out >= std::max<uint>(1, tr.departure_runways) * MODULAR_METER_PER_RUNWAY || IsModularGateQueueAhead(v, st)) {
 			Debug(Facility::Misc, Severity::Debug2, "[modapt] hold {}: metering, {} taxiing out", v->unitnumber, tr.taxi_out);
 			return !MoveModularDepartureToHoldingPad(w, st);
 		}
@@ -4995,7 +4999,16 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 					/* All gates busy: at least get off the runway and wait. */
 					TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
 					if (IsModularAirportTileOf(here, st->index) && IsModularRunwayTile(here)) {
-						for (DiagDirection dir : EnumRange(DiagDirection::End)) {
+						/* Towards the middle of the airport, where the gates are: on an inner runway the far side
+						 * leads only to the takeoff runway, and the way back would cross the landing runway. */
+						TileIndex mid = st->airport.GetCentreTile();
+						std::array<DiagDirection, 4> dirs{DiagDirection::NE, DiagDirection::SE, DiagDirection::SW, DiagDirection::NW};
+						auto toward = [&](DiagDirection d) {
+							TileIndexDiffC c = TileIndexDiffCByDiagDir(d);
+							return c.x * (static_cast<int>(TileX(mid)) - static_cast<int>(TileX(here))) + c.y * (static_cast<int>(TileY(mid)) - static_cast<int>(TileY(here)));
+						};
+						std::stable_sort(dirs.begin(), dirs.end(), [&](DiagDirection a, DiagDirection b) { return toward(a) > toward(b); });
+						for (DiagDirection dir : dirs) {
 							TileIndex n = TileAddByDiagDir(here, dir);
 							if (CanModularTaxiBetween(st, here, n) && !IsModularRunwayTile(n) && !IsModularEndpointOnly(n) && !IsModularTileTaken(st, n, v)) {
 								v->modular_path = {n};

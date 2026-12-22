@@ -3077,8 +3077,23 @@ STR_AIRPORT_READY_ATLANTA                                       :Atlanta-style h
 STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS                          :Atlanta-style hub, no runway crossings: lands on the inner runways, takes off from the outer ones; one-way loops around the runway ends (60 x 26)
 STR_AIRPORT_READY_LOS_ANGELES                                   :Los Angeles-style airport: 4 runways, a horseshoe of terminals with piers, the international terminal and a satellite concourse, about 170 gates, the Theme Building and the tower (64 x 36)
 STR_AIRPORT_READY_REGIONAL                                      :Regional airport: 1 runway, 12 gates (28 x 5)
+STR_ERROR_MUNICIPAL_AIRPORT_HANGARS_ONLY                        :{WHITE}... at a municipal airport you may only build your own hangars and taxiways
+STR_ERROR_MUNICIPAL_AIRPORT_NOT_YOURS                           :{WHITE}... this part of the municipal airport isn't yours
 STR_AIRPORT_READY_MIDFIELD                                      :Big-city airport: 2 parallel runways (land on one, take off from the other), 2 concourses with 72 gates, 18 remote stands, cargo, hangar (46 x 16)
+STR_AIRPORT_READY_MEMPHIS                                       :Memphis (MEM), FedEx World Hub: 3 runways, a small passenger terminal, the FedEx sort buildings and 160 cargo stands (60 x 28)
+STR_AIRPORT_READY_LOUISVILLE                                    :Louisville (SDF), UPS Worldport: 2 runways, a passenger terminal with 2 concourses and the huge Worldport ringed by cargo stands (64 x 27)
+STR_AIRPORT_READY_INDIANAPOLIS                                  :Indianapolis (IND): 2 runways, the midfield terminal with concourses A and B, and the FedEx hub (62 x 28)
+STR_AIRPORT_READY_CHICAGO                                       :Chicago O'Hare (ORD): 4 east-west runways, the terminal core with finger concourses, Terminal 5, cargo (70 x 40)
+STR_AIRPORT_READY_DALLAS_FORT_WORTH                             :Dallas/Fort Worth (DFW): 4 runways, the half-round terminals A-E either side of the spine road (64 x 30)
+STR_AIRPORT_READY_DENVER                                        :Denver (DEN): a pinwheel of 6 runways, the three midfield concourses A, B, C and the Jeppesen terminal (72 x 50)
+STR_AIRPORT_READY_NEW_YORK_JFK                                  :New York JFK: 2 pairs of runways at right angles and the ring of terminals round the Central Terminal Area (60 x 48)
+STR_AIRPORT_READY_SAN_FRANCISCO                                 :San Francisco (SFO): two runway pairs (land on 28, take off from 1), terminals in an arc with piers (58 x 38)
+STR_AIRPORT_READY_SEATTLE                                       :Seattle-Tacoma (SEA): 3 parallel runways, the main terminal with concourses A-D and the North and South satellites (60 x 28)
+STR_AIRPORT_READY_LAS_VEGAS                                     :Las Vegas (LAS): crossing runway pairs, Terminal 1 with the X-shaped D gates, Terminal 3 (58 x 48)
+STR_AIRPORT_READY_ORLANDO                                       :Orlando (MCO): 4 runways, the main terminal with four X-shaped airside satellites, Terminal C (64 x 40)
+STR_AIRPORT_READY_CHARLOTTE                                     :Charlotte Douglas (CLT): 3 parallel runways, the main terminal with concourses A-E fanning out (58 x 28)
 STR_AIRPORT_READY_TURNED                                        :Turned a quarter: {STRING}
+STR_AIRPORT_READY_MIRRORED                                      :Mirrored: {STRING}
 STR_STATION_VIEW_MODULAR_AIRPORT                                :{BLACK}Gates: {GOLD}{NUM}{BLACK}, cargo stands: {GOLD}{NUM}{BLACK}, aircraft parked: {GOLD}{NUM}
 STR_STATION_VIEW_HUB_WAVE_NOW                                   :{BLACK}Hub: {GREEN}departure wave now
 STR_STATION_VIEW_HUB_NEXT_WAVE                                  :{BLACK}Hub: next departure wave when 80% of the gates are taken (now {GOLD}{NUM}{BLACK} of {GOLD}{NUM}{BLACK}), at the latest in {GOLD}{NUM} day{P "" s}{BLACK}; {GOLD}{NUM}{BLACK} aircraft ready and waiting

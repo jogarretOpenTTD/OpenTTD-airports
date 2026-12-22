@@ -76,6 +76,18 @@ enum class AirportTemplate : uint8_t {
 	LosAngelesStyle, ///< Two pairs of parallel runways around a horseshoe of terminals with piers, like LAX.
 	AtlantaNoCrossings, ///< Like AtlantaStyle, but landing on the inner runways and taking off from the outer ones: no runway crossings, long taxis.
 	Midfield, ///< Two parallel runways, landing on one and taking off from the other, with two concourses between them: a big city's airport.
+	Memphis, ///< Memphis (MEM), after the real airport.
+	Louisville, ///< Louisville (SDF), after the real airport.
+	Indianapolis, ///< Indianapolis (IND), after the real airport.
+	Chicago, ///< Chicago O'Hare (ORD), after the real airport.
+	DallasFortWorth, ///< Dallas/Fort Worth (DFW), after the real airport.
+	Denver, ///< Denver (DEN), after the real airport.
+	NewYorkJfk, ///< New York JFK, after the real airport.
+	SanFrancisco, ///< San Francisco (SFO), after the real airport.
+	Seattle, ///< Seattle-Tacoma (SEA), after the real airport.
+	LasVegas, ///< Las Vegas Harry Reid (LAS), after the real airport.
+	Orlando, ///< Orlando (MCO), after the real airport.
+	Charlotte, ///< Charlotte Douglas (CLT), after the real airport.
 	End,
 };
 

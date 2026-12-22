@@ -2837,8 +2837,26 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 	if (ret.Failed()) return ret;
 	if (st == nullptr && distant_join) st = Station::GetIfValid(station_to_join);
 
+	/* Next to a municipal airport (which no company owns, so the search above skips it): add to that. */
+	if (st == nullptr && !distant_join) {
+		TileArea around = area;
+		around.Expand(1);
+		for (TileIndex t : around) {
+			if (!IsTileType(t, TileType::Station) || !IsAirport(t)) continue;
+			Station *m = Station::GetByTile(t);
+			if (m->owner != OWNER_NONE || !m->airport.modular) continue;
+			if (st != nullptr && st != m) return CommandCost(STR_ERROR_ADJOINS_MORE_THAN_ONE_EXISTING);
+			st = m;
+		}
+	}
+	/* An airline may add its own hangars (and the taxiways to them) to a municipal airport. */
+	bool municipal = st != nullptr && st->owner == OWNER_NONE && st->airport.modular;
 	if (st != nullptr) {
-		if (st->owner != _current_company) return CMD_ERROR;
+		if (municipal) {
+			if (kind != AirportPiece::Hangar && kind != AirportPiece::Taxiway) return CommandCost(STR_ERROR_MUNICIPAL_AIRPORT_HANGARS_ONLY);
+		} else if (st->owner != _current_company) {
+			return CMD_ERROR;
+		}
 		if (!st->airport.IsEmpty() && !st->airport.modular) return CommandCost(STR_ERROR_CAN_T_MIX_AIRPORT_KINDS);
 	} else if (reuse) {
 		st = GetClosestDeletedStation(area.tile);
@@ -2862,6 +2880,8 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 	for (TileIndex t : area) {
 		/* Re-building over an existing piece of the same airport replaces it. */
 		if (st != nullptr && st->TileBelongsToAirport(t) && IsModularAirportTile(t)) {
+			/* At a municipal airport only our own pieces may be rebuilt. */
+			if (municipal && !IsTileOwner(t, _current_company)) return CommandCost(STR_ERROR_MUNICIPAL_AIRPORT_NOT_YOURS);
 			ret = EnsureNoVehicleOnGround(t);
 			if (ret.Failed()) return ret;
 			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t)) && (kind != AirportPiece::Gate || GetGateType(t) == gate_type) && (kind != AirportPiece::Terminal || GetTerminalStyle(t) == style) &&
@@ -2952,14 +2972,14 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 				}
 				uint along = (DiagDirToAxis(dir) == Axis::X) ? TileY(t) - TileY(area.tile) : TileX(t) - TileX(area.tile);
 				if (!front || along % 2 != 0) {
-					MakeModularAirportTile(t, st->owner, st->index, AirportPiece::Terminal, axis, static_cast<DiagDirection>(AirportLandmark::HangarBody), gate_type, TerminalStyle::Landmark);
+					MakeModularAirportTile(t, municipal ? _current_company : st->owner, st->index, AirportPiece::Terminal, axis, static_cast<DiagDirection>(AirportLandmark::HangarBody), gate_type, TerminalStyle::Landmark);
 					SetStationTileRandomBits(t, GB(Random(), 0, 4));
 					st->airport.Add(t);
 					st->spread.Add(TileArea(t, 1, 1));
 					continue;
 				}
 			}
-			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir, gate_type, style);
+			MakeModularAirportTile(t, municipal ? _current_company : st->owner, st->index, kind, axis, dir, gate_type, style);
 			if (kind == AirportPiece::Taxiway) {
 				SetOneWayTaxiway(t, one_way_dir);
 				SetDeicingPad(t, deicing);
@@ -3400,7 +3420,15 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 	if (any) {
 		Station *st = Station::Get(st_id);
 		st->airport.modular_fenced = true;
-		st->airport.modular_hub = (template_id == to_underlying(AirportTemplate::AtlantaStyle) || template_id == to_underlying(AirportTemplate::AtlantaNoCrossings)) ? 30 : 0;
+		switch (static_cast<AirportTemplate>(template_id)) {
+			case AirportTemplate::AtlantaStyle: case AirportTemplate::AtlantaNoCrossings: case AirportTemplate::Chicago:
+			case AirportTemplate::DallasFortWorth: case AirportTemplate::Denver: case AirportTemplate::Charlotte:
+				st->airport.modular_hub = 30; // Airline hubs: departures in waves.
+				break;
+			default:
+				st->airport.modular_hub = 0;
+				break;
+		}
 		/* Fresh green grass between the runways instead of bare earth after the levelling. */
 		uint gx = std::max<uint>(TileX(tile), 1) - 1, gy = std::max<uint>(TileY(tile), 1) - 1;
 		for (TileIndex t : TileArea(TileXY(gx, gy), std::min<uint>(w + 3, Map::MaxX() - gx), std::min<uint>(h + 3, Map::MaxY() - gy))) {
@@ -3425,7 +3453,8 @@ static CommandCost RemoveModularAirportPiece(TileIndex tile, DoCommandFlags flag
 	Station *st = Station::GetByTile(tile);
 
 	if (_current_company != OWNER_WATER) {
-		CommandCost ret = CheckOwnership(st->owner);
+		/* At a municipal airport each airline may take down only its own pieces (hangars, taxiways to them). */
+		CommandCost ret = CheckOwnership(st->owner == OWNER_NONE ? GetTileOwner(tile) : st->owner);
 		if (ret.Failed()) return ret;
 	}
 
@@ -3458,7 +3487,7 @@ static CommandCost RemoveModularAirportPiece(TileIndex tile, DoCommandFlags flag
 			st->airport.modular = false;
 			st->facilities.Reset(StationFacility::Airport);
 			SetWindowClassesDirty(WindowClass::VehicleOrders);
-			Company::Get(st->owner)->infrastructure.airport--;
+			if (Company::IsValidID(st->owner)) Company::Get(st->owner)->infrastructure.airport--;
 		} else {
 			/* Shrink the airport area to the pieces that are left. */
 			TileArea old_area = st->airport;

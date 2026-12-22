@@ -241,16 +241,12 @@ struct BuildAirToolbarWindow : Window {
 					break;
 				}
 				DropDownList list;
-				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA, to_underlying(AirportTemplate::AtlantaStyle)));
-				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, to_underlying(AirportTemplate::AtlantaNoCrossings)));
-				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_LOS_ANGELES, to_underlying(AirportTemplate::LosAngelesStyle)));
-				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_MIDFIELD, to_underlying(AirportTemplate::Midfield)));
-				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_REGIONAL, to_underlying(AirportTemplate::Regional)));
-				/* The same airports turned a quarter, for runways the other way. */
-				for (AirportTemplate t : {AirportTemplate::AtlantaStyle, AirportTemplate::AtlantaNoCrossings, AirportTemplate::LosAngelesStyle, AirportTemplate::Midfield, AirportTemplate::Regional}) {
-					static const StringID names[] = {STR_AIRPORT_READY_ATLANTA, STR_AIRPORT_READY_REGIONAL, STR_AIRPORT_READY_LOS_ANGELES, STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, STR_AIRPORT_READY_MIDFIELD};
-					list.push_back(MakeDropDownListStringItem(GetString(STR_AIRPORT_READY_TURNED, names[to_underlying(t)]), to_underlying(t) | AIRPORT_TEMPLATE_TRANSPOSED));
-				}
+				/* Each ready-made airport as designed, then turned a quarter and mirrored, for runways and terminals the other way. */
+				static const StringID names[] = {STR_AIRPORT_READY_ATLANTA, STR_AIRPORT_READY_REGIONAL, STR_AIRPORT_READY_LOS_ANGELES, STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, STR_AIRPORT_READY_MIDFIELD, STR_AIRPORT_READY_MEMPHIS, STR_AIRPORT_READY_LOUISVILLE, STR_AIRPORT_READY_INDIANAPOLIS, STR_AIRPORT_READY_CHICAGO, STR_AIRPORT_READY_DALLAS_FORT_WORTH, STR_AIRPORT_READY_DENVER, STR_AIRPORT_READY_NEW_YORK_JFK, STR_AIRPORT_READY_SAN_FRANCISCO, STR_AIRPORT_READY_SEATTLE, STR_AIRPORT_READY_LAS_VEGAS, STR_AIRPORT_READY_ORLANDO, STR_AIRPORT_READY_CHARLOTTE};
+				static const AirportTemplate order[] = {AirportTemplate::AtlantaStyle, AirportTemplate::AtlantaNoCrossings, AirportTemplate::LosAngelesStyle, AirportTemplate::Midfield, AirportTemplate::Regional, AirportTemplate::Memphis, AirportTemplate::Louisville, AirportTemplate::Indianapolis, AirportTemplate::Chicago, AirportTemplate::DallasFortWorth, AirportTemplate::Denver, AirportTemplate::NewYorkJfk, AirportTemplate::SanFrancisco, AirportTemplate::Seattle, AirportTemplate::LasVegas, AirportTemplate::Orlando, AirportTemplate::Charlotte};
+				for (AirportTemplate t : order) list.push_back(MakeDropDownListStringItem(names[to_underlying(t)], to_underlying(t)));
+				for (AirportTemplate t : order) list.push_back(MakeDropDownListStringItem(GetString(STR_AIRPORT_READY_TURNED, names[to_underlying(t)]), to_underlying(t) | AIRPORT_TEMPLATE_TRANSPOSED));
+				for (AirportTemplate t : order) list.push_back(MakeDropDownListStringItem(GetString(STR_AIRPORT_READY_MIRRORED, names[to_underlying(t)]), to_underlying(t) | AIRPORT_TEMPLATE_MIRRORED));
 				ShowDropDownList(this, std::move(list), -1, WID_AT_READY);
 				break;
 			}
@@ -297,7 +293,7 @@ struct BuildAirToolbarWindow : Window {
 		if (HandlePlacePushButton(this, WID_AT_READY, SPR_CURSOR_AIRPORT, HT_RECT)) {
 			this->last_user_action = WID_AT_READY;
 			uint w, h;
-			GetAirportTemplate(static_cast<AirportTemplate>(index & ~AIRPORT_TEMPLATE_TRANSPOSED), w, h);
+			GetAirportTemplate(static_cast<AirportTemplate>(index & ~(AIRPORT_TEMPLATE_TRANSPOSED | AIRPORT_TEMPLATE_MIRRORED)), w, h);
 			if ((index & AIRPORT_TEMPLATE_TRANSPOSED) != 0) std::swap(w, h);
 			SetTileSelectSize(w, h);
 		}

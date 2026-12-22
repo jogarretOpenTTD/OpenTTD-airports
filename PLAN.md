@@ -230,3 +230,18 @@
   overseas British Airways, Lufthansa (Europe), Japan Airlines, Korean Air (Asia), Emirates (Middle East), LATAM
   (South America) - from big airports in the corners: London Heathrow, Tokyo Haneda, Dubai, Sao Paulo. Each airline
   takes over the airport's maintenance base at its main hubs and has two hangars at its other hubs.
+
+## v28 — longer landings, Atlanta's maintenance apron by the hangar's west end, FedEx in one place
+
+- Landing roll: about a fifth of the runway for small jets, over a third for heavies (never less than twice the
+  runway the aircraft needs), instead of braking for the first exit. Costs arrival rate: Delta demo ~45-55 circling at
+  busy times (was ~16). Tried: a third to a half of the runway (worse), letting the next arrival start final when the
+  one ahead had rolled 8 tiles (go-arounds and close pairs).
+- Runway exits never onto a one-way lane running alongside the runway.
+- Atlanta: maintenance apron (9 ramps) west of the hangar where cargo stands were; a one-way lane east along the
+  north runway from the link at x 35 to the hangar doors, so aircraft park, then come round and roll in. The old
+  ramps at the east end are gone. Service ramps within 14 tiles of a hangar (was 8), chosen by distance to it.
+- Holding ramps draw as parking boxes: no lines between ramps or from lanes into them.
+- Freighters of a group go towards the nearest stand their airline already uses at the airport, wherever it is.
+- Fire trucks follow an aircraft at a steady distance (speed eases with the gap) instead of stopping at every tile.
+- Delta demo (local tools): no rail line; delivered about 200 days in.

@@ -2154,7 +2154,7 @@ static constexpr uint8_t MODULAR_HOLD_SERVICE_DONE = 7;
 static constexpr uint8_t MODULAR_HOLD_IN_HEAVY_CHECK = 8; ///< Inside the hangar for a heavy check.
 static constexpr uint MODULAR_SERVICE_PAD_DAYS = 12; ///< Least days parked by the hangar before a heavy check.
 static constexpr uint MODULAR_HEAVY_CHECK_DAYS = 5; ///< Days inside the hangar for a heavy check.
-static constexpr uint MODULAR_SERVICE_PAD_RANGE = 8; ///< A holding ramp this close to a hangar (tiles) is a waiting area for it.
+static constexpr uint MODULAR_SERVICE_PAD_RANGE = 14; ///< A holding ramp this close to a hangar (tiles) is a waiting area for it.
 static constexpr uint MODULAR_HOLD_FOR_INBOUND = 0; ///< Non-zero: departures also give up their gates for aircraft still in the air (more taxiing, tested worse).
 static constexpr uint8_t MODULAR_HEAVY_CHECK_EVERY = 5; ///< After this many services at the gate, an aircraft goes to a hangar for a heavy check. ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
@@ -2401,10 +2401,12 @@ static uint GetModularTakeoffRoll(const Aircraft *v, uint len)
  */
 static uint GetModularLandingRoll(const Aircraft *v, uint len)
 {
-	/* Pilots brake to make the first usable exit: a bit more than the runway the aircraft needs, a little
-	 * more for heavy ones, whatever the runway's length. */
+	/* Like a real landing: about a fifth of the runway for a small jet, over a third for a heavy one, and
+	 * never less than twice what the aircraft needs. Braking to make the very first exit looked like a
+	 * carrier landing. */
 	uint need = GetModularRunwayNeed(v);
-	uint roll = need + need * GetModularHeaviness(v) / 1024;
+	uint frac = 56 + GetModularHeaviness(v) * 40 / 256; // 22% .. 37%, in 1/256ths.
+	uint roll = std::max(need * 2, len * frac / 256);
 	return std::min(roll, len - 1);
 }
 
@@ -4065,6 +4067,8 @@ static TileIndex ChooseModularRunwayExit(const Aircraft *v, const Station *st, c
 			TileIndex n = TileAddByDiagDir(t, side);
 			if (!IsModularAirportTileOf(n, st->index) || GetAirportPiece(n) == AirportPiece::Runway || !IsTaxiablePiece(GetAirportPiece(n)) || IsModularTileTaken(st, n, v)) continue;
 			if (!CanModularTaxiBetween(st, t, n)) continue; // Not against a one-way taxiway.
+			/* Nor onto a one-way lane running alongside the runway (a service lane), only onto a link off it. */
+			if (IsOneWayTaxiway(n) && DiagDirToAxis(GetOneWayDirection(n)) == rwy.axis) continue;
 			return t;
 		}
 	}
@@ -4145,13 +4149,22 @@ static uint GetModularGatePreference(const Aircraft *v, TileIndex t)
 		/* Freighters park beside their own airline's: the same group (FedEx with FedEx, UPS with UPS), and away from
 		 * another airline's line of stands. Ungrouped freighters go wherever there is room. */
 		if (v->group_id == DEFAULT_GROUP) return static_cast<uint>(std::max<int>(0, 80 + pull));
+		/* Towards the nearest stand the airline already uses at this airport, wherever it is, so its aircraft keep
+		 * to one cargo area instead of filling whichever is nearest the runway they landed on. */
+		uint nearest_own = UINT_MAX;
 		for (const Aircraft *a : Aircraft::Iterate()) {
 			if (a == v || !a->IsNormalAircraft() || !IsModularFreighter(a) || a->group_id == DEFAULT_GROUP) continue;
 			TileIndex at = a->modular_phase == to_underlying(ModularPhase::AtGate) ? TileVirtXY(a->x_pos, a->y_pos) : a->modular_target;
-			if (!IsValidTile(at) || at == t || DistanceManhattan(at, t) > 3) continue;
-			if (!IsModularAirportTile(at) || GetStationIndex(at) != GetStationIndex(t)) continue;
-			pull += (a->group_id == v->group_id) ? -10 : 20;
+			if (!IsValidTile(at) || at == t) continue;
+			if (!IsModularAirportTile(at) || GetStationIndex(at) != GetStationIndex(t) || GetAirportPiece(at) != AirportPiece::Gate) continue;
+			uint d = DistanceManhattan(at, t);
+			if (a->group_id == v->group_id) {
+				nearest_own = std::min(nearest_own, d);
+			} else if (d <= 3) {
+				pull += 20;
+			}
 		}
+		if (nearest_own != UINT_MAX) pull += static_cast<int>(std::min<uint>(nearest_own, 40)) * 3 - 30;
 		return static_cast<uint>(std::max<int>(0, 80 + pull));
 	}
 	for (DiagDirection d : EnumRange(DiagDirection::End)) {
@@ -4665,9 +4678,21 @@ static void ReplanModularFireTruck(ModularFireTruck &truck, const Station *st, T
  * @param stop_short Stop at a tile centre while this many tiles or fewer of the route are left (to keep back).
  * @return \c true when it has reached the end of its route.
  */
-static bool MoveModularFireTruck(ModularFireTruck &truck, int speed, size_t stop_short = 0)
+static bool MoveModularFireTruck(ModularFireTruck &truck, int speed, size_t stop_short = 0, int keep_back = -1)
 {
 	int ox = truck.x, oy = truck.y;
+	if (keep_back >= 0 && truck.next < truck.route.size()) {
+		/* Following: keep about keep_back pixels behind the end of the route (the aircraft), easing off as the gap
+		 * closes and catching up when it opens, so the trucks roll along instead of stopping at every tile. */
+		TileIndex g = truck.route[truck.next];
+		const int ts = static_cast<int>(TILE_SIZE);
+		int gap = std::abs(truck.x - (static_cast<int>(TileX(g)) * ts + ts / 2)) +
+				std::abs(truck.y - (static_cast<int>(TileY(g)) * ts + ts / 2)) +
+				static_cast<int>(truck.route.size() - truck.next - 1) * ts;
+		int spare = gap - keep_back;
+		speed = spare <= 0 ? 0 : (spare > ts ? 2 : 1);
+		stop_short = 0;
+	}
 	for (int step = 0; step < speed; step++) {
 		if (truck.next >= truck.route.size()) break;
 		bool centred = truck.x % TILE_SIZE == TILE_SIZE / 2 && truck.y % TILE_SIZE == TILE_SIZE / 2;
@@ -4733,7 +4758,7 @@ static void UpdateModularEmergencies(Station *st)
 				ReplanModularFireTruck(truck, st, at);
 			}
 		}
-		bool arrived = following ? MoveModularFireTruck(truck, 1, 2 + truck.slot) : MoveModularFireTruck(truck, MODULAR_FIRE_TRUCK_SPEED);
+		bool arrived = following ? MoveModularFireTruck(truck, 1, 0, (2 + truck.slot) * static_cast<int>(TILE_SIZE)) : MoveModularFireTruck(truck, MODULAR_FIRE_TRUCK_SPEED);
 		switch (truck.state) {
 			case ModularFireTruck::State::Out:
 				if (arrived) truck.state = ModularFireTruck::State::Waiting;
@@ -4923,7 +4948,7 @@ static TileIndex ChooseModularHoldingPad(const Aircraft *v, const Station *st)
 static TileIndex ChooseModularServicePad(const Aircraft *v, const Station *st, TileIndex hangar)
 {
 	TileIndex best = INVALID_TILE;
-	uint best_dist = MODULAR_SERVICE_PAD_RANGE + 1;
+	uint best_dist = UINT_MAX - 1;
 	for (TileIndex t : st->airport) {
 		if (!IsModularAirportTileOf(t, st->index) || !IsHoldingPad(t)) continue;
 		if (DistanceManhattan(t, hangar) > MODULAR_SERVICE_PAD_RANGE) continue;

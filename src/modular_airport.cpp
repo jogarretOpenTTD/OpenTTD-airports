@@ -245,14 +245,18 @@ void DrawModularAirportTile(TileInfo *ti)
 				AirportPiece p = GetAirportPiece(n);
 				if (!IsTaxiablePiece(p)) continue;
 				if (p == AirportPiece::Hangar && ReverseDiagDir(GetAirportPieceDirection(n)) != dir) continue;
-				/* Keep the markings calm on wide taxiway areas: no line between two taxiway tiles that both have
-				 * taxiway on either side of the line, so only lane centre lines and real junctions show. */
+				/* Keep the markings calm on wide aprons: no line between two taxiway tiles deep inside an area of
+				 * taxiway at least five tiles wide. Strips up to four lanes wide get a centre line on every lane, so the
+				 * lanes aircraft pass each other on show. */
 				if (p == AirportPiece::Taxiway) {
-					auto is_taxi = [sid](TileIndex t) { return IsModularAirportTileOf(t, sid) && GetAirportPiece(t) == AirportPiece::Taxiway; };
+					auto is_taxi = [sid](TileIndex t) { return IsValidTile(t) && IsModularAirportTileOf(t, sid) && GetAirportPiece(t) == AirportPiece::Taxiway; };
 					DiagDirection l = ChangeDiagDir(dir, DiagDirDiff::Left90);
 					DiagDirection r = ChangeDiagDir(dir, DiagDirDiff::Right90);
-					if (is_taxi(TileAddByDiagDir(tile, l)) && is_taxi(TileAddByDiagDir(tile, r)) &&
-							is_taxi(TileAddByDiagDir(n, l)) && is_taxi(TileAddByDiagDir(n, r))) continue;
+					auto wide = [&](TileIndex t) {
+						TileIndex a = TileAddByDiagDir(t, l), b = TileAddByDiagDir(t, r);
+						return is_taxi(a) && is_taxi(b) && is_taxi(TileAddByDiagDir(a, l)) && is_taxi(TileAddByDiagDir(b, r));
+					};
+					if (wide(tile) && wide(n)) continue;
 				}
 				if (p == AirportPiece::Runway) {
 					/* A taxiway running alongside a runway gets no markings towards it: only a taxiway that leads onto
@@ -396,12 +400,21 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			/* The south cargo complex, between the south pair and the fifth runway as at Atlanta: cargo buildings
 			 * with stands on both sides, joined to the taxiways either side at both ends; holding ramps at the
 			 * east end where freighters wait for a stand. */
-			ops.push_back({1, 24, 9, 27, TWY});
-			ops.push_back({49, 24, 58, 27, TWY});
+			/* Aprons at both ends: taxiways round the edge, and holding ramps in the middle, two rows reached from
+			 * the taxiways either side, where freighters wait for a stand and other aircraft for a gate or their
+			 * departure slot. */
+			for (uint8_t x1 : {1, 49}) {
+				uint8_t x2 = x1 == 1 ? 9 : 58;
+				uint8_t p1 = x1 == 1 ? 2 : 51, p2 = x1 == 1 ? 8 : 56;
+				ops.push_back({x1, 24, x2, 24, TWY});
+				ops.push_back({x1, 25, static_cast<uint8_t>(p1 - 1), 26, TWY});
+				ops.push_back({static_cast<uint8_t>(p2 + 1), 25, x2, 26, TWY});
+				ops.push_back({x1, 27, x2, 27, TWY});
+				ops.push_back({p1, 25, p2, 26, HOLDPAD});
+			}
 			ops.push_back({10, 24, 48, 24, CARGO_STAND});
 			ops.push_back({10, 25, 48, 26, CARGO_BLDG});
 			ops.push_back({10, 27, 48, 27, CARGO_STAND});
-			ops.push_back({51, 25, 56, 25, HOLDPAD});
 			row(28, TWY); plain_links(29);
 			row(30, RWY);
 			/* One-way end-around taxiways past the ends of the departure runways, like Atlanta's: aircraft that
@@ -465,7 +478,10 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			 * turn inside. Mixing the base into the
 			 * west end sent all its traffic down the arrivals' end-around. */
 			ops.push_back({46, 0, 57, 1, HGR});
-			ops.push_back({58, 1, 60, 1, HOLDPAD}); // Just before the hangar on the one-way taxiway: wait, then roll on in.
+			/* A parking apron just before the hangar on the one-way taxiway, where aircraft due a heavy check stand
+			 * for a few days before they roll on in. */
+			ops.push_back({58, 1, 61, 1, HOLDPAD});
+			ops.push_back({58, 0, 61, 0, HOLDPAD});
 			/* Holding ramps beside the cargo taxiway, just before the stands, where freighters wait for a stand. */
 			ops.push_back({26, 1, 30, 1, HOLDPAD});
 			break;

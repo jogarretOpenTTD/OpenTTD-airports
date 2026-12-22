@@ -2885,7 +2885,7 @@ CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex
 			ret = EnsureNoVehicleOnGround(t);
 			if (ret.Failed()) return ret;
 			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t)) && (kind != AirportPiece::Gate || GetGateType(t) == gate_type) && (kind != AirportPiece::Terminal || GetTerminalStyle(t) == style) &&
-					(kind != AirportPiece::Taxiway || ((IsOneWayTaxiway(t) ? GetOneWayDirection(t) == one_way_dir : !one_way) && IsDeicingPad(t) == deicing))) continue;
+					(kind != AirportPiece::Taxiway || ((IsOneWayTaxiway(t) ? GetOneWayDirection(t) == one_way_dir : !one_way) && IsDeicingPad(t) == deicing && IsHoldingPad(t) == holding))) continue;
 			if (kind == AirportPiece::Runway && GetAirportPiece(t) == AirportPiece::Runway) {
 				/* A runway across another runway: the tile becomes a crossing of both. */
 				to_cross.push_back(t);
@@ -4250,8 +4250,12 @@ static void DrawTile_Station(TileInfo *ti)
 							TileIndex n = TileAddByDiagDir(ti->tile, d);
 							if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && GetAirportPiece(n) == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::CargoBuilding) mask |= 1U << to_underlying(d);
 						}
+						/* A truck yard behind it only where a road comes up to that side; otherwise it is all warehouse. */
+						TileIndex behind = TileAddByDiagDir(ti->tile, ReverseDiagDir(front));
+						bool yard = IsValidTile(behind) && (IsTileType(behind, TileType::Road) || (IsTileType(behind, TileType::Station) && IsAnyRoadStop(behind)));
 						uint pattern = (TileX(ti->tile) * 7 + TileY(ti->tile) * 3) % 2;
-						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 16, PalSpriteID{(SPR_MODAIRPORT_CARGO_HUB + (to_underlying(front) * 16 + mask) * 2 + pattern) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+						SpriteID spr = yard ? SPR_MODAIRPORT_CARGO_HUB + (to_underlying(front) * 16 + mask) * 2 + pattern : SPR_MODAIRPORT_WAREHOUSE + to_underlying(front) * 16 + mask;
+						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 16, PalSpriteID{spr | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
 						seq = concourse_seq;
 						break;
 					}

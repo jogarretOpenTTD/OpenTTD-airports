@@ -398,7 +398,7 @@ extern Company *DoStartupNewCompany(bool is_ai, CompanyID company);
 /**
  * Debug: print a map of an area as letters, to check airport layouts.
  * Usage: 'dbg_airport_map <x1> <y1> <x2> <y2>'.
- * R runway, = taxiway (> < v ^ one way), G gate, c cargo stand, H hangar, T terminal, C concourse, t tower,
+ * R runway, = taxiway (> < v ^ one way, p holding ramp, d de-icing pad), G gate, c cargo stand, H hangar, T terminal, C concourse, t tower,
  * w warehouse, L landmark, o road, b bus stop, . other.
  */
 static bool ConDbgAirportMap(std::span<std::string_view> argv)
@@ -419,7 +419,7 @@ static bool ConDbgAirportMap(std::span<std::string_view> argv)
 			if (IsModularAirportTile(t)) {
 				switch (GetAirportPiece(t)) {
 					case AirportPiece::Runway: c = 'R'; break;
-					case AirportPiece::Taxiway: c = IsOneWayTaxiway(t) ? "<v>^"[to_underlying(GetOneWayDirection(t))] : '='; break;
+					case AirportPiece::Taxiway: c = IsOneWayTaxiway(t) ? "<v>^"[to_underlying(GetOneWayDirection(t))] : IsHoldingPad(t) ? 'p' : IsDeicingPad(t) ? 'd' : '='; break;
 					case AirportPiece::Gate: c = GetGateType(t) == GateType::Cargo ? 'c' : 'G'; break;
 					case AirportPiece::Hangar: c = 'H'; break;
 					case AirportPiece::Concourse: c = 'C'; break;

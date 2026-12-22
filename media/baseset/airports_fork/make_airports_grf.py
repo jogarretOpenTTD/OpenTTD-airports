@@ -897,7 +897,7 @@ sprites.append(fire_engine(False, True))
 # docks with roll-up doors facing the stands, a company coloured band and roof units; the landside strip behind it is
 # a paved truck yard with trailers backed up to the building, some with a big-rig cab hitched. Index:
 # 209 + (front DiagDirection * 16 + neighbour mask) * 2 + variant (two trailer patterns, by tile).
-def make_cargo_hub(mask, front, variant):
+def make_cargo_hub(mask, front, variant, with_yard=True):
     H = 18
     W2, H2 = 64, 32 + H + 1
     rgb = Image.new('RGB', (W2, H2), (0, 0, 0))
@@ -924,11 +924,13 @@ def make_cargo_hub(mask, front, variant):
     # Building footprint: the whole tile but the yard strip on the back side.
     u0 = 0 if has(0) else 0.5; v1 = 16 if has(1) else 15.5; u1 = 16 if has(2) else 15.5; v0 = 0 if has(3) else 0.5
     bu0, bv0, bu1, bv1 = u0, v0, u1, v1
-    if back == 0: bu0 = YARD_DEPTH
-    if back == 1: bv1 = 16 - YARD_DEPTH
-    if back == 2: bu1 = 16 - YARD_DEPTH
-    if back == 3: bv0 = YARD_DEPTH
+    if with_yard:
+        if back == 0: bu0 = YARD_DEPTH
+        if back == 1: bv1 = 16 - YARD_DEPTH
+        if back == 2: bu1 = 16 - YARD_DEPTH
+        if back == 3: bv0 = YARD_DEPTH
     def yard():
+        if not with_yard: return
         # The yard: paved strip with parking lines, then trailers in it, drawn first (the building is in front or behind).
         yu0, yv0, yu1, yv1 = {0: (0, v0, YARD_DEPTH, v1), 1: (u0, 16 - YARD_DEPTH, u1, 16), 2: (16 - YARD_DEPTH, v0, 16, v1), 3: (u0, 0, u1, YARD_DEPTH)}[back]
         poly([P(yu0, yv0, 0), P(yu1, yv0, 0), P(yu1, yv1, 0), P(yu0, yv1, 0)], YARD)
@@ -974,8 +976,8 @@ def make_cargo_hub(mask, front, variant):
     def walls(u0, v0, u1, v1):
         faces = []
         # The SW face (u = u1) shows unless joined to a neighbour there or the yard is behind it on that side.
-        if not has(2) or back == 2: faces.append(('SW', (u1, v0), (u1, v1), 0.84))
-        if not has(1) or back == 1: faces.append(('SE', (u1, v1), (u0, v1), 1.0))
+        if not has(2) or (with_yard and back == 2): faces.append(('SW', (u1, v0), (u1, v1), 0.84))
+        if not has(1) or (with_yard and back == 1): faces.append(('SE', (u1, v1), (u0, v1), 1.0))
         for face, p, q, light in faces:
             poly([P(*p, 0), P(*q, 0), P(*q, wh), P(*p, wh)], shade(WALL, light))
             for k in range(1, 16):
@@ -984,7 +986,7 @@ def make_cargo_hub(mask, front, variant):
                 ln(P(*m, 0), P(*m, wh - 3), shade(RIB, light))
             poly([P(*p, wh - 3), P(*q, wh - 3), P(*q, wh), P(*p, wh)], (1, 1, 1))
             is_front = (face == 'SW' and front == 2) or (face == 'SE' and front == 1)
-            is_back = (face == 'SW' and back == 2) or (face == 'SE' and back == 1)
+            is_back = with_yard and ((face == 'SW' and back == 2) or (face == 'SE' and back == 1))
             if is_front or is_back:
                 # Loading dock with roll-up doors: the airside towards the stands, the landside for the trucks.
                 poly([P(*p, 0), P(*q, 0), P(*q, 2.5), P(*p, 2.5)], shade(DOCK, light))
@@ -1034,7 +1036,12 @@ sprites.append((W, H, XO, YO, bytes(b)))
 # 338-341 jet bridge docked at a narrowbody's door (shorter reach than the old full dock), NE, SE, SW, NW.
 for k, idx in enumerate([30, 31, 32, 33]):
     sprites.append(cut_jetway(aao[idx], JET_VECS[k], 0.45))
-assert len(sprites) == 342, len(sprites)
+# 342-405 cargo hub without a truck yard: the whole tile is warehouse, for buildings with no road behind them.
+# 342 + front DiagDirection * 16 + neighbour mask.
+for front in range(4):
+    for mask in range(16):
+        sprites.append(make_cargo_hub(mask, front, 0, with_yard=False))
+assert len(sprites) == 406, len(sprites)
 
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""

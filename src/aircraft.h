@@ -117,7 +117,7 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	TileIndex modular_door_tile = INVALID_TILE; ///< NOSAVE: Hangar door the aircraft is passing through, so it is redrawn open and then closed.
 	uint8_t modular_line_checks = 0; ///< NOSAVE: Services at the gate since the last heavy check in a hangar.
 	TileIndex modular_hold_pad = INVALID_TILE; ///< NOSAVE: Holding ramp the departure waits on, out of the way, when its gate was needed.
-	uint8_t modular_hold_state = 0; ///< NOSAVE: 0 not holding; departures 1 heading for the holding ramp, 2 waiting on it; arrivals 3, 4 the same; into a hangar 5 heading for a ramp next to it, 6 waiting there, 7 done waiting.
+	uint8_t modular_hold_state = 0; ///< NOSAVE: 0 not holding; departures 1 heading for the holding ramp, 2 waiting on it; arrivals 3, 4 the same; into a hangar 5 heading for a ramp next to it, 6 waiting there, 7 done waiting, 8 inside for a heavy check.
 	TileIndex modular_deice_pad = INVALID_TILE; ///< NOSAVE: De-icing pad the aircraft is heading for or standing on.
 	uint16_t modular_deice_ticks = 0; ///< NOSAVE: Ticks left being sprayed on the pad.
 	uint8_t modular_deice_state = 0; ///< NOSAVE: 0 not decided, 1 heading for a pad, 2 being sprayed, 3 done or not needed.

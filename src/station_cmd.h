@@ -14,6 +14,7 @@
 #include "rail_type.h"
 #include "road_type.h"
 #include "station_type.h"
+#include "group_type.h"
 #include "newgrf_roadstop.h"
 #include "newgrf_station.h"
 #include "tilearea_airport.h"
@@ -27,6 +28,13 @@ extern Town *AirportGetNearestTown(const AirportSpec *as, Direction rotation, Ti
 extern uint8_t GetAirportNoiseLevelForDistance(const AirportSpec *as, uint distance);
 
 CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airport_type, uint8_t layout, StationID station_to_join, bool allow_adjacent);
+CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile);
+CommandCost CmdToggleAirportHub(DoCommandFlags flags, TileIndex tile);
+CommandCost CmdSetRunwayRole(DoCommandFlags flags, TileIndex tile);
+CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex area_start, GroupID group);
+bool MakeModularAirportMunicipal(Station *st);
+CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_t template_id);
+CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex area_start, uint8_t piece, StationID station_to_join, bool adjacent);
 CommandCost CmdBuildDock(DoCommandFlags flags, TileIndex tile, StationID station_to_join, bool adjacent);
 CommandCost CmdBuildRailStation(DoCommandFlags flags, TileIndex tile_org, RailType rt, Axis axis, uint8_t numtracks, uint8_t plat_len, StationClassID spec_class, uint16_t spec_index, StationID station_to_join, bool adjacent);
 CommandCost CmdRemoveFromRailStation(DoCommandFlags flags, TileIndex start, TileIndex end, bool keep_rail);
@@ -37,6 +45,15 @@ std::tuple<CommandCost, StationID> CmdMoveStationName(DoCommandFlags flags, Stat
 CommandCost CmdOpenCloseAirport(DoCommandFlags flags, StationID station_id);
 
 DEF_CMD_TRAIT(Commands::BuildAirport, CmdBuildAirport, CommandFlags({CommandFlag::Auto, CommandFlag::NoWater}), CommandType::LandscapeConstruction)
+DEF_CMD_TRAIT(Commands::ToggleAirportFence, CmdToggleAirportFence, {}, CommandType::LandscapeConstruction)
+DEF_CMD_TRAIT(Commands::ToggleAirportHub, CmdToggleAirportHub, {}, CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::SetRunwayRole, CmdSetRunwayRole, {}, CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::SetAirlineArea, CmdSetAirlineArea, {}, CommandType::OtherManagement)
+DEF_CMD_TRAIT(Commands::BuildAirportTemplate, CmdBuildAirportTemplate, CommandFlags({CommandFlag::NoTest}), CommandType::LandscapeConstruction)
+
+void CcToggleAirportHub(Commands cmd, const CommandCost &result, TileIndex tile);
+void CcSetRunwayRole(Commands cmd, const CommandCost &result, TileIndex tile);
+DEF_CMD_TRAIT(Commands::BuildAirportPiece, CmdBuildAirportPiece, CommandFlags({CommandFlag::Auto, CommandFlag::NoWater}), CommandType::LandscapeConstruction)
 DEF_CMD_TRAIT(Commands::BuildDock, CmdBuildDock, CommandFlag::Auto, CommandType::LandscapeConstruction)
 DEF_CMD_TRAIT(Commands::BuildRailStation, CmdBuildRailStation, CommandFlags({CommandFlag::Auto, CommandFlag::NoWater}), CommandType::LandscapeConstruction)
 DEF_CMD_TRAIT(Commands::RemoveFromRailStation, CmdRemoveFromRailStation, {}, CommandType::LandscapeConstruction)

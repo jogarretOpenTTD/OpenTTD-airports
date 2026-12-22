@@ -10,6 +10,9 @@
 #include "stdafx.h"
 #include "core/string_consumer.hpp"
 #include "console_internal.h"
+#include "cargotype.h"
+#include "modular_airport.h"
+#include "station_map.h"
 #include "debug.h"
 #include "engine_func.h"
 #include "landscape.h"
@@ -39,6 +42,19 @@
 #include "newgrf.h"
 #include "newgrf_profiling.h"
 #include "console_func.h"
+#include "town.h"
+#include "rail_cmd.h"
+#include "signal_func.h"
+#include "bridge.h"
+#include "tunnelbridge_cmd.h"
+#include "water_map.h"
+#include "road.h"
+#include "train_cmd.h"
+#include "landscape_cmd.h"
+#include "rail.h"
+#include "train.h"
+#include "depot_map.h"
+#include "cargo_type.h"
 #include "engine_base.h"
 #include "road.h"
 #include "rail.h"
@@ -46,6 +62,14 @@
 #include "3rdparty/fmt/chrono.h"
 #include "company_cmd.h"
 #include "misc_cmd.h"
+#include "station_cmd.h"
+#include "airport.h"
+#include "station_base.h"
+#include "vehicle_cmd.h"
+#include "order_cmd.h"
+#include "core/backup_type.hpp"
+#include "terraform_cmd.h"
+#include "landscape_cmd.h"
 
 #if defined(WITH_ZLIB)
 #include "network/network_content.h"
@@ -363,6 +387,449 @@ static bool ConZoomToLevel(std::span<std::string_view> argv)
  * Scroll to a tile on the map.
  * @copydoc IConsoleCmdProc
  */
+extern Company *DoStartupNewCompany(bool is_ai, CompanyID company);
+
+/**
+ * Airports fork debugging aid: level an area and build modular airport pieces on it.
+ * Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' with piece 0 = demolish, 1 = runway, 2 = taxiway, 3 = gate.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+/**
+ * Debug: print a map of an area as letters, to check airport layouts.
+ * Usage: 'dbg_airport_map <x1> <y1> <x2> <y2>'.
+ * R runway, = taxiway (> < v ^ one way), G gate, c cargo stand, H hangar, T terminal, C concourse, t tower,
+ * w warehouse, L landmark, o road, b bus stop, . other.
+ */
+static bool ConDbgAirportMap(std::span<std::string_view> argv)
+{
+	if (argv.size() != 5) {
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_map <x1> <y1> <x2> <y2>'.");
+		return true;
+	}
+	uint x1 = ParseInteger(argv[1], 0).value_or(0), y1 = ParseInteger(argv[2], 0).value_or(0);
+	uint x2 = ParseInteger(argv[3], 0).value_or(0), y2 = ParseInteger(argv[4], 0).value_or(0);
+	for (uint y = y1; y <= y2; y++) {
+		std::string row = fmt::format("{:3} ", y);
+		for (uint x = x1; x <= x2; x++) {
+			TileIndex t = TileXY(x, y);
+			char c = '.';
+			if (IsTileType(t, TileType::Road)) c = 'o';
+			if (IsAnyRoadStopTile(t)) c = 'b';
+			if (IsModularAirportTile(t)) {
+				switch (GetAirportPiece(t)) {
+					case AirportPiece::Runway: c = 'R'; break;
+					case AirportPiece::Taxiway: c = IsOneWayTaxiway(t) ? "<v>^"[to_underlying(GetOneWayDirection(t))] : '='; break;
+					case AirportPiece::Gate: c = GetGateType(t) == GateType::Cargo ? 'c' : 'G'; break;
+					case AirportPiece::Hangar: c = 'H'; break;
+					case AirportPiece::Concourse: c = 'C'; break;
+					case AirportPiece::Terminal:
+						switch (GetTerminalStyle(t)) {
+							case TerminalStyle::Tower: c = 't'; break;
+							case TerminalStyle::CargoBuilding: c = 'w'; break;
+							case TerminalStyle::Landmark: c = 'L'; break;
+							default: c = 'T'; break;
+						}
+						break;
+					default: c = '?'; break;
+				}
+			}
+			row += c;
+		}
+		IConsolePrint(CC_DEFAULT, row);
+		Debug(Facility::Misc, Severity::Error, "[map] {}", row);
+	}
+	return true;
+}
+
+std::vector<TileIndex> DebugModularRoute(TileIndex from, TileIndex goal);
+
+/**
+ * Debug: print the taxi route between two tiles of a player-built airport.
+ * Usage: 'dbg_airport_route <x1> <y1> <x2> <y2>'.
+ */
+static bool ConDbgAirportRoute(std::span<std::string_view> argv)
+{
+	if (argv.size() != 5) {
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_route <x1> <y1> <x2> <y2>'.");
+		return true;
+	}
+	TileIndex a = TileXY(ParseInteger(argv[1], 0).value_or(0), ParseInteger(argv[2], 0).value_or(0));
+	TileIndex b = TileXY(ParseInteger(argv[3], 0).value_or(0), ParseInteger(argv[4], 0).value_or(0));
+	std::vector<TileIndex> route = DebugModularRoute(a, b);
+	std::string s = fmt::format("[route] {}x{} -> {}x{}: {} tiles:", TileX(a), TileY(a), TileX(b), TileY(b), route.size());
+	for (TileIndex t : route) s += fmt::format(" {}x{}", TileX(t), TileY(t));
+	Debug(Facility::Misc, Severity::Error, "{}", s);
+	return true;
+}
+
+static bool ConDbgAirportPiece(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: level an area and build player-built airport pieces on it.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_airport_piece <x1> <y1> <x2> <y2> <piece>' (0 = demolish, 1 = runway, 2 = taxiway, 3 = gate, 4 = hangar, 5 = terminal, 6 = concourse, 9 = level, 10 = toggle fence, 11 = cargo stand, 12 = toggle hub, 13 = one-way taxiway from x1,y1 to x2,y2, 20 = Atlanta-style hub, 21 = regional airport, 22 = Los Angeles-style airport, 23 = Atlanta-style hub without runway crossings, 24 = big-city airport; 30-34 = the same turned a quarter).");
+		return true;
+	}
+	if (argv.size() != 6) return false;
+
+	auto x1 = ParseInteger(argv[1], 0);
+	auto y1 = ParseInteger(argv[2], 0);
+	auto x2 = ParseInteger(argv[3], 0);
+	auto y2 = ParseInteger(argv[4], 0);
+	auto piece = ParseInteger(argv[5], 0);
+	if (!x1.has_value() || !y1.has_value() || !x2.has_value() || !y2.has_value() || !piece.has_value()) return false;
+	if (*x1 >= Map::SizeX() || *x2 >= Map::SizeX() || *y1 >= Map::SizeY() || *y2 >= Map::SizeY()) {
+		IConsolePrint(CC_ERROR, "Tile does not exist.");
+		return true;
+	}
+
+	TileIndex start = TileXY(*x1, *y1);
+	TileIndex end = TileXY(*x2, *y2);
+	CompanyID cid = _local_company;
+	if (!Company::IsValidID(cid)) {
+		for (const Company *c : Company::Iterate()) {
+			cid = c->index;
+			break;
+		}
+	}
+	if (!Company::IsValidID(cid)) {
+		/* Headless test runs may not have a company yet: make one. */
+		DoStartupNewCompany(false, CompanyID::Invalid());
+		for (const Company *c : Company::Iterate()) {
+			cid = c->index;
+			break;
+		}
+		if (!Company::IsValidID(cid)) {
+			IConsolePrint(CC_ERROR, "No company to build for.");
+			return true;
+		}
+		SetLocalCompany(cid);
+	}
+	Backup<CompanyID> cur_company(_current_company, cid);
+	CommandCost ret;
+	if (*piece == 0) {
+		/* Piece 0: demolish the area. */
+		ret = std::get<0>(Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false));
+	} else if (*piece == 10) {
+		/* Piece 10: toggle the perimeter fence of the airport at the start tile. */
+		ret = Command<Commands::ToggleAirportFence>::Do(DoCommandFlag::Execute, start);
+	} else if ((*piece >= 20 && *piece <= 24) || (*piece >= 30 && *piece <= 34)) {
+		/* Pieces 20, 21, 22: ready-made Atlanta-style hub, regional airport, Los Angeles-style airport, north corner at the start tile. */
+		ret = Command<Commands::BuildAirportTemplate>::Do(DoCommandFlag::Execute, start, static_cast<uint8_t>(*piece >= 30 ? (*piece - 30) | AIRPORT_TEMPLATE_TRANSPOSED : *piece - 20));
+	} else if (*piece == 12) {
+		/* Piece 12: make the airport at the start tile a hub, or not. */
+		ret = Command<Commands::ToggleAirportHub>::Do(DoCommandFlag::Execute, start);
+	} else if (*piece == 9) {
+		/* Piece 9: only clear and level the area. */
+		Command<Commands::ClearArea>::Do(DoCommandFlag::Execute, end, start, false);
+		ret = std::get<0>(Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level));
+	} else {
+		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, end, start, false, LevelMode::Level);
+		/* Piece 11: cargo stand (a gate with the cargo flag). */
+		/* Piece 13: one-way taxiway, driven from x1,y1 towards x2,y2. */
+		uint8_t p = (*piece == 11) ? (to_underlying(AirportPiece::Gate) | AIRPORT_PIECE_CARGO_FLAG) :
+				(*piece == 13) ? static_cast<uint8_t>(to_underlying(AirportPiece::Taxiway) | (to_underlying(AIRPORT_PIECE_ONE_WAY_STYLE) << AIRPORT_PIECE_STYLE_SHIFT)) : static_cast<uint8_t>(*piece);
+		ret = Command<Commands::BuildAirportPiece>::Do(DoCommandFlag::Execute, end, start, p, StationID::Invalid(), false);
+	}
+	cur_company.Restore();
+	if (ret.Succeeded()) {
+		IConsolePrint(CC_DEFAULT, "Built.");
+	} else {
+		IConsolePrint(CC_ERROR, "Failed: {}", ret.GetErrorMessage() == INVALID_STRING_ID ? std::string{"invalid command"} : GetString(ret.GetErrorMessage()));
+	}
+	return true;
+}
+
+/**
+ * Airports fork debugging aid: build a classic airport, buy aircraft there and send them
+ * between it and a player-built airport.
+ * Usage: 'dbg_air_test <x> <y> <modular_x> <modular_y> <count>'.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+static bool ConDbgAirTest(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: build a classic airport at x,y, buy <count> planes and send them to the player-built airport at modular_x,modular_y and back.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_air_test <x> <y> <modular_x> <modular_y> <count> [cargo label, e.g. MAIL or GOOD]'.");
+		return true;
+	}
+	if (argv.size() != 6 && argv.size() != 7) return false;
+	CargoType refit_cargo = INVALID_CARGO;
+	if (argv.size() == 7) {
+		if (argv[6].size() != 4) return false;
+		const uint8_t raw[4] = {static_cast<uint8_t>(argv[6][0]), static_cast<uint8_t>(argv[6][1]), static_cast<uint8_t>(argv[6][2]), static_cast<uint8_t>(argv[6][3])};
+		refit_cargo = GetCargoTypeByLabel(CargoLabel{raw});
+		if (!IsValidCargoType(refit_cargo)) {
+			IConsolePrint(CC_ERROR, "Unknown cargo label.");
+			return true;
+		}
+	}
+	auto x = ParseInteger(argv[1], 0);
+	auto y = ParseInteger(argv[2], 0);
+	auto mx = ParseInteger(argv[3], 0);
+	auto my = ParseInteger(argv[4], 0);
+	auto count = ParseInteger(argv[5], 0);
+	if (!x.has_value() || !y.has_value() || !mx.has_value() || !my.has_value() || !count.has_value()) return false;
+
+	TileIndex modular_tile = TileXY(*mx, *my);
+	if (!IsTileType(modular_tile, TileType::Station) || !Station::GetByTile(modular_tile)->airport.modular) {
+		IConsolePrint(CC_ERROR, "No player-built airport at that tile.");
+		return true;
+	}
+	StationID modular_st = GetStationIndex(modular_tile);
+
+	Backup<CompanyID> cur_company(_current_company, Station::Get(modular_st)->owner);
+	TileIndex tile = TileXY(*x, *y);
+	Station *classic;
+	if (IsTileType(tile, TileType::Station) && Station::GetByTile(tile)->airport.HasHangar()) {
+		/* Use an existing airport (e.g. another player-built one with a hangar). */
+		classic = Station::GetByTile(tile);
+	} else {
+		Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, TileAddXY(tile, 5, 5), tile, false, LevelMode::Level);
+		CommandCost ret = Command<Commands::BuildAirport>::Do(DoCommandFlag::Execute, tile, AT_LARGE, 0, StationID::Invalid(), false);
+		if (ret.Failed()) {
+			cur_company.Restore();
+			IConsolePrint(CC_ERROR, "Classic airport failed: {}", GetString(ret.GetErrorMessage()));
+			return true;
+		}
+		classic = Station::GetByTile(tile);
+	}
+	TileIndex hangar = classic->airport.GetHangarTile(0);
+
+	/* Use every buildable plane type in turn, for a mix of small and large aircraft. */
+	std::vector<EngineID> planes;
+	for (const Engine *e : Engine::IterateType(VehicleType::Aircraft)) {
+		if (!IsEngineBuildable(e->index, VehicleType::Aircraft, _current_company)) continue;
+		if (!(e->VehInfo<AircraftVehicleInfo>().subtype & AIR_CTOL)) continue;
+		if (e->GetDisplayMaxSpeed() > 1200) continue; // No supersonic aircraft: they don't fit a hub's rhythm.
+		if (IsValidCargoType(refit_cargo) && !e->info.refit_mask.Test(refit_cargo)) continue;
+		planes.push_back(e->index);
+	}
+	EngineID best = planes.empty() ? EngineID::Invalid() : planes[0];
+	uint best_speed = 0;
+	if (best == EngineID::Invalid()) {
+		cur_company.Restore();
+		IConsolePrint(CC_ERROR, "No plane available.");
+		return true;
+	}
+
+	for (uint i = 0; i < *count; i++) {
+		best = planes[i % planes.size()];
+		best_speed = Engine::Get(best)->GetDisplayMaxSpeed();
+		auto [r, veh, refit_capacity, refit_mail, cargo_capacities] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, hangar, best, true, INVALID_CARGO, ClientID::Invalid);
+		if (r.Failed()) {
+			IConsolePrint(CC_ERROR, "Buying failed: {}", GetString(r.GetErrorMessage()));
+			break;
+		}
+		if (IsValidCargoType(refit_cargo)) {
+			auto refit_ret = Command<Commands::RefitVehicle>::Do(DoCommandFlag::Execute, veh, refit_cargo, 0, false, false, 0);
+			const CommandCost &rr = ExtractCommandCost(refit_ret);
+			if (rr.Failed()) IConsolePrint(CC_ERROR, "Refit failed: {}", GetString(rr.GetErrorMessage()));
+		}
+		Order to_modular;
+		to_modular.MakeGoToStation(modular_st);
+		to_modular.SetNonStopType({});
+		to_modular.SetStopLocation(OrderStopLocation::FarEnd);
+		CommandCost oret = Command<Commands::InsertOrder>::Do(DoCommandFlag::Execute, veh, 0, to_modular);
+		if (oret.Failed()) IConsolePrint(CC_ERROR, "Order to player-built airport failed.");
+		Order to_classic;
+		to_classic.MakeGoToStation(classic->index);
+		to_classic.SetNonStopType({});
+		to_classic.SetStopLocation(OrderStopLocation::FarEnd);
+		oret = Command<Commands::InsertOrder>::Do(DoCommandFlag::Execute, veh, 1, to_classic);
+		if (oret.Failed()) IConsolePrint(CC_ERROR, "Order to classic airport failed.");
+		Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, veh, false);
+		IConsolePrint(CC_DEFAULT, "Bought plane {} (max speed {} km/h).", veh, best_speed);
+	}
+	cur_company.Restore();
+	return true;
+}
+
+/**
+ * Airports fork debugging aid: list the towns with their tiles and population.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+
+
+static bool ConDbgTowns(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: list the towns with their centre tile and population.");
+		return true;
+	}
+	for (const Town *t : Town::Iterate()) {
+		IConsolePrint(CC_DEFAULT, "town {} at {}x{} population {} name {}", t->index, TileX(t->xy), TileY(t->xy), t->cache.population, GetString(STR_TOWN_NAME, t->index));
+	}
+	IConsolePrint(CC_DEFAULT, "map {}x{}", Map::SizeX(), Map::SizeY());
+	return true;
+}
+
+/**
+ * Airports fork debugging aid: build a straight railway with a station at each end, a depot, and one
+ * passenger train shuttling between them. A station next to an airport joins it, so passengers change
+ * between plane and train.
+ * Usage: 'dbg_rail_link <x1> <y1> <x2> <y2> [platform length]', on one row or column.
+ * @param argv Arguments.
+ * @return Whether the arguments were understood.
+ */
+static bool ConDbgRailLink(std::span<std::string_view> argv)
+{
+	if (argv.empty()) {
+		IConsolePrint(CC_HELP, "Debug: build a straight railway from x1,y1 to x2,y2 with a station at each end and a passenger train.");
+		IConsolePrint(CC_HELP, "Usage: 'dbg_rail_link <x1> <y1> <x2> <y2> [platform length]' (same row or same column).");
+		return true;
+	}
+	if (argv.size() != 5 && argv.size() != 6) return false;
+	auto x1 = ParseInteger(argv[1], 0), y1 = ParseInteger(argv[2], 0), x2 = ParseInteger(argv[3], 0), y2 = ParseInteger(argv[4], 0);
+	if (!x1.has_value() || !y1.has_value() || !x2.has_value() || !y2.has_value()) return false;
+	uint plat = 5;
+	if (argv.size() == 6) {
+		auto p = ParseInteger(argv[5], 0);
+		if (!p.has_value() || *p < 2 || *p > 10) return false;
+		plat = *p;
+	}
+	if (*x1 != *x2 && *y1 != *y2) {
+		IConsolePrint(CC_ERROR, "The two ends must be on the same row or column.");
+		return true;
+	}
+	Axis axis = (*y1 == *y2) ? Axis::X : Axis::Y;
+	TileIndex a = TileXY(*x1, *y1), b = TileXY(*x2, *y2);
+	if (a > b) std::swap(a, b);
+	uint len = DistanceManhattan(a, b) + 1;
+	if (len < plat * 2 + 2) {
+		IConsolePrint(CC_ERROR, "Too short for two stations.");
+		return true;
+	}
+	TileIndexDiff step = (axis == Axis::X) ? TileDiffXY(1, 0) : TileDiffXY(0, 1);
+
+	Backup<CompanyID> cur_company(_current_company, CompanyID::Begin());
+	RailType rt = RAILTYPE_RAIL;
+	auto fail = [&](std::string_view what, const CommandCost &ret) {
+		IConsolePrint(CC_ERROR, "{} failed: {}", what, ret.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(ret.GetErrorMessage()));
+	};
+
+	/* Clear and level a strip, then lay the line. */
+	for (uint i = 0; i < len; i++) {
+		TileIndex t = a + step * i;
+		if (IsTileType(t, TileType::Clear) || IsTileType(t, TileType::Trees)) continue;
+		if (IsTileType(t, TileType::House)) Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, t);
+	}
+	TileIndex depot = a;
+	TileIndex st1 = a + step;
+	TileIndex st2 = b - step * (plat - 1);
+	CommandCost ret = std::get<0>(Command<Commands::LevelLand>::Do(DoCommandFlag::Execute, b, a, false, LevelMode::Level));
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Levelling", ret);
+	/* Lay the track piece by piece, bridging water (rivers, lakes) on the way. */
+	Track track = axis == Axis::X ? Track::X : Track::Y;
+	for (uint i = 1; i < len; ) {
+		TileIndex t = a + step * i;
+		if (!IsTileType(t, TileType::Water)) {
+			uint j = i;
+			while (j + 1 < len && !IsTileType(a + step * (j + 1), TileType::Water)) j++;
+			ret = Command<Commands::BuildRailLong>::Do(DoCommandFlag::Execute, a + step * j, t, rt, track, false, false);
+			UpdateSignalsInBuffer();
+			if (ret.Failed()) fail("Track", ret);
+			i = j + 1;
+			continue;
+		}
+		/* Water from i on: bridge from the last land tile before it to the first land tile after it. */
+		uint j = i;
+		while (j < len && IsTileType(a + step * j, TileType::Water)) j++;
+		if (j >= len || i < 2) {
+			IConsolePrint(CC_ERROR, "Water at the end of the line.");
+			break;
+		}
+		TileIndex from = a + step * (i - 1), to = a + step * j;
+		Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, from);
+		UpdateSignalsInBuffer();
+		Command<Commands::LandscapeClear>::Do(DoCommandFlag::Execute, to);
+		UpdateSignalsInBuffer();
+		bool built = false;
+		for (BridgeType bt = 0; bt < MAX_BRIDGES && !built; bt++) {
+			ret = Command<Commands::BuildBridge>::Do(DoCommandFlag::Execute, to, from, TransportType::Rail, bt, rt, INVALID_ROADTYPE);
+			UpdateSignalsInBuffer();
+			built = ret.Succeeded();
+		}
+		if (!built) fail("Bridge", ret);
+		i = j + 1;
+		if (i < len) {
+			/* Rejoin the track after the bridge. */
+			uint k = i;
+			while (k + 1 < len && !IsTileType(a + step * (k + 1), TileType::Water)) k++;
+			ret = Command<Commands::BuildRailLong>::Do(DoCommandFlag::Execute, a + step * k, a + step * i, rt, track, false, false);
+			UpdateSignalsInBuffer();
+			if (ret.Failed()) fail("Track", ret);
+			i = k + 1;
+		}
+	}
+	ret = Command<Commands::BuildRailDepot>::Do(DoCommandFlag::Execute, depot, rt, axis == Axis::X ? DiagDirection::SW : DiagDirection::SE);
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Depot", ret);
+	/* Join a player-built airport close to the first end, so passengers change between train and plane. */
+	StationID join = StationID::Invalid();
+	for (const Station *st : Station::Iterate()) {
+		if (!st->airport.modular || st->airport.IsEmpty()) continue;
+		TileArea around = st->airport;
+		around.Expand(3);
+		if (around.Contains(st1)) join = st->index;
+	}
+	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st1, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, join, false);
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Station at the first end", ret);
+	ret = Command<Commands::BuildRailStation>::Do(DoCommandFlag::Execute, st2, rt, axis, 1, plat, STAT_CLASS_DFLT, 0, StationID::Invalid(), false);
+	UpdateSignalsInBuffer();
+	if (ret.Failed()) fail("Station at the second end", ret);
+	if (!IsTileType(st1, TileType::Station) || !IsTileType(st2, TileType::Station) || !IsRailDepotTile(depot)) {
+		cur_company.Restore();
+		return true;
+	}
+	StationID s1 = GetStationIndex(st1), s2 = GetStationIndex(st2);
+	IConsolePrint(CC_DEFAULT, "Stations: {} ({}) and {} ({}).", s1, Station::Get(s1)->airport.tile != INVALID_TILE ? "joined to the airport" : "on its own", s2, Station::Get(s2)->airport.tile != INVALID_TILE ? "joined to the airport" : "on its own");
+
+	/* One passenger train: the fastest engine, and wagons to fill the platform. */
+	EngineID loco = EngineID::Invalid(), wagon = EngineID::Invalid();
+	CargoType pax = GetCargoTypeByLabel(CT_PASSENGERS);
+	for (const Engine *e : Engine::IterateType(VehicleType::Train)) {
+		if (!IsEngineBuildable(e->index, VehicleType::Train, _current_company)) continue;
+		const RailVehicleInfo &rvi = e->VehInfo<RailVehicleInfo>();
+		if (!HasPowerOnRail(rvi.railtypes, rt) && rvi.railveh_type != RailVehicleType::Wagon) continue;
+		if (rvi.railveh_type == RailVehicleType::Wagon) {
+			if (e->GetDefaultCargoType() == pax && wagon == EngineID::Invalid()) wagon = e->index;
+		} else if (loco == EngineID::Invalid() || e->GetDisplayMaxSpeed() > Engine::Get(loco)->GetDisplayMaxSpeed()) {
+			loco = e->index;
+		}
+	}
+	if (loco == EngineID::Invalid() || wagon == EngineID::Invalid()) {
+		IConsolePrint(CC_ERROR, "No train available.");
+		cur_company.Restore();
+		return true;
+	}
+	auto [r, veh, c1, c2, c3] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, depot, loco, true, INVALID_CARGO, ClientID::Invalid);
+	if (r.Failed()) {
+		fail("Buying the engine", r);
+		cur_company.Restore();
+		return true;
+	}
+	for (uint i = 0; i + 1 < plat * 2; i++) {
+		auto [rw, w, d1, d2, d3] = Command<Commands::BuildVehicle>::Do(DoCommandFlag::Execute, depot, wagon, true, INVALID_CARGO, ClientID::Invalid);
+		if (rw.Failed()) break;
+		Command<Commands::MoveRailVehicle>::Do(DoCommandFlag::Execute, w, veh, false);
+	}
+	for (StationID sid : {s1, s2}) {
+		Order o;
+		o.MakeGoToStation(sid);
+		o.SetStopLocation(OrderStopLocation::FarEnd);
+		Command<Commands::InsertOrder>::Do(DoCommandFlag::Execute, veh, sid == s1 ? 0 : 1, o);
+	}
+	Command<Commands::StartStopVehicle>::Do(DoCommandFlag::Execute, veh, false);
+	IConsolePrint(CC_DEFAULT, "Train {} runs between them.", veh);
+	cur_company.Restore();
+	return true;
+}
+
 static bool ConScrollToTile(std::span<std::string_view> argv)
 {
 	if (argv.empty()) {
@@ -2987,6 +3454,12 @@ void IConsoleStdLibRegister()
 	IConsole::CmdRegister("script",                  ConScript);
 	IConsole::CmdRegister("zoomto",                  ConZoomToLevel);
 	IConsole::CmdRegister("scrollto",                ConScrollToTile);
+	IConsole::CmdRegister("dbg_airport_piece",       ConDbgAirportPiece);
+	IConsole::CmdRegister("dbg_airport_map",         ConDbgAirportMap);
+	IConsole::CmdRegister("dbg_airport_route",       ConDbgAirportRoute);
+	IConsole::CmdRegister("dbg_air_test",            ConDbgAirTest);
+	IConsole::CmdRegister("dbg_rail_link",           ConDbgRailLink);
+	IConsole::CmdRegister("dbg_towns",               ConDbgTowns);
 	IConsole::CmdRegister("alias",                   ConAlias);
 	IConsole::CmdRegister("load",                    ConLoad);
 	IConsole::CmdRegister("load_save",               ConLoad);

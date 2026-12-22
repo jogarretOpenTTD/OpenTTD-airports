@@ -14,6 +14,9 @@
 #include "vehiclelist_func.h"
 #include "group.h"
 
+#include "company_func.h"
+#include "modular_airport.h"
+
 #include "safeguards.h"
 
 /**
@@ -45,8 +48,10 @@ void BuildDepotVehicleList(VehicleType type, TileIndex tile, VehicleList *engine
 	engines->clear();
 	if (wagons != nullptr && wagons != engines) wagons->clear();
 
+	bool municipal = IsMunicipalHangarTile(tile); // Shared by every company: list only our own aircraft.
 	for (Vehicle *v : VehiclesOnTile(tile)) {
 		if (v->type != type || !v->IsInDepot()) continue;
+		if (municipal && v->owner != _current_company) continue;
 
 		if (type == VehicleType::Train) {
 			const Train *t = Train::From(v);

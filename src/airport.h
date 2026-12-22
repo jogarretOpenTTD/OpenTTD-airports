@@ -54,6 +54,7 @@ enum class AirportMovingDataFlag : uint8_t {
 	HeliRaise, ///< Helicopter take-off.
 	HeliLower, ///< Helicopter landing.
 	Hold, ///< Holding pattern movement (above the airport).
+	Rollout, ///< Player-built airports: with Brake, roll out at a brisk pace towards a far exit.
 };
 
 /** Bitset of \c AirportMovingDataFlag elements. */

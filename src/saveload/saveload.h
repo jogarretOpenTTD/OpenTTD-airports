@@ -424,6 +424,13 @@ enum class SaveLoadVersion : uint16_t {
 	DepotsUnderBridges, ///< Saveload version: 366, GitHub pull request: 15836\n Allow depots under bridges.
 	LabelOrientationUnification, ///< Saveload version: 367, GitHub pull request: 15888\n Unify the orientation in which labels are written.
 	DoubleEndedShips, ///< Saveload version: 368, GitHub pull request: 16002\n Double-ended (NewGRF-only) ships can reverse without turning.
+	ModularAirports, ///< Saveload version: 369, airports fork: player-built (modular) airports.
+	ModularAirportAircraft, ///< Saveload version: 370, airports fork: aircraft movement at player-built airports.
+	ModularAirportsV2, ///< Saveload version: 371, airports fork: reserved taxi routes, wind, hangars.
+	ModularAirportsV3, ///< Saveload version: 372, airports fork: perimeter fence.
+	ModularAirportsHub, ///< Saveload version: 373, airports fork: hub airports with departure waves.
+	ModularAirportsWaves, ///< Saveload version: 374, airports fork: departure waves when the gates are full.
+	ModularAirportsAirlineAreas, ///< Saveload version: 375, airports fork: gates set aside for a vehicle group (airline).
 
 	MaxVersion, ///< Highest possible saveload version.
 };

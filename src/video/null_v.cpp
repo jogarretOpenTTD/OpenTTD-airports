@@ -9,8 +9,15 @@
 
 #include "../stdafx.h"
 #include "../gfx_func.h"
+#include "../landscape.h"
+#include "../map_func.h"
+#include "../aircraft.h"
+#include "../openttd.h"
+#include "../timer/timer_game_calendar.h"
+#include "../screenshot.h"
 #include "../blitter/factory.hpp"
 #include "../saveload/saveload_func.h"
+#include "../timer/timer_game_tick.h"
 #include "../window_func.h"
 #include "null_v.h"
 
@@ -31,15 +38,39 @@ std::optional<std::string_view> VideoDriver_Null::Start(const StringList &parm)
 	this->UpdateAutoResolution();
 
 	this->ticks = GetDriverParamInt(parm, "ticks", 1000);
+	this->shot_every = GetDriverParamInt(parm, "shotevery", 0);
 	_screen.width  = _screen.pitch = _cur_resolution.width;
 	_screen.height = _cur_resolution.height;
 	_screen.dst_ptr = nullptr;
 	ScreenSizeChanged();
 
+	/* Airports fork: 'null:render' keeps a real blitter so console screenshots work in headless test runs. */
+	if (GetDriverParamBool(parm, "render")) {
+		this->render = true;
+		BlitterFactory::SelectBlitter("8bpp-optimized");
+		this->AfterBlitterChange();
+		return std::nullopt;
+	}
+
 	/* Do not render, nor blit */
 	Debug(Facility::Misc, Severity::Error, "Forcing blitter 'null'...");
 	BlitterFactory::SelectBlitter("null");
 	return std::nullopt;
+}
+
+/**
+ * Airports fork: with 'render', give the game a real (invisible) screen buffer to draw windows into.
+ * @return Always true.
+ */
+bool VideoDriver_Null::AfterBlitterChange()
+{
+	if (!this->render) return true;
+	Blitter *blitter = BlitterFactory::GetCurrentBlitter();
+	this->screen_buffer.assign(static_cast<size_t>(_screen.width) * _screen.height * std::max(1, blitter->GetScreenDepth() / 8), 0);
+	_screen.pitch = _screen.width;
+	_screen.dst_ptr = this->screen_buffer.data();
+	blitter->PostResize();
+	return true;
 }
 
 void VideoDriver_Null::Stop() { }
@@ -54,6 +85,31 @@ void VideoDriver_Null::MainLoop()
 		::GameLoop();
 		::InputLoop();
 		::UpdateWindows();
+		/* Airports fork: periodic whole-map screenshots for headless test runs. */
+		if (this->shot_every != 0 && i != 0 && i % this->shot_every == 0) {
+			Debug(Facility::Misc, Severity::Error, "[null] tick {} counter {} date {} paused {} aircraft {}", i, TimerGameTick::counter, TimerGameCalendar::date.base(), _pause_mode.Any(), Aircraft::GetNumItems());
+			for (const Aircraft *a : Aircraft::Iterate()) {
+				if (!a->IsNormalAircraft()) continue;
+				Debug(Facility::Misc, Severity::Error, "[null]   aircraft {} state {} phase {} pos {} target {} tile {}x{} z {} speed {} stopped {} order {} goal {}x{} path {} next {}x{}", a->unitnumber, a->state, a->modular_phase, a->pos, a->targetairport.base(), a->x_pos / 16, a->y_pos / 16, a->z_pos, a->cur_speed, a->vehstatus.Test(VehState::Stopped), to_underlying(a->current_order.GetType()), IsValidTile(a->modular_target) ? TileX(a->modular_target) : 0, IsValidTile(a->modular_target) ? TileY(a->modular_target) : 0, a->modular_path.size(), a->modular_path.empty() ? 0 : TileX(a->modular_path.front()), a->modular_path.empty() ? 0 : TileY(a->modular_path.front()));
+				Debug(Facility::Misc, Severity::Error, "[null]   detail {} group {} cargo {} load {}/{} hold {} finished {} otime {} hstate {}", a->unitnumber, a->group_id.base(), a->cargo_type, a->cargo.StoredCount(), a->cargo_cap, a->modular_hold, a->vehicle_flags.Test(VehicleFlag::LoadingFinished), a->current_order_time, a->modular_hold_state);
+			}
+			{
+				/* Closest two aircraft on the ground at the same airport, to check that queues never overlap. */
+				int best = INT32_MAX;
+				for (const Aircraft *a : Aircraft::Iterate()) {
+					if (!a->IsNormalAircraft() || a->vehstatus.Test(VehState::Hidden) || a->z_pos > GetSlopePixelZ(a->x_pos, a->y_pos) + 1) continue;
+					for (const Aircraft *b : Aircraft::Iterate()) {
+						if (b->index <= a->index || !b->IsNormalAircraft() || b->vehstatus.Test(VehState::Hidden) || b->z_pos > GetSlopePixelZ(b->x_pos, b->y_pos) + 1) continue;
+						int d = std::max(std::abs(a->x_pos - b->x_pos), std::abs(a->y_pos - b->y_pos));
+						if (d < 12) Debug(Facility::Misc, Severity::Error, "[null] close pair {} phase {} at {},{} and {} phase {} at {},{}", a->unitnumber, a->modular_phase, a->x_pos, a->y_pos, b->unitnumber, b->modular_phase, b->x_pos, b->y_pos);
+						best = std::min(best, std::max(std::abs(a->x_pos - b->x_pos), std::abs(a->y_pos - b->y_pos)));
+					}
+				}
+				Debug(Facility::Misc, Severity::Error, "[null] closest ground aircraft {} px", best);
+			}
+			if (Map::Size() <= 256 * 256) MakeScreenshot(SC_WORLD, fmt::format("shot_{:06}", i)); // Whole-map shots of big maps take too much memory.
+		}
+		this->DrainCommandQueue(); // Airports fork: lets console screenshots work in headless test runs.
 	}
 
 	/* If requested, make a save just before exit. The normal exit-flow is

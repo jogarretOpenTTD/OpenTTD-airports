@@ -381,6 +381,9 @@ static_assert(NEW_AIRPORT_OFFSET == lengthof(_origin_airport_specs));
 
 const AirportSpec AirportSpec::dummy = AS_GENERIC(&_airportfta_dummy, {}, {}, 0, 0, 0, 0, CalendarTime::MIN_YEAR, CalendarTime::MIN_YEAR, 0, ATP_TTDP_LARGE, {}, STR_NULL, 0, false);
 
+/* Modular airports have no fixed layout; aircraft are steered by the modular airport code, the dummy FTA is only a fallback. */
+const AirportSpec AirportSpec::modular = AS_GENERIC(&_airportfta_dummy, {}, {}, 1, 1, 0, 5, CalendarTime::MIN_YEAR, CalendarTime::MAX_YEAR, 0, ATP_TTDP_LARGE, APC_LARGE, STR_AIRPORT_MODULAR, 0, false);
+
 #undef AS
 #undef AS_ND
 #undef AS_GENERIC

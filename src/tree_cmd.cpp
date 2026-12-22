@@ -13,6 +13,7 @@
 #include "landscape.h"
 #include "tilearea_type.h"
 #include "tree_map.h"
+#include "station_base.h"
 #include "viewport_func.h"
 #include "command_func.h"
 #include "town.h"
@@ -58,8 +59,23 @@ static const uint16_t EDITOR_TREE_DIV = 5;                   ///< Game editor tr
  * @param allow_desert Allow planting trees on ClearGround::Desert?
  * @return true if trees can be built.
  */
+/**
+ * Is this tile inside the area of a player-built airport? Those keep their grass between runways and
+ * taxiways free of trees.
+ * @param tile The tile.
+ * @return \c true if trees may not grow here.
+ */
+static bool IsInsideModularAirport(TileIndex tile)
+{
+	for (const Station *st : Station::Iterate()) {
+		if (st->airport.modular && st->airport.tile != INVALID_TILE && st->airport.Contains(tile)) return true;
+	}
+	return false;
+}
+
 static bool CanPlantTreesOnTile(TileIndex tile, bool allow_desert)
 {
+	if (IsTileType(tile, TileType::Clear) && IsInsideModularAirport(tile)) return false;
 	switch (GetTileType(tile)) {
 		case TileType::Water:
 			/* Consistency with normal rocky tiles, coast with rocks is not eligible for trees. */

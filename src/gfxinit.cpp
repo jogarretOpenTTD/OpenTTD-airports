@@ -183,6 +183,9 @@ static void LoadSpriteTables()
 	 */
 	LoadGrfFile(used_set->files[to_underlying(GraphicsFileType::Logos)].filename, 4793, PaletteType::DOS != used_set->palette);
 
+	/* Airports fork: sprites for player-built airports (DOS palette). */
+	LoadGrfFile("airports_fork.grf", SPR_MODAIRPORT_BASE, false);
+
 	/*
 	 * Load additional sprites for climates other than temperate.
 	 * This overwrites some of the temperate sprites, such as foundations

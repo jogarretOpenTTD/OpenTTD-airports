@@ -377,6 +377,19 @@ struct Airport : public TileArea {
 	uint8_t type = 0; ///< Type of this airport, @see AirportTypes
 	uint8_t layout = 0; ///< Airport layout number.
 	Direction rotation = Direction::Invalid; ///< How this airport is rotated.
+	bool modular = false; ///< Is this a player-built (modular) airport, built piece by piece?
+	Direction modular_wind = Direction::N; ///< Player-built airports: direction aircraft land and take off towards (N, E, S or W).
+	std::vector<TileIndex> modular_hangars; ///< NOSAVE: Player-built airports: the hangar tiles, rebuilt from the map.
+	uint32_t modular_layout_version = 0; ///< NOSAVE: Player-built airports: changes whenever pieces are built or removed.
+	uint64_t modular_wind_checked = 0; ///< NOSAVE: Player-built airports: last tick the wind was checked for a change.
+	uint64_t modular_wave_last = 0; ///< Player-built airports: tick the last departure wave started at a hub.
+	uint16_t modular_gates = 0; ///< NOSAVE: Player-built airports: passenger gates (with a building), counted for the hub's waves.
+	uint16_t modular_gates_used = 0; ///< NOSAVE: Player-built airports: of those, gates with an aircraft parked.
+	uint64_t modular_wave_checked = 0; ///< NOSAVE: Player-built airports: tick the gates were last counted.
+	mutable uint64_t modular_last_progress = 0; ///< NOSAVE: Player-built airports: last tick an aircraft on the ground got a stretch of taxi route.
+	bool modular_fenced = false; ///< Player-built airports: draw a perimeter fence around the airport.
+	uint8_t modular_hub = 0; ///< Player-built airports: days between departure waves at a hub; 0 if it isn't a hub.
+	std::array<uint16_t, 3> modular_area_group{0xFFFF, 0xFFFF, 0xFFFF}; ///< Player-built airports: vehicle group (airline) of each airline area 1-3, 0xFFFF if unused.
 
 	PersistentStorage *psa = nullptr; ///< Persistent storage for NewGRF airports.
 
@@ -388,6 +401,7 @@ struct Airport : public TileArea {
 	const AirportSpec *GetSpec() const
 	{
 		if (this->tile == INVALID_TILE) return &AirportSpec::dummy;
+		if (this->modular) return &AirportSpec::modular;
 		return AirportSpec::Get(this->type);
 	}
 
@@ -408,6 +422,7 @@ struct Airport : public TileArea {
 	 */
 	inline bool HasHangar() const
 	{
+		if (this->modular) return !this->modular_hangars.empty();
 		return !this->GetSpec()->depots.empty();
 	}
 
@@ -443,6 +458,7 @@ struct Airport : public TileArea {
 	 */
 	inline TileIndex GetHangarTile(uint hangar_num) const
 	{
+		if (this->modular) return this->modular_hangars.at(hangar_num);
 		for (const auto &depot : this->GetSpec()->depots) {
 			if (depot.hangar_num == hangar_num) {
 				return this->GetRotatedTileFromOffset(depot.ti);
@@ -459,6 +475,7 @@ struct Airport : public TileArea {
 	 */
 	inline Direction GetHangarExitDirection(TileIndex tile) const
 	{
+		if (this->modular) return DiagDirToDir(static_cast<DiagDirection>(GB(Tile(tile).m4(), 3, 2)));
 		const AirportSpec *as = this->GetSpec();
 		const HangarTileTable *htt = GetHangarDataByTile(tile);
 		return ChangeDir(htt->dir, DirDifference(this->rotation, as->layouts[0].rotation));
@@ -472,6 +489,11 @@ struct Airport : public TileArea {
 	 */
 	inline uint GetHangarNum(TileIndex tile) const
 	{
+		if (this->modular) {
+			auto it = std::ranges::find(this->modular_hangars, tile);
+			assert(it != this->modular_hangars.end());
+			return static_cast<uint>(std::distance(this->modular_hangars.begin(), it));
+		}
 		const HangarTileTable *htt = GetHangarDataByTile(tile);
 		return htt->hangar_num;
 	}
@@ -482,6 +504,7 @@ struct Airport : public TileArea {
 	 */
 	inline uint GetNumHangars() const
 	{
+		if (this->modular) return static_cast<uint>(this->modular_hangars.size());
 		uint num = 0;
 		uint counted = 0;
 		for (const auto &depot : this->GetSpec()->depots) {

@@ -13,6 +13,8 @@
 #include "compat/station_sl_compat.h"
 
 #include "../station_base.h"
+#include "../modular_airport.h"
+#include "../debug.h"
 #include "../station_func.h"
 #include "../waypoint_base.h"
 #include "../roadstop_base.h"
@@ -112,6 +114,12 @@ void MoveBuoysToWaypoints()
 
 void AfterLoadStations()
 {
+	/* Player-built airports: the hangar list isn't saved, rebuild it from the map. */
+	for (Station *st : Station::Iterate()) {
+		UpdateModularAirportHangars(st);
+		if (st->airport.modular) Debug(Facility::Misc, Severity::Debug1, "[modapt] loaded airport {}: area {}x{} at {}x{}", st->index, st->airport.w, st->airport.h, TileX(st->airport.tile), TileY(st->airport.tile));
+	}
+
 	/* Update the speclists of all stations to point to the currently loaded custom stations. */
 	for (BaseStation *st : BaseStation::Iterate()) {
 		for (auto &sm : GetStationSpecList<StationSpec>(st)) {
@@ -643,6 +651,14 @@ public:
 		SaveLoad::Variable<VarFileType::U8>("airport.layout", SLE_OBJECT_ADDRESS(Station, airport.layout), SaveLoadVersion::NewGRFAirportSmoke),
 		SaveLoad::Variable<VarFileType::U64>("airport.flags", SLE_OBJECT_ADDRESS(Station, airport.blocks)),
 		SaveLoad::Variable<VarFileType::U8>("airport.rotation", SLE_OBJECT_ADDRESS(Station, airport.rotation), SaveLoadVersion::NewGRFAirportSmoke),
+		SaveLoad::Variable<VarFileType::Bool>("airport.modular", SLE_OBJECT_ADDRESS(Station, airport.modular), SaveLoadVersion::ModularAirports),
+		SaveLoad::Variable<VarFileType::U8>("airport.modular_wind", SLE_OBJECT_ADDRESS(Station, airport.modular_wind), SaveLoadVersion::ModularAirportsV2),
+		SaveLoad::Variable<VarFileType::Bool>("airport.modular_fenced", SLE_OBJECT_ADDRESS(Station, airport.modular_fenced), SaveLoadVersion::ModularAirportsV3),
+		SaveLoad::Variable<VarFileType::U8>("airport.modular_hub", SLE_OBJECT_ADDRESS(Station, airport.modular_hub), SaveLoadVersion::ModularAirportsHub),
+		SaveLoad::Variable<VarFileType::U64>("airport.modular_wave_last", SLE_OBJECT_ADDRESS(Station, airport.modular_wave_last), SaveLoadVersion::ModularAirportsWaves),
+		SaveLoad::Variable<VarFileType::U16>("airport.modular_area_group1", SLE_OBJECT_ADDRESS(Station, airport.modular_area_group[0]), SaveLoadVersion::ModularAirportsAirlineAreas),
+		SaveLoad::Variable<VarFileType::U16>("airport.modular_area_group2", SLE_OBJECT_ADDRESS(Station, airport.modular_area_group[1]), SaveLoadVersion::ModularAirportsAirlineAreas),
+		SaveLoad::Variable<VarFileType::U16>("airport.modular_area_group3", SLE_OBJECT_ADDRESS(Station, airport.modular_area_group[2]), SaveLoadVersion::ModularAirportsAirlineAreas),
 		SaveLoad::Array<VarFileType::U32, 16>("storage", SLE_GLOBAL_ADDRESS(_old_st_persistent_storage.storage), SaveLoadVersion::NewGRFAirportSmoke, SaveLoadVersion::PersistentStoragePool),
 		SaveLoad::Reference<SLRefType::Storage>("airport.psa", SLE_OBJECT_ADDRESS(Station, airport.psa), SaveLoadVersion::PersistentStoragePool),
 

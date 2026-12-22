@@ -273,6 +273,8 @@ add_files(
     misc_gui.cpp
     mixer.cpp
     mixer.h
+    modular_airport.cpp
+    modular_airport.h
     music.cpp
     music_gui.cpp
     newgrf.cpp

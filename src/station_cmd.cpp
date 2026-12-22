@@ -8,6 +8,9 @@
 /** @file station_cmd.cpp Handling of station tiles. */
 
 #include "stdafx.h"
+#include <set>
+#include "clear_map.h"
+#include "road_cmd.h"
 #include "core/flatset_type.hpp"
 #include "aircraft.h"
 #include "bridge.h"
@@ -60,8 +63,11 @@
 #include "linkgraph/linkgraph_base.h"
 #include "linkgraph/refresh.h"
 #include "station_cmd.h"
+#include "group.h"
+#include "modular_airport.h"
 #include "waypoint_cmd.h"
 #include "landscape_cmd.h"
+#include "terraform_cmd.h"
 #include "rail_cmd.h"
 #include "newgrf_roadstop.h"
 #include "timer/timer.h"
@@ -96,6 +102,21 @@
  * @pre IsTileType(t, TileType::Station)
  * @return true if and only if the tile is a hangar.
  */
+/* Airports fork: building layouts for player-built airport terminals and jet bridges (sprites from airports_fork.grf). */
+static const DrawTileSeqStruct _modular_terminal_ne[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 0 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_terminal_se[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 1 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_terminal_sw[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 2 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_terminal_nw[] = { {0, 0, 0, 16, 16, 30, {SPR_MODAIRPORT_TERMINAL + 3 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+/** Terminal building, indexed by the DiagDirection its front faces. */
+[[maybe_unused]] static const std::span<const DrawTileSeqStruct> _modular_terminal_views[] = {_modular_terminal_ne, _modular_terminal_se, _modular_terminal_sw, _modular_terminal_nw};
+
+static const DrawTileSeqStruct _modular_jetway_ne[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 0 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_jetway_se[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 1 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_jetway_sw[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 2 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+static const DrawTileSeqStruct _modular_jetway_nw[] = { {0, 0, 0, 16, 16, 8, {SPR_MODAIRPORT_JETWAY + 3 | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE}} };
+/** Jet bridge on a gate, indexed by the DiagDirection of the terminal it comes from. */
+static const std::span<const DrawTileSeqStruct> _modular_jetways[] = {_modular_jetway_ne, _modular_jetway_se, _modular_jetway_sw, _modular_jetway_nw};
+
 bool IsHangar(Tile t)
 {
 	assert(IsTileType(t, TileType::Station));
@@ -104,6 +125,7 @@ bool IsHangar(Tile t)
 	if (!IsAirport(t)) return false;
 
 	const Station *st = Station::GetByTile(t);
+	if (st->airport.modular) return std::ranges::find(st->airport.modular_hangars, TileIndex(t)) != st->airport.modular_hangars.end();
 	const AirportSpec *as = st->airport.GetSpec();
 
 	for (const auto &depot : as->depots) {
@@ -718,7 +740,15 @@ static CommandCost BuildStationPart(Station **st, DoCommandFlags flags, bool reu
 			return CommandCost(CMD_ERROR);
 		}
 
-		CommandCost ret = CheckStationSpread((*st)->spread, area);
+		/* Airports fork: a big player-built airport may be far wider than the station spread setting; a rail
+		 * station or bus stop close to it may still join it, so passengers change there. */
+		bool near_airport = false;
+		if ((*st)->airport.modular && !(*st)->airport.IsEmpty()) {
+			TileArea around = (*st)->airport;
+			around.Expand(_settings_game.station.station_spread);
+			near_airport = around.Contains(area.tile) && around.Contains(TileXY(TileX(area.tile) + area.w - 1, TileY(area.tile) + area.h - 1));
+		}
+		CommandCost ret = near_airport ? CommandCost() : CheckStationSpread((*st)->spread, area);
 		if (ret.Failed()) return ret;
 	} else {
 		/* allocate and initialize new station */
@@ -2605,7 +2635,8 @@ void UpdateAirportsNoise()
 	for (Town *t : Town::Iterate()) t->noise_reached = 0;
 
 	for (const Station *st : Station::Iterate()) {
-		if (!st->airport.IsEmpty() && st->airport.type != AT_OILRIG) {
+		/* Player-built airports make no noise yet (version 1). */
+		if (!st->airport.IsEmpty() && st->airport.type != AT_OILRIG && !st->airport.modular) {
 			uint dist;
 			Town *nearest = AirportGetNearestTown(st, dist);
 			nearest->noise_reached += GetAirportNoiseLevelForDistance(st->airport.GetSpec(), dist);
@@ -2695,6 +2726,7 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 	if (ret.Failed()) return ret;
 
 	if (st != nullptr && !st->airport.IsEmpty()) {
+		if (st->airport.modular) return CommandCost(STR_ERROR_CAN_T_MIX_AIRPORT_KINDS);
 		return CommandCost(STR_ERROR_TOO_CLOSE_TO_ANOTHER_AIRPORT);
 	}
 
@@ -2711,6 +2743,7 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 		st->airport.layout = layout;
 		st->airport.blocks = {};
 		st->airport.rotation = rotation;
+		st->airport.modular = false;
 
 		st->spread.Add(airport_area);
 
@@ -2742,6 +2775,703 @@ CommandCost CmdBuildAirport(DoCommandFlags flags, TileIndex tile, uint8_t airpor
 	}
 
 	return cost;
+}
+
+/**
+ * Build pieces of a player-built (modular) airport over an area.
+ * Runways must be dragged as a straight line; the axis follows the drag direction.
+ * @param flags Operation to perform.
+ * @param tile One corner of the area.
+ * @param area_start The other corner of the area.
+ * @param piece The kind of piece to build (#AirportPiece).
+ * @param station_to_join Station to join, or NEW_STATION / StationID::Invalid().
+ * @param adjacent Allow building next to another station without joining it.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdBuildAirportPiece(DoCommandFlags flags, TileIndex tile, TileIndex area_start, uint8_t piece, StationID station_to_join, bool adjacent)
+{
+	GateType gate_type = (piece & AIRPORT_PIECE_CARGO_FLAG) ? GateType::Cargo : GateType::Passenger;
+	TerminalStyle style = static_cast<TerminalStyle>(GB(piece, AIRPORT_PIECE_STYLE_SHIFT, 2));
+	AirportLandmark landmark = static_cast<AirportLandmark>(GB(piece, AIRPORT_PIECE_LANDMARK_SHIFT, 2));
+	piece &= ~AIRPORT_PIECE_CARGO_FLAG;
+	piece = GB(piece, 0, style == TerminalStyle::Landmark ? AIRPORT_PIECE_LANDMARK_SHIFT : AIRPORT_PIECE_STYLE_SHIFT);
+	if (style == TerminalStyle::Landmark && landmark >= AirportLandmark::End) return CMD_ERROR;
+	if (piece == to_underlying(AirportPiece::None) || piece >= to_underlying(AirportPiece::End)) return CMD_ERROR;
+	/* On a taxiway the style bits ask for a one-way taxiway, in the direction of the drag. */
+	bool one_way = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_ONE_WAY_STYLE);
+	bool deicing = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_DEICING_STYLE);
+	bool holding = (piece == to_underlying(AirportPiece::Taxiway) && style == AIRPORT_PIECE_HOLDING_STYLE);
+	if (one_way || deicing || holding) style = TerminalStyle::Terminal;
+	if (style != TerminalStyle::Terminal && piece != to_underlying(AirportPiece::Terminal)) return CMD_ERROR;
+	if (gate_type == GateType::Cargo && piece != to_underlying(AirportPiece::Gate)) return CMD_ERROR;
+	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
+	AirportPiece kind = static_cast<AirportPiece>(piece);
+
+	bool reuse = (station_to_join != NEW_STATION);
+	if (!reuse) station_to_join = StationID::Invalid();
+	bool distant_join = (station_to_join != StationID::Invalid());
+	if (distant_join && (!_settings_game.station.distant_join_stations || !Station::IsValidID(station_to_join))) return CMD_ERROR;
+
+	TileArea area(tile, area_start);
+
+	DiagDirection one_way_dir = DiagDirection::Invalid;
+	if (one_way) {
+		if (area.w != 1 && area.h != 1) return CommandCost(STR_ERROR_ONE_WAY_TAXIWAY_STRAIGHT);
+		one_way_dir = DiagdirBetweenTiles(area_start, tile);
+		if (one_way_dir == DiagDirection::Invalid) return CommandCost(STR_ERROR_ONE_WAY_TAXIWAY_STRAIGHT);
+	}
+
+	/* Runways are straight lines; their axis follows the line. A single tile defaults to the X axis. */
+	Axis axis = Axis::X;
+	if (kind == AirportPiece::Runway) {
+		if (area.w != 1 && area.h != 1) return CommandCost(STR_ERROR_RUNWAY_MUST_BE_STRAIGHT);
+		if (area.w == 1 && area.h > 1) axis = Axis::Y;
+	}
+
+	CommandCost ret = CheckIfAuthorityAllowsNewStation(tile, flags);
+	if (ret.Failed()) return ret;
+
+	/* Find the station to add to; this may also be an existing modular airport next to the area. */
+	Station *st = nullptr;
+	ret = FindJoiningStation(StationID::Invalid(), station_to_join, adjacent, area, &st);
+	if (ret.Failed()) return ret;
+	if (st == nullptr && distant_join) st = Station::GetIfValid(station_to_join);
+
+	if (st != nullptr) {
+		if (st->owner != _current_company) return CMD_ERROR;
+		if (!st->airport.IsEmpty() && !st->airport.modular) return CommandCost(STR_ERROR_CAN_T_MIX_AIRPORT_KINDS);
+	} else if (reuse) {
+		st = GetClosestDeletedStation(area.tile);
+		if (st != nullptr && st->owner != _current_company) st = nullptr;
+	}
+
+	/* All pieces of one airport are at the same height: take it from an existing piece. */
+	int allowed_z = -1;
+	if (st != nullptr && st->airport.modular && !st->airport.IsEmpty()) {
+		for (TileIndex t : st->airport) {
+			if (st->TileBelongsToAirport(t)) {
+				allowed_z = GetTileMaxZ(t);
+				break;
+			}
+		}
+	}
+
+	CommandCost cost(ExpensesType::Construction);
+	std::vector<TileIndex> to_build;
+	std::vector<TileIndex> to_cross;
+	for (TileIndex t : area) {
+		/* Re-building over an existing piece of the same airport replaces it. */
+		if (st != nullptr && st->TileBelongsToAirport(t) && IsModularAirportTile(t)) {
+			ret = EnsureNoVehicleOnGround(t);
+			if (ret.Failed()) return ret;
+			if (GetAirportPiece(t) == kind && (kind != AirportPiece::Runway || GetRunwayAxis(t) == axis || IsRunwayCrossing(t)) && (kind != AirportPiece::Gate || GetGateType(t) == gate_type) && (kind != AirportPiece::Terminal || GetTerminalStyle(t) == style) &&
+					(kind != AirportPiece::Taxiway || ((IsOneWayTaxiway(t) ? GetOneWayDirection(t) == one_way_dir : !one_way) && IsDeicingPad(t) == deicing))) continue;
+			if (kind == AirportPiece::Runway && GetAirportPiece(t) == AirportPiece::Runway) {
+				/* A runway across another runway: the tile becomes a crossing of both. */
+				to_cross.push_back(t);
+				cost.AddCost(_price[Price::BuildStationAirport]);
+				continue;
+			}
+			if (GetTileMaxZ(t) != allowed_z && allowed_z != -1) return CommandCost(STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT);
+			to_build.push_back(t);
+			cost.AddCost(_price[Price::BuildStationAirport]);
+			continue;
+		}
+
+		int z_before = allowed_z;
+		ret = CheckBuildableTile(t, {}, allowed_z, false);
+		if (ret.Failed()) {
+			if (z_before != -1 && ret.GetErrorMessage() == STR_ERROR_FLAT_LAND_REQUIRED) return CommandCost(STR_ERROR_AIRPORT_PIECES_SAME_HEIGHT);
+			return ret;
+		}
+		cost.AddCost(ret.GetCost());
+
+		ret = Command<Commands::LandscapeClear>::Do(flags, t);
+		if (ret.Failed()) return ret;
+		cost.AddCost(ret.GetCost());
+
+		to_build.push_back(t);
+		cost.AddCost(_price[Price::BuildStationAirport]);
+	}
+
+	if (to_build.empty() && to_cross.empty()) return cost;
+
+	if (st == nullptr) {
+		if (!Station::CanAllocateItem()) return CommandCost(STR_ERROR_TOO_MANY_STATIONS_LOADING);
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		if (st == nullptr) {
+			st = Station::Create(area.tile);
+			_station_kdtree.Insert(st->index);
+			st->town = ClosestTownFromTile(area.tile, UINT_MAX);
+			st->string_id = GenerateStationName(st, area.tile, StationNaming::Airport);
+			if (Company::IsValidID(_current_company)) st->town->have_ratings.Set(_current_company);
+		}
+
+		bool new_airport = st->airport.IsEmpty();
+		if (new_airport) {
+			st->AddFacility(StationFacility::Airport, to_build.front());
+			st->airport.type = AT_SMALL; // Only used by code that bypasses GetSpec(); the modular flag is what counts.
+			st->airport.layout = 0;
+			st->airport.blocks = {};
+			st->airport.rotation = Direction::N;
+			st->airport.modular = true;
+			/* Pick the prevailing wind; aircraft land and take off into it. */
+			static const Direction winds[] = {Direction::N, Direction::E, Direction::S, Direction::W};
+			st->airport.modular_wind = winds[GB(Random(), 0, 2)];
+			Company::Get(st->owner)->infrastructure.airport++;
+		}
+
+		for (TileIndex t : to_cross) MakeRunwayCrossing(t);
+
+		for (TileIndex t : to_build) {
+			/* Hangars face a neighbouring piece aircraft can drive on, so they can be entered. */
+			DiagDirection dir = DiagDirection::SE;
+			if (kind == AirportPiece::Hangar) {
+				for (DiagDirection d : {DiagDirection::SE, DiagDirection::SW, DiagDirection::NW, DiagDirection::NE}) {
+					TileIndex n = TileAddByDiagDir(t, d);
+					if (IsModularAirportTileOf(n, st->index) && IsTaxiablePiece(GetAirportPiece(n)) && GetAirportPiece(n) != AirportPiece::Hangar) {
+						dir = d;
+						break;
+					}
+				}
+			}
+			if (kind == AirportPiece::Terminal && style == TerminalStyle::Landmark) dir = static_cast<DiagDirection>(landmark);
+			/* A hangar area at least two tiles deep is one big hangar: doors, one every other tile, on the side
+			 * that faces the taxiway; the rest is its walls and back. */
+			if (kind == AirportPiece::Hangar && area.w >= 2 && area.h >= 2) {
+				bool front = false;
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(t, d);
+					if (IsModularAirportTileOf(n, st->index) && IsTaxiablePiece(GetAirportPiece(n)) && GetAirportPiece(n) != AirportPiece::Hangar) {
+						front = true;
+						dir = d;
+						break;
+					}
+				}
+				uint along = (DiagDirToAxis(dir) == Axis::X) ? TileY(t) - TileY(area.tile) : TileX(t) - TileX(area.tile);
+				if (!front || along % 2 != 0) {
+					MakeModularAirportTile(t, st->owner, st->index, AirportPiece::Terminal, axis, static_cast<DiagDirection>(AirportLandmark::HangarBody), gate_type, TerminalStyle::Landmark);
+					SetStationTileRandomBits(t, GB(Random(), 0, 4));
+					st->airport.Add(t);
+					st->spread.Add(TileArea(t, 1, 1));
+					continue;
+				}
+			}
+			MakeModularAirportTile(t, st->owner, st->index, kind, axis, dir, gate_type, style);
+			if (kind == AirportPiece::Taxiway) {
+				SetOneWayTaxiway(t, one_way_dir);
+				SetDeicingPad(t, deicing);
+				if (holding) SetHoldingPad(t, true);
+			}
+			SetStationTileRandomBits(t, GB(Random(), 0, 4));
+			st->airport.Add(t);
+			st->spread.Add(TileArea(t, 1, 1));
+		}
+		UpdateModularAirportHangars(st);
+
+		/* Neighbouring pieces may need a different sprite now (runway ends, taxiway lines). */
+		TileArea redraw = area;
+		redraw.Expand(1);
+		for (TileIndex t : redraw) MarkTileDirtyByTile(t);
+
+		if (new_airport) UpdateAirplanesOnNewStation(st);
+
+		st->AfterStationTileSetChange(true, StationType::Airport);
+		InvalidateWindowData(WindowClass::StationView, st->index, -1);
+	}
+
+	return cost;
+}
+
+/**
+ * Put up or take down the perimeter fence of a player-built airport.
+ * @param flags Operation to perform.
+ * @param tile Any piece of the airport.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdToggleAirportFence(DoCommandFlags flags, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsModularAirportTile(tile)) return CMD_ERROR;
+	Station *st = Station::GetByTile(tile);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		st->airport.modular_fenced = !st->airport.modular_fenced;
+		for (TileIndex t : st->airport) {
+			if (st->TileBelongsToAirport(t)) MarkTileDirtyByTile(t);
+		}
+	}
+	return CommandCost();
+}
+
+/**
+ * Is there a terminal or concourse next to this gate? Gates without one are remote stands.
+ * @param gate The gate tile.
+ * @return \c true if a building with jet bridges is next to it.
+ */
+static bool HasModularBuildingNeighbour(TileIndex gate)
+{
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(gate, d);
+		if (!IsValidTile(n) || !IsModularAirportTileOf(n, GetStationIndex(gate))) continue;
+		AirportPiece p = GetAirportPiece(n);
+		if (p == AirportPiece::Concourse || (p == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::Terminal)) return true;
+	}
+	return false;
+}
+
+/**
+ * Draw the tug pushing an aircraft back from this gate, at the aircraft's nose.
+ * @param ti The gate tile.
+ */
+static void DrawModularPushbackTug(const TileInfo *ti)
+{
+	for (TileIndex t : {ti->tile, TileAddByDiagDir(ti->tile, DiagDirection::NE), TileAddByDiagDir(ti->tile, DiagDirection::SE),
+			TileAddByDiagDir(ti->tile, DiagDirection::SW), TileAddByDiagDir(ti->tile, DiagDirection::NW)}) {
+		if (!IsValidTile(t)) continue;
+		for (const Vehicle *v : VehiclesOnTile(t)) {
+			if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle() || Aircraft::From(v)->modular_pushback_from != ti->tile) continue;
+			/* The tug sits under the nose, which points back towards the gate. */
+			TileIndexDiffC nose = TileIndexDiffCByDir(v->direction);
+			int x = v->x_pos + nose.x * 6;
+			int y = v->y_pos + nose.y * 6;
+			bool along_x = nose.y == 0;
+			/* The sprite is drawn where it sat in its own tile: (12, 7) along X, (7, 12) along Y. */
+			int ax = x - (along_x ? 12 : 7);
+			int ay = y - (along_x ? 7 : 12);
+			SpriteBounds bounds = along_x ? SpriteBounds{{10, 6, 0}, {4, 3, 3}, {-10, -6, 0}} : SpriteBounds{{6, 10, 0}, {3, 4, 3}, {-6, -10, 0}};
+			AddSortableSpriteToDraw(SPR_MODAIRPORT_TUG + (along_x ? 0 : 1), PAL_NONE, ax, ay, ti->z, bounds);
+			return;
+		}
+	}
+}
+
+/**
+ * Draw the airport fire trucks that are on this tile.
+ * @param ti The tile.
+ */
+static void DrawModularFireTrucks(const TileInfo *ti)
+{
+	static std::vector<ModularFireTruckView> trucks;
+	trucks.clear();
+	GetModularFireTrucks(trucks);
+	for (const ModularFireTruckView &t : trucks) {
+		if (TileVirtXY(t.x, t.y) != ti->tile) continue;
+		/* The sprite is centred on (8, 8) of its own tile. */
+		SpriteBounds bounds = t.along_x ? SpriteBounds{{8, 7, 0}, {7, 3, 4}, {-8, -7, 0}} : SpriteBounds{{7, 8, 0}, {3, 7, 4}, {-7, -8, 0}};
+		SpriteID spr = t.positive ? SPR_MODAIRPORT_FIRE_TRUCK_BACK + (t.along_x ? 0 : 1) : SPR_MODAIRPORT_FIRE_TRUCK + (t.along_x ? 0 : 1);
+		AddSortableSpriteToDraw(spr, PAL_NONE, t.x - 8, t.y - 8, ti->z, bounds);
+	}
+}
+
+/**
+ * Draw the service vehicles (fuel truck, baggage train, catering) around an aircraft being turned
+ * around at this gate. They are scenery: they drive up after it parks and leave before pushback.
+ * @param ti The gate tile.
+ */
+static void DrawModularServiceVehicles(const TileInfo *ti)
+{
+	if (IsInvisibilitySet(TransparencyOption::Buildings)) return;
+	DrawModularPushbackTug(ti);
+	int progress = -1;
+	for (const Vehicle *v : VehiclesOnTile(ti->tile)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		progress = GetModularServiceProgress(Aircraft::From(v));
+		if (progress >= 0) break;
+	}
+	if (progress < 0) return;
+
+	struct ServiceVehicle {
+		SpriteID sprite; ///< Sprite offset from SPR_MODAIRPORT_SERVICE.
+		bool along_x; ///< Drives along the X axis (else Y).
+		int park_x, park_y; ///< Where it parks, relative to where the sprite was drawn.
+		int delay; ///< Arrives this much later than the first (in 1/256 of the turnaround).
+	};
+	static const ServiceVehicle passenger_vehicles[] = {
+		{0, true, 2, -5, 0},  // Fuel truck by the wing.
+		{3, false, -5, 1, 12}, // Baggage train by the hold.
+		{5, false, 6, 2, 24},  // Catering truck at the rear door.
+	};
+	static const ServiceVehicle cargo_vehicles[] = {
+		{0, true, 2, -5, 0},   // Fuel truck by the wing.
+		{3, false, -5, 1, 8},  // Cargo train at the front hold.
+		{3, false, 6, 2, 20},  // Cargo train at the rear hold.
+	};
+	const auto &vehicles = GetGateType(ti->tile) == GateType::Cargo ? cargo_vehicles : passenger_vehicles;
+	/* Remote stand (no building next to it): a bus brings the passengers. It parks by the nose for the
+	 * first part of the turnaround and again before departure. */
+	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && (progress < 120 || progress > 150)) {
+		SpriteBounds bounds{{6, 6, 0}, {4, 4, 4}, {-6, -6, 0}};
+		AddSortableSpriteToDraw(SPR_MODAIRPORT_BUS + 0, PAL_NONE, ti->x - 6, ti->y + 2, ti->z, bounds);
+	}
+	for (const ServiceVehicle &sv : vehicles) {
+		/* Drive up during the first part of the turnaround, leave during the last part. */
+		int p = progress - sv.delay / 3;
+		if (p < 0 || progress > 252 - sv.delay / 4) continue;
+		int away = 0;
+		if (p < 20) away = (20 - p) * 10 / 20;
+		int leave_at = 234 - sv.delay / 4;
+		if (progress > leave_at) away = (progress - leave_at) * 10 / 18;
+		int x = ti->x + sv.park_x + (sv.along_x ? away : 0);
+		int y = ti->y + sv.park_y + (sv.along_x ? 0 : away);
+		SpriteBounds bounds = sv.along_x ? SpriteBounds{{9, 6, 0}, {6, 3, 4}, {-9, -6, 0}} : SpriteBounds{{6, 9, 0}, {3, 6, 4}, {-6, -9, 0}};
+		AddSortableSpriteToDraw(SPR_MODAIRPORT_SERVICE + sv.sprite, PAL_NONE, x, y, ti->z, bounds);
+	}
+}
+
+/**
+ * Make a player-built airport a hub, where aircraft leave in departure waves, or a normal airport again.
+ * @param flags Operation to perform.
+ * @param tile Any piece of the airport.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdToggleAirportHub(DoCommandFlags flags, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsModularAirportTile(tile)) return CMD_ERROR;
+	Station *st = Station::GetByTile(tile);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		/* Each click: a wave at the latest every 15, 30, 60, 120 days, then not a hub any more. */
+		switch (st->airport.modular_hub) {
+			case 0: st->airport.modular_hub = 15; break;
+			case 15: st->airport.modular_hub = 30; break;
+			case 30: st->airport.modular_hub = 60; break;
+			case 60: st->airport.modular_hub = 120; break;
+			default: st->airport.modular_hub = 0; break;
+		}
+		SetWindowDirty(WindowClass::StationView, st->index);
+	}
+	return CommandCost();
+}
+
+/**
+ * Choose what a runway of a player-built airport is used for: each click moves on to the next use
+ * (automatic, landings only, takeoffs only, both).
+ * @param flags Operation to perform.
+ * @param tile A tile of the runway.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdSetRunwayRole(DoCommandFlags flags, TileIndex tile)
+{
+	if (!IsValidTile(tile) || !IsModularAirportTile(tile) || GetAirportPiece(tile) != AirportPiece::Runway) return CommandCost(STR_ERROR_NOT_A_RUNWAY);
+	Station *st = Station::GetByTile(tile);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+	if (IsRunwayCrossing(tile)) return CommandCost(STR_ERROR_NOT_A_RUNWAY);
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		std::optional<ModularRunway> rwy = FindModularRunwayAt(tile, GetRunwayAxis(tile));
+		if (!rwy.has_value()) return CMD_ERROR;
+		RunwayRole next = static_cast<RunwayRole>((to_underlying(GetRunwayTileRole(tile)) + 1) % 4);
+		for (uint i = 0; i < rwy->length; i++) {
+			TileIndex t = rwy->GetTile(i);
+			if (!IsRunwayCrossing(t)) SetRunwayTileRole(t, next);
+			MarkTileDirtyByTile(t);
+		}
+		st->airport.modular_layout_version++; // Routes and runway choices depend on it.
+		SetWindowDirty(WindowClass::StationView, st->index);
+	}
+	return CommandCost();
+}
+
+/**
+ * Set the gates in an area of a player-built airport aside for a vehicle group, like an airline's terminal:
+ * aircraft of that group prefer those gates, others keep away from them while they have other gates.
+ * An airport has up to three airline areas.
+ * @param flags Operation to perform.
+ * @param tile One corner of the area.
+ * @param area_start The other corner.
+ * @param group The vehicle group, or GroupID::Invalid() to make the gates open to all again.
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdSetAirlineArea(DoCommandFlags flags, TileIndex tile, TileIndex area_start, GroupID group)
+{
+	if (!IsValidTile(tile) || !IsValidTile(area_start)) return CMD_ERROR;
+	if (group != GroupID::Invalid()) {
+		const Group *g = Group::GetIfValid(group);
+		if (g == nullptr || g->owner != _current_company || g->vehicle_type != VehicleType::Aircraft) return CMD_ERROR;
+	}
+	OrthogonalTileArea ta(tile, area_start);
+	Station *st = nullptr;
+	for (TileIndex t : ta) {
+		if (IsModularAirportTile(t) && GetAirportPiece(t) == AirportPiece::Gate) {
+			st = Station::GetByTile(t);
+			break;
+		}
+	}
+	if (st == nullptr) return CommandCost(STR_ERROR_NO_GATES_THERE);
+	CommandCost ret = CheckOwnership(st->owner);
+	if (ret.Failed()) return ret;
+	uint8_t area = 0;
+	if (group != GroupID::Invalid()) {
+		for (uint i = 0; i < 3 && area == 0; i++) {
+			if (st->airport.modular_area_group[i] == group.base()) area = i + 1;
+		}
+		for (uint i = 0; i < 3 && area == 0; i++) {
+			/* A free slot: unused, or its group was deleted, or no gate uses it any more. */
+			uint16_t g = st->airport.modular_area_group[i];
+			bool used = g != 0xFFFF && Group::IsValidID(g);
+			if (used) {
+				used = false;
+				for (TileIndex t : st->airport) {
+					if (IsModularAirportTileOf(t, st->index) && GetAirportPiece(t) == AirportPiece::Gate && GetGateArea(t) == i + 1) {
+						used = true;
+						break;
+					}
+				}
+			}
+			if (!used) area = i + 1;
+		}
+		if (area == 0) return CommandCost(STR_ERROR_TOO_MANY_AIRLINE_AREAS);
+	}
+	if (flags.Test(DoCommandFlag::Execute)) {
+		if (area != 0) st->airport.modular_area_group[area - 1] = group.base();
+		for (TileIndex t : ta) {
+			if (!IsModularAirportTileOf(t, st->index) || GetAirportPiece(t) != AirportPiece::Gate) continue;
+			SetGateArea(t, area);
+			MarkTileDirtyByTile(t);
+		}
+		SetWindowDirty(WindowClass::StationView, st->index);
+	}
+	return CommandCost();
+}
+
+/**
+ * Company colours of an airport tile; grey for a municipal airport, which no company owns.
+ * @param tile The tile.
+ * @return The palette.
+ */
+static PaletteID GetModularOwnerPalette(TileIndex tile)
+{
+	Owner o = GetTileOwner(tile);
+	return Company::IsValidID(o) ? GetCompanyPalette(o) : PALETTE_TO_GREY;
+}
+
+/**
+ * Hand a player-built airport over to the town: a municipal airport, owned by no company, that every
+ * company may fly to and keep its aircraft at, like the airport of an oil rig.
+ * @param st The airport.
+ * @return True if it was a company's airport and is now municipal.
+ */
+bool MakeModularAirportMunicipal(Station *st)
+{
+	if (st == nullptr || !st->airport.modular || !Company::IsValidID(st->owner)) return false;
+	Company *c = Company::Get(st->owner);
+	Owner old_owner = st->owner;
+	c->infrastructure.airport--;
+	TileArea area = st->airport;
+	area.Expand(2); // Roads and bus stops of the landside, just outside the airfield.
+	for (TileIndex t : area) {
+		if (IsTileType(t, TileType::Road) || (IsTileType(t, TileType::Station) && GetStationIndex(t) == st->index && IsAnyRoadStopTile(t))) {
+			for (RoadTramType rtt : ROADTRAMTYPES_ALL) {
+				RoadType rt = GetRoadType(t, rtt);
+				if (rt == INVALID_ROADTYPE || GetRoadOwner(t, rtt) != old_owner) continue;
+				uint bits = IsTileType(t, TileType::Road) ? (IsNormalRoad(t) ? GetRoadBits(t, rtt).Count() : 2) : 2;
+				if (IsTileType(t, TileType::Road) && !IsNormalRoad(t)) continue; // Level crossings and road depots stay.
+				c->infrastructure.road[rt] -= bits;
+				SetRoadOwner(t, rtt, OWNER_NONE);
+			}
+		}
+		if (!IsTileType(t, TileType::Station) || GetStationIndex(t) != st->index || !IsTileOwner(t, old_owner)) continue;
+		if (!IsAirport(t)) c->infrastructure.station--;
+		SetTileOwner(t, OWNER_NONE);
+		MarkTileDirtyByTile(t);
+	}
+	st->owner = OWNER_NONE;
+	st->UpdateVirtCoord();
+	DirtyCompanyInfrastructureWindows(old_owner);
+	InvalidateWindowClassesData(WindowClass::StationList, 0);
+	SetWindowDirty(WindowClass::StationView, st->index);
+	return true;
+}
+
+bool IsMunicipalHangarTile(TileIndex tile)
+{
+	return IsValidTile(tile) && IsTileType(tile, TileType::Station) && IsHangarTile(tile) && IsTileOwner(tile, OWNER_NONE);
+}
+
+/**
+ * Build a ready-made player-built airport: level its footprint, then build it piece by piece.
+ * @param flags Operation to perform.
+ * @param tile North corner of the footprint.
+ * @param template_id Which airport (#AirportTemplate).
+ * @return The cost of this operation or an error.
+ */
+CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_t template_id)
+{
+	bool transposed = (template_id & AIRPORT_TEMPLATE_TRANSPOSED) != 0;
+	template_id &= ~AIRPORT_TEMPLATE_TRANSPOSED;
+	if (template_id >= to_underlying(AirportTemplate::End) || !IsValidTile(tile)) return CMD_ERROR;
+	uint w, h;
+	std::vector<AirportTemplateOp> ops = GetAirportTemplate(static_cast<AirportTemplate>(template_id), w, h);
+	if (transposed) {
+		/* Turned a quarter: swap x and y everywhere, and the one-way directions with them (NE <-> NW, SE <-> SW). */
+		std::swap(w, h);
+		for (AirportTemplateOp &op : ops) {
+			std::swap(op.x1, op.y1);
+			std::swap(op.x2, op.y2);
+			if ((op.piece & 0xFC) == AIRPORT_TEMPLATE_DIR_OP) op.piece = AIRPORT_TEMPLATE_DIR_OP | (3 - (op.piece & 3));
+		}
+	}
+	if (TileX(tile) + w >= Map::MaxX() || TileY(tile) + h >= Map::MaxY()) return CommandCost(STR_ERROR_TOO_CLOSE_TO_EDGE_OF_MAP);
+
+	CommandCost cost(ExpensesType::Construction);
+	TileIndex end = TileXY(TileX(tile) + w - 1, TileY(tile) + h - 1);
+	if (!flags.Test(DoCommandFlag::Execute)) {
+		/* Estimate: levelling the land and one piece per tile. */
+		cost.AddCost(_price[Price::BuildStationAirport] * (w * h / 2));
+		return cost;
+	}
+
+	/* Level the corners of all tiles, including the far corners of the last row and column; clear that
+	 * edge too, or something standing there (a tree, a fence) keeps a corner from moving. */
+	TileIndex level_end = TileXY(TileX(tile) + w, TileY(tile) + h);
+	Command<Commands::ClearArea>::Do(flags, level_end, tile, false);
+	/* First check that the company may move that much earth now, so we don't leave half an airport. */
+	CommandCost level_test = ExtractCommandCost(Command<Commands::LevelLand>::Do(DoCommandFlags{flags}.Reset(DoCommandFlag::Execute), level_end, tile, false, LevelMode::Level));
+	if (level_test.Failed() && level_test.GetErrorMessage() == STR_ERROR_TERRAFORM_LIMIT_REACHED) return level_test;
+	CommandCost level = ExtractCommandCost(Command<Commands::LevelLand>::Do(flags, level_end, tile, false, LevelMode::Level));
+	if (level.Succeeded()) cost.AddCost(level.GetCost()); // "Already flat" is fine.
+
+	StationID st_id = StationID::Invalid();
+	bool any = false;
+	for (const AirportTemplateOp &op : ops) {
+		TileIndex a = TileXY(TileX(tile) + op.x1, TileY(tile) + op.y1);
+		TileIndex b = TileXY(TileX(tile) + op.x2, TileY(tile) + op.y2);
+		if (op.piece == AIRPORT_TEMPLATE_ROAD_OP || op.piece == AIRPORT_TEMPLATE_BUS_OP) {
+			/* Landside: roads and bus stops. */
+			Axis road_axis = (TileY(a) == TileY(b)) ? Axis::X : Axis::Y;
+			/* A single tile: go by the road it sits in. */
+			if (a == b && TileY(a) > 0 && IsTileType(TileAddXY(a, 0, -1), TileType::Road) && IsTileType(TileAddXY(a, 0, 1), TileType::Road)) road_axis = Axis::Y;
+			CommandCost r;
+			if (op.piece == AIRPORT_TEMPLATE_ROAD_OP) {
+				r = Command<Commands::BuildRoadLong>::Do(flags, b, a, ROADTYPE_ROAD, road_axis, DisallowedRoadDirections{}, false, false, false);
+			} else if (any) {
+				TileArea stops(a, b);
+				r = Command<Commands::BuildRoadStop>::Do(flags, stops.tile, static_cast<uint8_t>(stops.w), static_cast<uint8_t>(stops.h), RoadStopType::Bus, true,
+						road_axis == Axis::X ? DiagDirection::NE : DiagDirection::NW, ROADTYPE_ROAD, ROADSTOP_CLASS_DFLT, 0, st_id, false);
+			}
+			if (r.Failed()) Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport: road at {}x{} not built: {}", TileX(a), TileY(a), r.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(r.GetErrorMessage()));
+			if (r.Succeeded()) cost.AddCost(r.GetCost());
+			continue;
+		}
+		if ((op.piece & 0xFC) == AIRPORT_TEMPLATE_DIR_OP) {
+			if (flags.Test(DoCommandFlag::Execute) && IsModularAirportTile(a) && GetAirportPiece(a) == AirportPiece::Taxiway) {
+				SetOneWayTaxiway(a, static_cast<DiagDirection>(op.piece & 3));
+				MarkTileDirtyByTile(a);
+			}
+			continue;
+		}
+		if ((op.piece & 0xF0) == AIRPORT_TEMPLATE_ROLE_OP) {
+			/* Set the use of the runway through a: the role command cycles, so click until it matches. */
+			RunwayRole want = static_cast<RunwayRole>(op.piece & 0x0F);
+			if (!IsModularAirportTile(a) || GetAirportPiece(a) != AirportPiece::Runway) continue;
+			for (int i = 0; i < 4 && GetRunwayTileRole(a) != want; i++) {
+				if (Command<Commands::SetRunwayRole>::Do(flags, a).Failed()) break;
+			}
+			continue;
+		}
+		CommandCost ret = Command<Commands::BuildAirportPiece>::Do(flags, b, a, op.piece, any ? st_id : StationID::Invalid(), false);
+		if (ret.Failed()) {
+			if (!any) return ret; // The first runway can't be built: give up.
+			Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport: piece {} at {}x{}-{}x{} not built: {}", op.piece, TileX(a), TileY(a), TileX(b), TileY(b), ret.GetErrorMessage() == INVALID_STRING_ID ? std::string{"?"} : GetString(ret.GetErrorMessage()));
+			continue;
+		}
+		cost.AddCost(ret.GetCost());
+		if (!any && IsTileType(a, TileType::Station)) {
+			st_id = GetStationIndex(a);
+			any = true;
+		}
+	}
+	if (any) {
+		Station *st = Station::Get(st_id);
+		st->airport.modular_fenced = true;
+		st->airport.modular_hub = (template_id == to_underlying(AirportTemplate::AtlantaStyle) || template_id == to_underlying(AirportTemplate::AtlantaNoCrossings)) ? 30 : 0;
+		/* Fresh green grass between the runways instead of bare earth after the levelling. */
+		uint gx = std::max<uint>(TileX(tile), 1) - 1, gy = std::max<uint>(TileY(tile), 1) - 1;
+		for (TileIndex t : TileArea(TileXY(gx, gy), std::min<uint>(w + 3, Map::MaxX() - gx), std::min<uint>(h + 3, Map::MaxY() - gy))) {
+			if (IsTileType(t, TileType::Clear) && !IsSnowTile(t) && GetClearGround(t) != ClearGround::Desert) {
+				SetClearGroundDensity(t, ClearGround::Grass, 3);
+				MarkTileDirtyByTile(t);
+			}
+		}
+		Debug(Facility::Misc, Severity::Debug1, "[modapt] ready-made airport {}: {} runways, area {}x{} at {}x{}", template_id, FindModularRunways(st).size(), st->airport.w, st->airport.h, TileX(st->airport.tile), TileY(st->airport.tile));
+	}
+	return cost;
+}
+
+/**
+ * Remove one piece of a player-built (modular) airport.
+ * @param tile The piece to remove.
+ * @param flags Operation to perform.
+ * @return Cost or failure of the operation.
+ */
+static CommandCost RemoveModularAirportPiece(TileIndex tile, DoCommandFlags flags)
+{
+	Station *st = Station::GetByTile(tile);
+
+	if (_current_company != OWNER_WATER) {
+		CommandCost ret = CheckOwnership(st->owner);
+		if (ret.Failed()) return ret;
+	}
+
+	CommandCost ret = EnsureNoVehicleOnGround(tile);
+	if (ret.Failed()) return ret;
+
+	/* Count the remaining pieces to know whether this removes the whole airport. */
+	uint pieces = 0;
+	for (TileIndex t : st->airport) {
+		if (st->TileBelongsToAirport(t)) pieces++;
+	}
+
+	if (pieces == 1) {
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (!a->IsNormalAircraft()) continue;
+			if (a->targetairport == st->index && a->state != FLYING) return CommandCost(STR_ERROR_AIRCRAFT_IN_THE_WAY);
+		}
+	}
+
+	if (flags.Test(DoCommandFlag::Execute)) {
+		if (GetAirportPiece(tile) == AirportPiece::Hangar) {
+			OrderBackup::Reset(tile, false);
+			CloseWindowById(WindowClass::VehicleDepot, tile);
+		}
+		DoClearSquare(tile);
+
+		if (pieces == 1) {
+			MakeStationSpreadAreaSmaller(st);
+			st->airport.Clear();
+			st->airport.modular = false;
+			st->facilities.Reset(StationFacility::Airport);
+			SetWindowClassesDirty(WindowClass::VehicleOrders);
+			Company::Get(st->owner)->infrastructure.airport--;
+		} else {
+			/* Shrink the airport area to the pieces that are left. */
+			TileArea old_area = st->airport;
+			TileArea new_area;
+			for (TileIndex t : old_area) {
+				if (st->TileBelongsToAirport(t)) new_area.Add(t);
+			}
+			static_cast<TileArea &>(st->airport) = new_area;
+			MakeStationSpreadAreaSmaller(st);
+		}
+
+		UpdateModularAirportHangars(st);
+
+		TileArea redraw(tile, 1, 1);
+		redraw.Expand(1);
+		for (TileIndex t : redraw) MarkTileDirtyByTile(t);
+
+		InvalidateWindowData(WindowClass::StationView, st->index, -1);
+		st->AfterStationTileSetChange(false, StationType::Airport);
+	}
+
+	return CommandCost(ExpensesType::Construction, _price[Price::ClearStationAirport]);
 }
 
 /**
@@ -3260,6 +3990,60 @@ static bool DrawCustomStationFoundations(const StationSpec *statspec, BaseStatio
 	return true;
 }
 
+/**
+ * How far is the jet bridge at this gate out? Pulled in without an aircraft, sliding out just after one
+ * parks, docked while it is parked, pulled in again when the tug starts pushing it back.
+ * @param gate The gate tile.
+ * @return 0 pulled in, 1 half out, 2 docked.
+ */
+static uint GetModularJetBridgeExtension(TileIndex gate)
+{
+	for (const Vehicle *v : VehiclesOnTile(gate)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		const Aircraft *a = Aircraft::From(v);
+		if (a->modular_phase != to_underlying(ModularPhase::AtGate)) continue;
+		int progress = GetModularServiceProgress(a);
+		if (progress >= 0 && progress < 6) return 1;
+		return 2;
+	}
+	return 0;
+}
+
+/**
+ * Which jet bridge to draw at a gate: it reaches only as far as the door of the aircraft parked there, so
+ * it stops short for a regional jet and goes a little further for a narrowbody.
+ * @param gate The gate tile.
+ * @return The jet bridge sprite for a terminal to the NE; add the DiagDirection for the others.
+ */
+static SpriteID GetModularJetBridgeSprite(TileIndex gate)
+{
+	uint ext = GetModularJetBridgeExtension(gate);
+	if (ext == 0) return SPR_MODAIRPORT_JETWAY_SHORT;
+	uint cap = 0;
+	for (const Vehicle *v : VehiclesOnTile(gate)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		cap = v->cargo_cap + (v->Next() != nullptr ? v->Next()->cargo_cap : 0);
+		break;
+	}
+	if (cap < 100) return ext == 2 ? SPR_MODAIRPORT_JETWAY_SHORT + 4 : SPR_MODAIRPORT_JETWAY_SHORT; // Regional jet.
+	return ext == 2 ? SPR_MODAIRPORT_JETWAY_NARROW : SPR_MODAIRPORT_JETWAY_SHORT + 4; // Narrowbody.
+}
+
+/**
+ * Is a widebody parked at this gate? It gets two jet bridges, to its front and second doors.
+ * @param gate The gate tile.
+ * @return \c true for a widebody at the gate.
+ */
+static bool IsModularWidebodyAtGate(TileIndex gate)
+{
+	for (const Vehicle *v : VehiclesOnTile(gate)) {
+		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
+		const Aircraft *a = Aircraft::From(v);
+		if (a->modular_phase == to_underlying(ModularPhase::AtGate)) return IsModularWidebody(a);
+	}
+	return false;
+}
+
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
@@ -3306,6 +4090,193 @@ static void DrawTile_Station(TileInfo *ti)
 		if (statspec != nullptr) bridgeable_info = statspec->bridgeable_info;
 	} else {
 		total_offset = 0;
+	}
+
+	if (IsModularAirportTile(ti->tile)) {
+		DrawModularAirportTile(ti);
+
+		/* Perimeter fence along the outside edges of the airport, when the player has fenced it in. */
+		if (Station::GetByTile(ti->tile)->airport.modular_fenced) {
+			static const std::span<const DrawTileSeqStruct> fences[] = {_station_display_fence_ne, _station_display_fence_se, _station_display_fence_sw, _station_display_fence_nw};
+			for (DiagDirection d : EnumRange(DiagDirection::End)) {
+				/* Only along the outside of the airport, not around every runway and taxiway inside it. */
+				if (Station::GetByTile(ti->tile)->airport.Contains(TileAddByDiagDir(ti->tile, d))) continue;
+				DrawTileSpriteSpan fence(PalSpriteID{0, PAL_NONE}, fences[to_underlying(d)]);
+				DrawRailTileSeq(ti, &fence, TransparencyOption::Buildings, 0, 0, GetModularOwnerPalette(ti->tile));
+			}
+		}
+
+		DrawModularFireTrucks(ti);
+		if (GetAirportPiece(ti->tile) == AirportPiece::Taxiway && IsDeicingPad(ti->tile) && !IsInvisibilitySet(TransparencyOption::Buildings)) {
+			for (const Vehicle *u : VehiclesOnTile(ti->tile)) {
+				if (u->type != VehicleType::Aircraft || !u->IsPrimaryVehicle() || Aircraft::From(u)->modular_deice_state != 2) continue;
+				/* Two trucks, one on each side of the aircraft, booms up. */
+				bool along_x = DirToDiagDir(u->direction) == DiagDirection::NE || DirToDiagDir(u->direction) == DiagDirection::SW;
+				int bx = TileX(ti->tile) * TILE_SIZE, by = TileY(ti->tile) * TILE_SIZE;
+				for (int side : {-1, 1}) {
+					int x = bx + 8 + (along_x ? 0 : side * 6);
+					int y = by + 8 + (along_x ? side * 6 : 0);
+					SpriteBounds bounds = along_x ? SpriteBounds{{8, 7, 0}, {7, 3, 4}, {-8, -7, 0}} : SpriteBounds{{7, 8, 0}, {3, 7, 4}, {-7, -8, 0}};
+					AddSortableSpriteToDraw(SPR_MODAIRPORT_DEICING_TRUCK + (along_x ? 0 : 1), PAL_NONE, x - 8, y - 8, ti->z, bounds);
+				}
+				break;
+			}
+		}
+
+		/* Buildings on top of the ground. */
+		std::span<const DrawTileSeqStruct> seq;
+		DrawTileSeqStruct concourse_seq[1];
+		switch (GetAirportPiece(ti->tile)) {
+			case AirportPiece::Hangar: {
+				if (IsModularBigHangar(ti->tile, GetStationIndex(ti->tile))) {
+					/* Door of a big hangar. */
+					uint mask = 0;
+					for (DiagDirection d : EnumRange(DiagDirection::End)) {
+						if (IsModularHangarPart(TileAddByDiagDir(ti->tile, d), GetStationIndex(ti->tile))) mask |= 1U << to_underlying(d);
+					}
+					DiagDirection door = GetAirportPieceDirection(ti->tile);
+					uint variant = door == DiagDirection::SW ? 16 : (door == DiagDirection::SE ? 32 : 0);
+					SpriteID spr = SPR_MODAIRPORT_BIG_HANGAR + variant + mask;
+					/* An aircraft inside: the door is rolled up and its tail shows, in for maintenance. */
+					if (variant != 0) {
+						/* Rolled up while an aircraft goes in or comes out, or is inside. */
+						bool open = false;
+						for (const Vehicle *v : VehiclesOnTile(ti->tile)) {
+							if (v->type == VehicleType::Aircraft && v->IsPrimaryVehicle()) open = true;
+						}
+						if (!open) {
+							for (const Vehicle *v : Vehicle::Iterate()) {
+								if (v->type == VehicleType::Aircraft && v->IsPrimaryVehicle() && v->tile == ti->tile && v->IsInDepot()) {
+									open = true;
+									break;
+								}
+							}
+						}
+						if (open) spr = SPR_MODAIRPORT_BIG_HANGAR_OPEN + (variant - 16) + mask;
+					}
+					concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{spr | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+					seq = concourse_seq;
+					break;
+				}
+				/* Modern hangar (Fake Airport Objects), with its door towards the taxiway. */
+				uint view;
+				switch (GetAirportPieceDirection(ti->tile)) {
+					case DiagDirection::SE: view = 0; break;
+					case DiagDirection::SW: view = 1; break;
+					case DiagDirection::NW: view = 2; break;
+					default:                view = 3; break;
+				}
+				concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{SPR_MODAIRPORT_HANGAR + view, PAL_NONE});
+				seq = concourse_seq;
+				break;
+			}
+			case AirportPiece::Terminal: {
+				/* Face the apron: the side with a gate, else any piece aircraft use. */
+				DiagDirection front = DiagDirection::SE;
+				bool found_gate = false;
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(ti->tile, d);
+					if (!IsModularAirportTileOf(n, GetStationIndex(ti->tile))) continue;
+					if (GetAirportPiece(n) == AirportPiece::Gate) {
+						front = d;
+						found_gate = true;
+						break;
+					}
+					if (!found_gate && IsTaxiablePiece(GetAirportPiece(n))) front = d;
+				}
+				switch (GetTerminalStyle(ti->tile)) {
+					case TerminalStyle::Tower:
+						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 48, PalSpriteID{SPR_MODAIRPORT_TOWER_FAO, PAL_NONE});
+						seq = concourse_seq;
+						break;
+					case TerminalStyle::Landmark:
+						if (GetAirportLandmark(ti->tile) == AirportLandmark::LaxTower) {
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 96, PalSpriteID{SPR_MODAIRPORT_LAX_TOWER, PAL_NONE});
+						} else if (GetAirportLandmark(ti->tile) == AirportLandmark::HangarBody) {
+							uint mask = 0;
+							for (DiagDirection d : EnumRange(DiagDirection::End)) {
+								if (IsModularHangarPart(TileAddByDiagDir(ti->tile, d), GetStationIndex(ti->tile))) mask |= 1U << to_underlying(d);
+							}
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 28, PalSpriteID{(SPR_MODAIRPORT_BIG_HANGAR + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+						} else if (GetAirportLandmark(ti->tile) == AirportLandmark::FireStation) {
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 32, PalSpriteID{SPR_MODAIRPORT_FIRE_STATION, PAL_NONE});
+						} else {
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 40, PalSpriteID{SPR_MODAIRPORT_THEME_BUILDING, PAL_NONE});
+						}
+						seq = concourse_seq;
+						break;
+					case TerminalStyle::CargoBuilding: {
+						/* One long freight hub, joined with the cargo buildings next to it; docks face the stands. */
+						uint mask = 0;
+						for (DiagDirection d : EnumRange(DiagDirection::End)) {
+							TileIndex n = TileAddByDiagDir(ti->tile, d);
+							if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && GetAirportPiece(n) == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::CargoBuilding) mask |= 1U << to_underlying(d);
+						}
+						uint pattern = (TileX(ti->tile) * 7 + TileY(ti->tile) * 3) % 2;
+						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 16, PalSpriteID{(SPR_MODAIRPORT_CARGO_HUB + (to_underlying(front) * 16 + mask) * 2 + pattern) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+						seq = concourse_seq;
+						break;
+					}
+					default: {
+						/* One long glass building, joined with neighbouring terminal and concourse pieces. */
+						uint mask = 0;
+						for (DiagDirection d : EnumRange(DiagDirection::End)) {
+							TileIndex n = TileAddByDiagDir(ti->tile, d);
+							if (!IsModularAirportTileOf(n, GetStationIndex(ti->tile))) continue;
+							AirportPiece np = GetAirportPiece(n);
+							if (np == AirportPiece::Concourse || (np == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::Terminal)) mask |= 1U << to_underlying(d);
+						}
+						concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 30, PalSpriteID{(SPR_MODAIRPORT_MAIN_TERMINAL + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+						seq = concourse_seq;
+						break;
+					}
+				}
+				break;
+			}
+			case AirportPiece::Concourse: {
+				/* One long building: leave out the roof trim towards joined neighbours. */
+				uint mask = 0;
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(ti->tile, d);
+					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n))) mask |= 1U << to_underlying(d);
+				}
+				concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 20, PalSpriteID{(SPR_MODAIRPORT_CONCOURSE + mask) | (1U << PALETTE_MODIFIER_COLOUR), PAL_NONE});
+				seq = concourse_seq;
+				break;
+			}
+			case AirportPiece::Gate:
+				DrawModularServiceVehicles(ti);
+				/* Cargo stands have no jet bridge. */
+				if (GetGateType(ti->tile) == GateType::Cargo) break;
+				/* Jet bridge from a neighbouring terminal or concourse. */
+				for (DiagDirection d : EnumRange(DiagDirection::End)) {
+					TileIndex n = TileAddByDiagDir(ti->tile, d);
+					if (IsModularAirportTileOf(n, GetStationIndex(ti->tile)) && IsTerminalBuilding(GetAirportPiece(n)) &&
+							(GetAirportPiece(n) != AirportPiece::Terminal || GetTerminalStyle(n) == TerminalStyle::Terminal)) {
+						/* The jet bridge reaches out to an aircraft parked here, and is pulled in otherwise. */
+						/* Plain grey, not the company colour (which painted parts of it green, blue, ...). */
+						PalSpriteID jet{(GetModularJetBridgeSprite(ti->tile) + to_underlying(d)) | (1U << PALETTE_MODIFIER_COLOUR), PALETTE_TO_GREY};
+						if (IsModularWidebodyAtGate(ti->tile)) {
+							/* A widebody at the gate: two jet bridges, to its front door and its second door. */
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, PalSpriteID{SPR_MODAIRPORT_DOUBLE_JETWAY + GetModularJetBridgeExtension(ti->tile) * 4 + to_underlying(d), PAL_NONE});
+							seq = concourse_seq;
+						} else {
+							concourse_seq[0] = DrawTileSeqStruct(0, 0, 0, 16, 16, 8, jet);
+							seq = concourse_seq;
+						}
+						break;
+					}
+				}
+				break;
+			default:
+				break;
+		}
+		if (!seq.empty()) {
+			DrawTileSpriteSpan dts(PalSpriteID{0, PAL_NONE}, seq);
+			DrawRailTileSeq(ti, &dts, TransparencyOption::Buildings, 0, 0, GetModularOwnerPalette(ti->tile));
+		}
+		DrawBridgeMiddle(ti, {});
+		return;
 	}
 
 	StationGfx gfx = GetStationGfx(ti->tile);
@@ -3653,7 +4624,7 @@ static void GetTileDesc_Station(TileIndex tile, TileDesc &td)
 		default: NOT_REACHED();
 		case StationType::Rail:     str = STR_LAI_STATION_DESCRIPTION_RAILROAD_STATION; break;
 		case StationType::Airport:
-			str = (IsHangar(tile) ? STR_LAI_STATION_DESCRIPTION_AIRCRAFT_HANGAR : STR_LAI_STATION_DESCRIPTION_AIRPORT);
+			str = ((IsHangar(tile) || IsModularHangarPart(tile, GetStationIndex(tile))) ? STR_LAI_STATION_DESCRIPTION_AIRCRAFT_HANGAR : STR_LAI_STATION_DESCRIPTION_AIRPORT);
 			break;
 		case StationType::Truck:    str = STR_LAI_STATION_DESCRIPTION_TRUCK_LOADING_AREA; break;
 		case StationType::Bus:      str = STR_LAI_STATION_DESCRIPTION_BUS_STATION; break;
@@ -3823,6 +4794,22 @@ static bool ClickTile_Station(TileIndex tile)
 	} else if (IsHangar(tile)) {
 		const Station *st = Station::From(bst);
 		ShowDepotWindow(st->airport.GetHangarTile(st->airport.GetHangarNum(tile)), VehicleType::Aircraft);
+	} else if (IsModularHangarPart(tile, bst->index)) {
+		/* A wall or the back of a big hangar: open the hangar through its nearest door. */
+		std::vector<TileIndex> todo{tile};
+		std::set<uint32_t> seen{tile.base()};
+		for (size_t i = 0; i < todo.size(); i++) {
+			TileIndex t = todo[i];
+			if (GetAirportPiece(t) == AirportPiece::Hangar) {
+				ShowDepotWindow(t, VehicleType::Aircraft);
+				return true;
+			}
+			for (DiagDirection d : EnumRange(DiagDirection::End)) {
+				TileIndex n = TileAddByDiagDir(t, d);
+				if (IsValidTile(n) && IsModularHangarPart(n, bst->index) && seen.insert(n.base()).second) todo.push_back(n);
+			}
+		}
+		ShowStationViewWindow(bst->index);
 	} else {
 		ShowStationViewWindow(bst->index);
 	}
@@ -4913,7 +5900,7 @@ CommandCost ClearTile_Station(TileIndex tile, DoCommandFlags flags)
 	switch (GetStationType(tile)) {
 		case StationType::Rail:     return RemoveRailStation(tile, flags);
 		case StationType::RailWaypoint: return RemoveRailWaypoint(tile, flags);
-		case StationType::Airport:  return RemoveAirport(tile, flags);
+		case StationType::Airport:  return IsModularAirportTile(tile) ? RemoveModularAirportPiece(tile, flags) : RemoveAirport(tile, flags);
 		case StationType::Truck:    [[fallthrough]];
 		case StationType::Bus:
 			if (IsDriveThroughStopTile(tile)) {

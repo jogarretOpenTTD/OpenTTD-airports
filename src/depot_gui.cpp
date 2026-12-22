@@ -39,6 +39,8 @@
 
 #include "table/strings.h"
 
+#include "modular_airport.h"
+
 #include "safeguards.h"
 
 /*
@@ -300,7 +302,7 @@ struct DepotWindow : Window {
 		this->SetupWidgetData(type);
 		this->FinishInitNested(tile);
 
-		this->owner = GetTileOwner(tile);
+		this->owner = IsMunicipalHangarTile(tile) ? _local_company : GetTileOwner(tile);
 		OrderBackup::Reset();
 	}
 
@@ -787,7 +789,7 @@ struct DepotWindow : Window {
 
 		/* Setup disabled buttons. */
 		TileIndex tile(this->window_number);
-		this->SetWidgetsDisabledState(!IsTileOwner(tile, _local_company),
+		this->SetWidgetsDisabledState(!IsTileOwner(tile, _local_company) && !IsMunicipalHangarTile(tile),
 			WID_D_STOP_ALL,
 			WID_D_START_ALL,
 			WID_D_SELL,
@@ -863,7 +865,7 @@ struct DepotWindow : Window {
 				break;
 
 			case WID_D_VEHICLE_LIST:
-				ShowVehicleListWindow(GetTileOwner(this->window_number), this->type, TileIndex(this->window_number));
+				ShowVehicleListWindow(this->owner, this->type, TileIndex(this->window_number));
 				break;
 
 			case WID_D_AUTOREPLACE:

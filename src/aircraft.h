@@ -57,6 +57,25 @@ void UpdateAircraftCache(Aircraft *v, bool update_range = false);
 
 void AircraftLeaveHangar(Aircraft *v, Direction exit_dir);
 void AircraftNextAirportPos_and_Order(Aircraft *v);
+bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query = false);
+/** Where an airport fire truck is: world pixel position and heading. */
+struct ModularFireTruckView { int x, y; bool along_x; bool positive; };
+void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
+
+/** Operations of a player-built airport over the last 30 days. */
+struct ModularAirportStats {
+	uint landings; ///< Aircraft that landed.
+	uint takeoffs; ///< Aircraft that took off.
+	uint average_wait; ///< Average ticks from the start of the approach to touchdown.
+	uint longest_wait; ///< Longest such wait, in ticks.
+	uint busiest_day; ///< Most landings and takeoffs in a single day.
+};
+ModularAirportStats GetModularAirportStats(StationID st);
+
+/** Is this a widebody (a heavy aircraft), for gates, hangars and jet bridges? */
+bool IsModularWidebody(const Aircraft *v);
+int GetModularServiceProgress(const Aircraft *v);
+int GetModularTicksToNextWave(const struct Station *st);
 void SetAircraftPosition(Aircraft *v, int x, int y, int z);
 
 void GetAircraftFlightLevelBounds(const Vehicle *v, int *min, int *max);
@@ -81,6 +100,32 @@ struct Aircraft final : public SpecializedVehicle<Aircraft, VehicleType::Aircraf
 	Direction last_direction = Direction::Invalid;
 	uint8_t number_consecutive_turns = 0; ///< Protection to prevent the aircraft of making a lot of turns in order to reach a specific point.
 	uint8_t turn_counter = 0; ///< Ticks between each turn to prevent > 45 degree turns.
+
+	/* Player-built (modular) airports, see modular_airport.h. */
+	uint8_t modular_phase = 0; ///< What the aircraft is doing at a modular airport (#ModularPhase).
+	TileIndex modular_runway = INVALID_TILE; ///< Threshold tile of the runway used to land or take off.
+	DiagDirection modular_runway_dir = DiagDirection::Invalid; ///< Direction of travel along that runway.
+	TileIndex modular_target = INVALID_TILE; ///< Gate the aircraft is assigned to, or the runway exit while rolling out.
+	TileIndex modular_next = INVALID_TILE; ///< Unused since savegame version 372; kept for loading older saves.
+	std::vector<TileIndex> modular_path; ///< Reserved taxi route still to drive; the first entry is the tile being moved onto.
+	uint8_t modular_hold = 0; ///< Holding pattern leg while waiting to land.
+	uint16_t modular_wait = 0; ///< NOSAVE: Ticks spent waiting on the ground for the way to clear (watchdog).
+	VehicleID modular_waits_for = VehicleID::Invalid(); ///< NOSAVE: The aircraft in the way while waiting (watchdog deadlock check).
+	TileIndex modular_pushback_from = INVALID_TILE; ///< NOSAVE: Gate the aircraft is being pushed back from by a tug.
+	uint64_t modular_hold_since = 0; ///< NOSAVE: When it parked on its holding ramp.
+	uint64_t modular_ready_tick = 0; ///< NOSAVE: When it first asked to line up on its takeoff runway; first come, first served.
+	TileIndex modular_door_tile = INVALID_TILE; ///< NOSAVE: Hangar door the aircraft is passing through, so it is redrawn open and then closed.
+	uint8_t modular_line_checks = 0; ///< NOSAVE: Services at the gate since the last heavy check in a hangar.
+	TileIndex modular_hold_pad = INVALID_TILE; ///< NOSAVE: Holding ramp the departure waits on, out of the way, when its gate was needed.
+	uint8_t modular_hold_state = 0; ///< NOSAVE: 0 not holding, 1 heading for the holding ramp, 2 waiting on it.
+	TileIndex modular_deice_pad = INVALID_TILE; ///< NOSAVE: De-icing pad the aircraft is heading for or standing on.
+	uint16_t modular_deice_ticks = 0; ///< NOSAVE: Ticks left being sprayed on the pad.
+	uint8_t modular_deice_state = 0; ///< NOSAVE: 0 not decided, 1 heading for a pad, 2 being sprayed, 3 done or not needed.
+	TileIndex modular_face_tile = INVALID_TILE; ///< NOSAVE: The next tile on its way, so it can face along the taxiway while it waits.
+	TileIndex modular_wait_tile = INVALID_TILE; ///< NOSAVE: The tile it waits to enter, so a long wait gets its turn at a merge.
+	bool modular_emergency = false; ///< NOSAVE: Declared an emergency: lands first, fire trucks meet it.
+	uint64_t modular_gate_ready = 0; ///< NOSAVE: When it was ready to leave its gate but had to wait for room on the taxiways; first come, first served.
+	bool modular_wave_released = false; ///< NOSAVE: A departure wave let this aircraft go; it may still wait for a free taxiway (metering).
 	VehicleAirFlags flags{}; ///< Aircraft flags. @see VehicleAirFlags
 
 	AircraftCache acache{};

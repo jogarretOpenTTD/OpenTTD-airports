@@ -13,5 +13,7 @@
 #include "command_type.h"
 
 CommandCallback CcBuildAirport;
+void CcToggleAirportHub(Commands cmd, const CommandCost &result, TileIndex tile);
+void CcSetRunwayRole(Commands cmd, const CommandCost &result, TileIndex tile);
 
 #endif /* AIRPORT_CMD_H */

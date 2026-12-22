@@ -1,0 +1,145 @@
+
+## v14 — arrivals first
+
+- When 6+ aircraft are circling for an airport, every runway the player left on automatic takes landings too, even at
+  big hubs; departures wait on the ground. Showcase: peak circling 43 → 14 planes, 183 landings / 84 takeoffs per 18k ticks.
+- Station window: operations over the last 30 days (landings, takeoffs, busiest day, average and longest time from
+  approach to touchdown). Not saved; it rebuilds as the game runs.
+
+## v15 — approach lights, tighter departure lines
+
+- Runway ends: green/red threshold light bar. Approach lights (white barrettes, amber crossbar) run up to 3 tiles
+  out over open ground and the airport's own taxiways; the sequenced flasher runs towards the runway while an
+  aircraft is on final. GRF now 106 sprites.
+- Aircraft lined up for the same runway wait a tile apart centre to centre (no free tile between); elsewhere the
+  one-tile gap stays, because closing it everywhere caused more jams.
+- Classic Atlanta (now 62 x 34): grass strips between the outer runways and the cargo taxiways, with one link
+  each, so arrivals turn off towards the terminals instead of crawling round the cargo loops; the taxiways
+  between each runway pair run one way each side of the middle (no head-on meetings).
+- Taking turns at merges: aircraft let in one that has waited much longer for the same tile.
+- Squeezing past (watchdog) reserves only a few tiles, not its whole route.
+- Waiting aircraft turn to face along the taxiway.
+- Showcase: squeezes 98 -> 28 per 18k ticks, hub landings 208, takeoffs 304 (all airports).
+
+## v16 — no overlaps, real taxiway markings
+
+- Stuck aircraft first look for a free way round (or pull over beside, out of the other's way) instead of
+  squeezing through; at hubs squeezing waits twice as long. Aircraft don't stop wingtip to wingtip beside one
+  waiting on the next lane. Showcase per 18k ticks: squeezes 28 -> 5, close pairs 7 -> 2, hub landings 201,
+  takeoffs 288.
+- Taxiway markings after Atlanta: bends are one smooth curve, junctions get curved fillets, stands get lead-in
+  lines, and dark shoulders where the pavement meets grass. GRF now 114 sprites.
+- Tried and dropped: one-way alleys between concourses (cost ~20% throughput).
+
+## v17 — holding ramps, big hangars, landside road
+
+- Holding ramp: new taxiway style (Holding button; stored as one-way + de-icing bits together). A departure that
+  is only waiting (wave or metering) gives up its gate when an arrival has none, waits on a free holding ramp and
+  leaves when metering allows.
+- Big hangars: a hangar area at least 2 x 2 is one building with a door every other tile on the taxiway side; the
+  rest are HangarBody landmarks. Widebodies prefer big hangars, small aircraft single ones.
+- Heavy checks: servicing stays at the gate; every 8th gate service the aircraft visits a hangar instead.
+- One-way arrows show only while the airport toolbar is open.
+- Cargo buildings redrawn as warehouses (ribbed sheds with roll-up doors, roof-lights).
+- Classic Atlanta: road loop to the international terminal kerb (bus stops), remote stands along it, tower and
+  fire station on the airside edge, de-icing pads south; maintenance base (big hangar 8 x 2, holding ramps) by the
+  north cargo area. A south base was tried and dropped: its traffic jammed the arrivals' end-around.
+- Console: dbg_airport_map x1 y1 x2 y2 prints a letter map.
+- Showcase per 18k ticks: hub landings 193, takeoffs 296, squeezes 8, close pairs 2, peak circling 14.
+
+## v18 — no standoffs, real big hangars, size grouping
+
+- Classic Atlanta: connectors across the runway pairs are one way towards the terminals (north pair south,
+  south pair north); the far-east north connector runs north for the cargo area and maintenance base. New
+  template op AIRPORT_TEMPLATE_DIR_OP sets a single tile's one-way direction.
+- Big hangars: clicking a wall or back opens the depot window of the nearest door; tile info says hangar. A door
+  rolls up with a tail showing while an aircraft is inside (sprites 163-194; GRF now 195 sprites).
+- Gates: light pull (4 tiles per neighbour) towards parking beside aircraft of the same size; terminal (widebody)
+  gates draw two jet bridges.
+- No-crossings Atlanta: remote stands, holding ramps, de-icing, tower, fire station on the airside edge; road loop
+  with bus stop to the international terminal; cargo and an 8 x 2 big hangar on the south side.
+- Los Angeles: 3 x 5 big hangar (doors every other tile) with holding ramps beside it.
+- Single-tile bus stops in templates take the axis of the road they sit in.
+- Showcase per 18k ticks: hub landings 188, takeoffs 259, squeezes 0, close pairs 0, peak circling 24.
+
+## v19 — widebody jet bridges
+
+- Any gate with a widebody parked shows two jet bridges from the building to its front and second doors, angled
+  along the side of the aircraft facing the viewer (sprites 195-206: pulled in, half out, docked x 4 directions;
+  GRF now 207 sprites). Other aircraft keep the single bridge.
+- Classic Atlanta: the main terminal is one tile wide with a lane in front of concourse T, so concourse T's west
+  gates (boxed in before) can be reached.
+
+## v20 — bug fixes from play-testing
+
+- Classic Atlanta's north maintenance base and the east half of the north cargo row could not be reached (only
+  left): the north cargo row is now one way west, with one-way links up from the runway at x 30 and at the east
+  end (where the far-east connector comes up). Planes built in those hangars no longer report the airport lost.
+- Holding ramps beside the cargo taxiways (north x 26-30, south x 53-57); field-side ramps were tried and jammed the
+  north crossing. Arrivals with no free gate can wait on a holding ramp.
+- Freighters: turnaround x4 + 2 days (they linger at the stands); not held for the passenger departure banks.
+- Hangar doors roll up while an aircraft goes in or out, not only while one is inside.
+- No loading percentages over aircraft at player-built airports.
+- Showcase: 21 mail planes (was 6); stale 108 118 targets fixed.
+- Console: dbg_airport_route x1 y1 x2 y2 prints a taxi route.
+- Tried and dropped: runway tile cost 8 (stalled crossings), one-way exit links on the south pair (more jams).
+- Showcase per 18k ticks: hub landings 217, takeoffs 285, squeezes 20, close pairs 14.
+
+## v21 — freight hub, fair runway, closer lines
+
+- Cargo buildings: one joined freight hub (merged by neighbours, company band, roof units, docks on both sides);
+  the landside strip is a truck yard with trailers, some with big-rig cabs (sprites 209-336; GRF now 337 sprites).
+  Classic Atlanta: longer buildings (north x 8-30, south x 36-58) and remote cargo stands (north x 32-50 row 1,
+  south x 20-36 row 32).
+- Takeoff: first come, first served onto a runway (modular_ready_tick), so nobody cuts in front of the aircraft
+  waiting at the end; skipped for an aircraft that waits on us, or after 300 ticks.
+- Departure lines for the same runway may queue beside the runway and past stands (no gaps where those are).
+- Holding ramps: departures leave after at most 3 days; freighter turnaround x3 + 1 day.
+- Fire engines face the way they drive (sprites 207-208). Service vehicles arrive sooner, leave later, and stay
+  while the aircraft is still loading.
+- Merge courtesy stops after 2 x MODULAR_MERGE_TURN of own waiting (was a gridlock source).
+- Note: runs are chaotic; the same build gives very different jam counts with a different start (-G 21 vs 22).
+  Judge changes over at least two starts.
+
+## v22 — airline areas, smoother ground handling
+
+- Airline areas: new "Airline" toolbar button. Pick one of your aircraft groups (an airline), drag over gates: that
+  group's aircraft prefer those gates; other aircraft keep away from them while they have other gates; aircraft
+  of a group with an area prefer it over open gates. Up to three areas per airport (gate m4 bits 5-6; station
+  airport.modular_area_group[3], saveload version ModularAirportsAirlineAreas). Markings (red, light blue, purple)
+  show on the gates while building; the station window lists the areas.
+- Pushback: aircraft back straight out (also at remote stands, by the way they stand), wait if someone is
+  right behind, unless that one waits for them.
+- No line-up-and-wait: an aircraft enters the runway only when it can roll at once.
+- Wind no longer shifts (MODULAR_WIND_CHANGES = false): each shift sent everyone to the other runway ends.
+- Fire trucks redraw the screen around them (smooth movement). Single jet bridges plain grey, not company colour.
+- Classic Atlanta: a second northbound crossing (x 35) to the north cargo area.
+- Never squeeze out of a hangar (a long wait inside made aircraft drive out through others and pile up).
+- Delta demo (WAS, not in the repo): groups Delta / Southwest / Other US airlines / International (+ Delta
+  widebodies), FedEx, UPS, Cargo international; areas: Other US = concourse C, Southwest = D, International = F
+  and the international terminal.
+
+## v23 — OpenTTD 16.0, municipal airports, big-city airport
+
+- Rebased on the OpenTTD 16.0 release (was the development code of 14 Dec 2026). The fork's savegame versions
+  are renumbered after 16.0's last one, so v22 saves don't load; v23 builds load any vanilla save up to 16.0.
+- Gates are let go first come, first served (Aircraft::modular_gate_ready): with long lines to the runways the
+  departure metering held aircraft at their gates, and whoever the game checked first got each freed slot, so
+  some aircraft (Southwest, freighters) never left. Nobody waits at a gate more than 3 days for metering.
+  ModularAircraftHoldsAtGate(v, query) no longer changes anything when windows ask.
+- Jet bridges reach only as far as the aircraft's door: shorter for regional jets, a little longer for
+  narrowbodies (sprites 338-341; GRF now 342 sprites), two bridges for widebodies as before.
+- Fire trucks move a pixel at a time, finish the step they are on before re-routing (no turning back),
+  and follow at taxiing pace a tile or two behind instead of dashing and stopping.
+- Municipal airports: MakeModularAirportMunicipal(st) hands a player-built airport to no company (like an
+  oil rig). Every company may fly there, buy aircraft in its hangars and service them there (vehicle_cmd,
+  order_cmd, FindNearestHangar, depot and build windows); a shared hangar lists only your own aircraft.
+  Grey fences and buildings.
+- Ready-made "big-city airport" (Midfield, 46 x 16): land on the north runway, take off from the south one, two
+  concourses (72 gates) from a main terminal at the west end, 18 remote stands, cargo, hangar, holding ramps,
+  tower, fire station. Any ready-made airport can be built turned a quarter (AIRPORT_TEMPLATE_TRANSPOSED,
+  also in the toolbar menu), for runways the other way. Test scenario "midfield".
+- USA scenario (built from Josh's map with local tools, not in the repo): the player's and AI infrastructure
+  removed, 73 municipal airports named after the real ones, runways turned the real way (E-W runways along the
+  map's y axis): hubs ATL (Atlanta, turned), LAX (Los Angeles, turned), ORD (no crossings, turned), DFW (no
+  crossings), DEN (Los Angeles); big-city airports for JFK, EWR and 20 more; regional airports for the rest.

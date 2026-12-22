@@ -1,0 +1,32 @@
+# Map 256x256, seed 21, flat land, more and larger towns, cargodist for passengers and mail.
+# The showcase: a ready-made Atlanta-style hub (departure wave when 80% of its gates are taken, at the latest every 120 days) in the middle, a ready-made
+# Los Angeles-style airport and eight ready-made regional airports around it; 156 passenger planes and 21 mail planes, no supersonic ones.
+# A railway runs from a station joined to the hub (west side) over the river into Cartborough. Needs station_spread 64.
+dbg_airport_piece 98 115 98 115 20
+dbg_airport_piece 110 119 110 119 12
+dbg_airport_piece 110 119 110 119 12
+dbg_airport_piece 40 40 40 40 21
+dbg_airport_piece 110 40 110 40 21
+dbg_airport_piece 180 40 180 40 21
+dbg_airport_piece 200 120 200 120 21
+dbg_airport_piece 180 200 180 200 21
+dbg_airport_piece 125 205 125 205 21
+dbg_airport_piece 50 160 50 160 21
+dbg_airport_piece 30 100 30 100 21
+dbg_airport_piece 160 150 160 150 22
+dbg_air_test 62 41 108 119 18
+dbg_air_test 132 41 108 119 18
+dbg_air_test 202 41 108 119 18
+dbg_air_test 222 121 108 119 18
+dbg_air_test 202 201 108 119 18
+dbg_air_test 147 206 108 119 18
+dbg_air_test 72 161 108 119 18
+dbg_air_test 52 101 108 119 18
+dbg_air_test 219 159 108 119 12
+dbg_air_test 132 41 108 119 3 MAIL
+dbg_air_test 62 41 108 119 3 MAIL
+dbg_air_test 222 121 108 119 3 MAIL
+dbg_air_test 147 206 108 119 3 MAIL
+dbg_air_test 52 101 108 119 3 MAIL
+dbg_air_test 219 159 108 119 6 MAIL
+dbg_rail_link 97 124 97 158

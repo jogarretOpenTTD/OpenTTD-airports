@@ -99,6 +99,7 @@ struct AirportSpec : NewGRFSpecBase<AirportClassID> {
 	}
 
 	static const AirportSpec dummy; ///< The dummy airport.
+	static const AirportSpec modular; ///< Spec shared by all player-built (modular) airports.
 
 private:
 	static AirportSpec specs[NUM_AIRPORTS]; ///< Specs of the airports.

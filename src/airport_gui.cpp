@@ -31,7 +31,13 @@
 #include "gui.h"
 #include "command_func.h"
 #include "airport_cmd.h"
+#include "modular_airport.h"
+#include "error.h"
+#include "group.h"
 #include "station_cmd.h"
+#include "station_base.h"
+#include "texteff.hpp"
+#include "landscape.h"
 #include "timer/timer.h"
 #include "timer/timer_game_calendar.h"
 
@@ -49,6 +55,33 @@ static uint8_t _selected_airport_layout;          ///< selected airport layout n
 static void ShowBuildAirportPicker(Window *parent);
 
 SpriteID GetCustomAirportSprite(const AirportSpec *as, uint8_t layout);
+
+/**
+ * Show whether the airport is a hub now, as a floating text over the clicked tile.
+ * @param result Result of the command.
+ * @param tile The clicked airport tile.
+ */
+void CcToggleAirportHub(Commands, const CommandCost &result, TileIndex tile)
+{
+	if (result.Failed() || !IsTileType(tile, TileType::Station)) return;
+	const Station *st = Station::GetByTile(tile);
+	Point pt = RemapCoords(TileX(tile) * TILE_SIZE + TILE_SIZE / 2, TileY(tile) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(tile));
+	EncodedString msg = st->airport.modular_hub != 0 ? GetEncodedString(STR_AIRPORT_HUB_ON, st->index, st->airport.modular_hub) : GetEncodedString(STR_AIRPORT_HUB_OFF, st->index);
+	AddTextEffect(std::move(msg), pt.x, pt.y, Ticks::DAY_TICKS * 3, TextEffectMode::Rising);
+}
+
+/**
+ * Show the use a runway has now, as a floating text over the clicked tile.
+ * @param result Result of the command.
+ * @param tile The clicked runway tile.
+ */
+void CcSetRunwayRole(Commands, const CommandCost &result, TileIndex tile)
+{
+	if (result.Failed() || !IsModularAirportTile(tile)) return;
+	static const StringID names[] = {STR_AIRPORT_RUNWAY_ROLE_AUTOMATIC, STR_AIRPORT_RUNWAY_ROLE_LANDING, STR_AIRPORT_RUNWAY_ROLE_TAKEOFF, STR_AIRPORT_RUNWAY_ROLE_BOTH};
+	Point pt = RemapCoords(TileX(tile) * TILE_SIZE + TILE_SIZE / 2, TileY(tile) * TILE_SIZE + TILE_SIZE / 2, GetTileMaxPixelZ(tile));
+	AddTextEffect(GetEncodedString(names[to_underlying(GetRunwayTileRole(tile))]), pt.x, pt.y, Ticks::DAY_TICKS * 3, TextEffectMode::Rising);
+}
 
 void CcBuildAirport(Commands, const CommandCost &result, TileIndex tile)
 {
@@ -81,21 +114,71 @@ static void PlaceAirport(TileIndex tile)
 	ShowSelectStationIfNeeded(TileArea(tile, _thd.size.x / TILE_SIZE, _thd.size.y / TILE_SIZE), proc);
 }
 
+/**
+ * Build pieces of a player-built airport over a dragged area.
+ * @param start_tile Start of the drag.
+ * @param end_tile End of the drag.
+ * @param piece Kind of piece to build.
+ */
+static void PlaceAirportPieces(TileIndex start_tile, TileIndex end_tile, AirportPiece piece, bool cargo = false, bool one_way = false, uint8_t extra = 0)
+{
+	bool adjacent = _ctrl_pressed;
+	uint8_t p = to_underlying(piece) | (cargo ? AIRPORT_PIECE_CARGO_FLAG : 0) | (one_way ? to_underlying(AIRPORT_PIECE_ONE_WAY_STYLE) << AIRPORT_PIECE_STYLE_SHIFT : 0) | extra;
+
+	auto proc = [=](bool test, StationID to_join) -> bool {
+		if (test) {
+			return Command<Commands::BuildAirportPiece>::Do(CommandFlagsToDCFlags(GetCommandFlags<Commands::BuildAirportPiece>()), end_tile, start_tile, p, StationID::Invalid(), adjacent).Succeeded();
+		} else {
+			return Command<Commands::BuildAirportPiece>::Post(STR_ERROR_CAN_T_BUILD_AIRPORT_PIECE_HERE, CcBuildAirport, end_tile, start_tile, p, to_join, adjacent);
+		}
+	};
+
+	ShowSelectStationIfNeeded(TileArea(start_tile, end_tile), proc);
+}
+
+/**
+ * Which piece a toolbar button builds.
+ * @param widget The button.
+ * @return The piece, or AirportPiece::None if the button doesn't build pieces.
+ */
+static AirportPiece GetPieceForWidget(WidgetID widget)
+{
+	switch (widget) {
+		case WID_AT_RUNWAY:  return AirportPiece::Runway;
+		case WID_AT_TAXIWAY:
+		case WID_AT_ONE_WAY: return AirportPiece::Taxiway;
+		case WID_AT_GATE:
+		case WID_AT_CARGO:   return AirportPiece::Gate;
+		case WID_AT_HANGAR:  return AirportPiece::Hangar;
+		case WID_AT_TERMINAL: return AirportPiece::Terminal;
+		case WID_AT_CONCOURSE: return AirportPiece::Concourse;
+		case WID_AT_FIRE_STATION: return AirportPiece::Terminal;
+		case WID_AT_DEICING: return AirportPiece::Taxiway;
+		case WID_AT_HOLDING: return AirportPiece::Taxiway;
+		default:             return AirportPiece::None;
+	}
+}
+
 /** Airport build toolbar window handler. */
 struct BuildAirToolbarWindow : Window {
 	WidgetID last_user_action = INVALID_WIDGET; ///< Last started user action.
+	uint8_t ready_made = 0; ///< Ready-made airport (#AirportTemplate) chosen to place.
 
 	BuildAirToolbarWindow(WindowDesc &desc, WindowNumber window_number) : Window(desc)
 	{
 		this->InitNested(window_number);
 		this->OnInvalidateData();
 		if (_settings_client.gui.link_terraform_toolbar) ShowTerraformToolbar(this);
+		_modular_show_build_markings = true; // One-way arrows show while building.
+		MarkWholeScreenDirty();
 	}
 
 	void Close([[maybe_unused]] int data = 0) override
 	{
 		if (this->IsWidgetLowered(WID_AT_AIRPORT)) SetViewportCatchmentStation(nullptr, true);
 		if (_settings_client.gui.link_terraform_toolbar) CloseWindowById(WindowClass::ScenarioGenerateLandscape, 0, false);
+		_modular_show_build_markings = false;
+		MarkWholeScreenDirty();
 		this->Window::Close();
 	}
 
@@ -110,6 +193,7 @@ struct BuildAirToolbarWindow : Window {
 
 		bool can_build = CanBuildVehicleInfrastructure(VehicleType::Aircraft);
 		this->SetWidgetDisabledState(WID_AT_AIRPORT, !can_build);
+		this->SetWidgetsDisabledState(!can_build, WID_AT_RUNWAY, WID_AT_TAXIWAY, WID_AT_ONE_WAY, WID_AT_GATE, WID_AT_CARGO, WID_AT_HANGAR, WID_AT_TERMINAL, WID_AT_CONCOURSE, WID_AT_FIRE_STATION, WID_AT_DEICING, WID_AT_HOLDING, WID_AT_AIRLINE, WID_AT_FENCE, WID_AT_HUB, WID_AT_RUNWAY_ROLE, WID_AT_READY);
 		if (!can_build) {
 			CloseWindowById(WindowClass::BuildStation, TransportType::Air);
 
@@ -119,6 +203,8 @@ struct BuildAirToolbarWindow : Window {
 			this->GetWidget<NWidgetCore>(WID_AT_AIRPORT)->SetToolTip(STR_TOOLBAR_AIRCRAFT_BUILD_AIRPORT_TOOLTIP);
 		}
 	}
+
+	GroupID airline_group = GroupID::Invalid(); ///< Airline (vehicle group) for the airline area tool.
 
 	void OnClick([[maybe_unused]] Point pt, WidgetID widget, [[maybe_unused]] int click_count) override
 	{
@@ -130,21 +216,132 @@ struct BuildAirToolbarWindow : Window {
 				}
 				break;
 
+			case WID_AT_RUNWAY:
+			case WID_AT_TAXIWAY:
+			case WID_AT_ONE_WAY:
+			case WID_AT_GATE:
+			case WID_AT_CARGO:
+			case WID_AT_HANGAR:
+			case WID_AT_TERMINAL:
+			case WID_AT_CONCOURSE:
+			case WID_AT_FIRE_STATION:
+			case WID_AT_DEICING:
+			case WID_AT_HOLDING:
+			case WID_AT_FENCE:
+			case WID_AT_HUB:
+			case WID_AT_RUNWAY_ROLE:
+				if (HandlePlacePushButton(this, widget, SPR_CURSOR_AIRPORT, HT_RECT)) {
+					this->last_user_action = widget;
+				}
+				break;
+
+			case WID_AT_READY: {
+				if (this->IsWidgetLowered(WID_AT_READY)) {
+					ResetObjectToPlace();
+					break;
+				}
+				DropDownList list;
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA, to_underlying(AirportTemplate::AtlantaStyle)));
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, to_underlying(AirportTemplate::AtlantaNoCrossings)));
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_LOS_ANGELES, to_underlying(AirportTemplate::LosAngelesStyle)));
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_MIDFIELD, to_underlying(AirportTemplate::Midfield)));
+				list.push_back(MakeDropDownListStringItem(STR_AIRPORT_READY_REGIONAL, to_underlying(AirportTemplate::Regional)));
+				/* The same airports turned a quarter, for runways the other way. */
+				for (AirportTemplate t : {AirportTemplate::AtlantaStyle, AirportTemplate::AtlantaNoCrossings, AirportTemplate::LosAngelesStyle, AirportTemplate::Midfield, AirportTemplate::Regional}) {
+					static const StringID names[] = {STR_AIRPORT_READY_ATLANTA, STR_AIRPORT_READY_REGIONAL, STR_AIRPORT_READY_LOS_ANGELES, STR_AIRPORT_READY_ATLANTA_NO_CROSSINGS, STR_AIRPORT_READY_MIDFIELD};
+					list.push_back(MakeDropDownListStringItem(GetString(STR_AIRPORT_READY_TURNED, names[to_underlying(t)]), to_underlying(t) | AIRPORT_TEMPLATE_TRANSPOSED));
+				}
+				ShowDropDownList(this, std::move(list), -1, WID_AT_READY);
+				break;
+			}
+
 			case WID_AT_DEMOLISH:
 				HandlePlacePushButton(this, WID_AT_DEMOLISH, ANIMCURSOR_DEMOLISH, HT_RECT | HT_DIAGONAL);
 				this->last_user_action = widget;
 				break;
+
+			case WID_AT_AIRLINE: {
+				if (this->IsWidgetLowered(WID_AT_AIRLINE)) {
+					ResetObjectToPlace();
+					break;
+				}
+				/* Choose the airline (vehicle group), then drag over the gates. */
+				DropDownList list;
+				list.push_back(MakeDropDownListStringItem(STR_AIRLINE_AREA_OPEN_TO_ALL, GroupID::Invalid().base()));
+				for (const Group *g : Group::Iterate()) {
+					if (g->owner != _local_company || g->vehicle_type != VehicleType::Aircraft) continue;
+					list.push_back(MakeDropDownListStringItem(GetString(STR_GROUP_NAME, g->index), g->index.base()));
+				}
+				if (list.size() == 1) {
+					ShowErrorMessage(GetEncodedString(STR_ERROR_NO_AIRCRAFT_GROUPS), {}, WarningLevel::Info);
+					break;
+				}
+				ShowDropDownList(this, std::move(list), -1, WID_AT_AIRLINE);
+				break;
+			}
 
 			default: break;
 		}
 	}
 
 
+	void OnDropdownSelect(WidgetID widget, int index, int) override
+	{
+		if (widget == WID_AT_AIRLINE) {
+			this->airline_group = GroupID(static_cast<uint16_t>(index));
+			if (HandlePlacePushButton(this, WID_AT_AIRLINE, SPR_CURSOR_AIRPORT, HT_RECT)) this->last_user_action = WID_AT_AIRLINE;
+			return;
+		}
+		if (widget != WID_AT_READY) return;
+		this->ready_made = static_cast<uint8_t>(index);
+		if (HandlePlacePushButton(this, WID_AT_READY, SPR_CURSOR_AIRPORT, HT_RECT)) {
+			this->last_user_action = WID_AT_READY;
+			uint w, h;
+			GetAirportTemplate(static_cast<AirportTemplate>(index & ~AIRPORT_TEMPLATE_TRANSPOSED), w, h);
+			if ((index & AIRPORT_TEMPLATE_TRANSPOSED) != 0) std::swap(w, h);
+			SetTileSelectSize(w, h);
+		}
+	}
+
 	void OnPlaceObject([[maybe_unused]] Point pt, TileIndex tile) override
 	{
 		switch (this->last_user_action) {
 			case WID_AT_AIRPORT:
 				PlaceAirport(tile);
+				break;
+
+			case WID_AT_RUNWAY:
+			case WID_AT_ONE_WAY:
+				VpStartPlaceSizing(tile, VPM_X_OR_Y, DDSP_BUILD_STATION);
+				break;
+
+			case WID_AT_TAXIWAY:
+			case WID_AT_GATE:
+			case WID_AT_CARGO:
+			case WID_AT_HANGAR:
+			case WID_AT_TERMINAL:
+			case WID_AT_CONCOURSE:
+			case WID_AT_FIRE_STATION:
+			case WID_AT_DEICING:
+			case WID_AT_HOLDING:
+			case WID_AT_AIRLINE:
+				VpStartPlaceSizing(tile, VPM_X_AND_Y, DDSP_BUILD_STATION);
+				break;
+
+			case WID_AT_FENCE:
+				Command<Commands::ToggleAirportFence>::Post(STR_ERROR_CAN_T_DO_THIS, tile);
+				break;
+
+			case WID_AT_HUB:
+				Command<Commands::ToggleAirportHub>::Post(STR_ERROR_CAN_T_DO_THIS, CcToggleAirportHub, tile);
+				break;
+
+			case WID_AT_RUNWAY_ROLE:
+				Command<Commands::SetRunwayRole>::Post(STR_ERROR_CAN_T_DO_THIS, CcSetRunwayRole, tile);
+				break;
+
+			case WID_AT_READY:
+				Command<Commands::BuildAirportTemplate>::Post(STR_ERROR_CAN_T_BUILD_AIRPORT_HERE, CcBuildAirport, tile, this->ready_made);
 				break;
 
 			case WID_AT_DEMOLISH:
@@ -167,8 +364,17 @@ struct BuildAirToolbarWindow : Window {
 
 	void OnPlaceMouseUp([[maybe_unused]] ViewportPlaceMethod select_method, ViewportDragDropSelectionProcess select_proc, [[maybe_unused]] Point pt, TileIndex start_tile, TileIndex end_tile) override
 	{
-		if (pt.x != -1 && select_proc == DDSP_DEMOLISH_AREA) {
+		if (pt.x == -1) return;
+		if (select_proc == DDSP_DEMOLISH_AREA) {
 			GUIPlaceProcDragXY(select_proc, start_tile, end_tile);
+		} else if (select_proc == DDSP_BUILD_STATION && this->last_user_action == WID_AT_AIRLINE) {
+			Command<Commands::SetAirlineArea>::Post(STR_ERROR_CAN_T_DO_THIS, end_tile, start_tile, this->airline_group);
+		} else if (select_proc == DDSP_BUILD_STATION) {
+			AirportPiece piece = GetPieceForWidget(this->last_user_action);
+			if (piece != AirportPiece::None) PlaceAirportPieces(start_tile, end_tile, piece, this->last_user_action == WID_AT_CARGO, this->last_user_action == WID_AT_ONE_WAY,
+					this->last_user_action == WID_AT_FIRE_STATION ? static_cast<uint8_t>((to_underlying(TerminalStyle::Landmark) << AIRPORT_PIECE_STYLE_SHIFT) | (to_underlying(AirportLandmark::FireStation) << AIRPORT_PIECE_LANDMARK_SHIFT)) :
+					this->last_user_action == WID_AT_DEICING ? static_cast<uint8_t>(to_underlying(AIRPORT_PIECE_DEICING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT) :
+					this->last_user_action == WID_AT_HOLDING ? static_cast<uint8_t>(to_underlying(AIRPORT_PIECE_HOLDING_STYLE) << AIRPORT_PIECE_STYLE_SHIFT) : 0);
 		}
 	}
 
@@ -198,6 +404,14 @@ struct BuildAirToolbarWindow : Window {
 	static inline HotkeyList hotkeys{"airtoolbar", {
 		Hotkey('1', "airport", WID_AT_AIRPORT),
 		Hotkey('2', "demolish", WID_AT_DEMOLISH),
+		Hotkey('3', "runway", WID_AT_RUNWAY),
+		Hotkey('4', "taxiway", WID_AT_TAXIWAY),
+		Hotkey('5', "gate", WID_AT_GATE),
+		Hotkey('6', "hangar", WID_AT_HANGAR),
+		Hotkey('7', "terminal", WID_AT_TERMINAL),
+		Hotkey('8', "concourse", WID_AT_CONCOURSE),
+		Hotkey('9', "fence", WID_AT_FENCE),
+		Hotkey('0', "cargo", WID_AT_CARGO),
 	}, AirportToolbarGlobalHotkeys};
 };
 
@@ -209,6 +423,22 @@ static constexpr std::initializer_list<NWidgetPart> _nested_air_toolbar_widgets 
 	EndContainer(),
 	NWidget(NWID_HORIZONTAL),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_AT_AIRPORT), SetFill(0, 1), SetToolbarMinimalSize(2), SetSpriteTip(SPR_IMG_AIRPORT, STR_TOOLBAR_AIRCRAFT_BUILD_AIRPORT_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_RUNWAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY, STR_TOOLBAR_AIRCRAFT_BUILD_RUNWAY_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_TAXIWAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY, STR_TOOLBAR_AIRCRAFT_BUILD_TAXIWAY_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_ONE_WAY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY, STR_TOOLBAR_AIRCRAFT_BUILD_ONE_WAY_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_GATE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_GATE, STR_TOOLBAR_AIRCRAFT_BUILD_GATE_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_CARGO), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_CARGO, STR_TOOLBAR_AIRCRAFT_BUILD_CARGO_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HANGAR), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR, STR_TOOLBAR_AIRCRAFT_BUILD_HANGAR_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_TERMINAL), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_TERMINAL, STR_TOOLBAR_AIRCRAFT_BUILD_TERMINAL_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_CONCOURSE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_BUILD_CONCOURSE, STR_TOOLBAR_AIRCRAFT_BUILD_CONCOURSE_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_FIRE_STATION), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_FIRE_STATION, STR_TOOLBAR_AIRCRAFT_FIRE_STATION_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_DEICING), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_DEICING_PAD, STR_TOOLBAR_AIRCRAFT_DEICING_PAD_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HOLDING), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_HOLDING_PAD, STR_TOOLBAR_AIRCRAFT_HOLDING_PAD_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_AIRLINE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_AIRLINE_AREA, STR_TOOLBAR_AIRCRAFT_AIRLINE_AREA_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_FENCE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_FENCE, STR_TOOLBAR_AIRCRAFT_FENCE_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_HUB), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_HUB, STR_TOOLBAR_AIRCRAFT_HUB_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_RUNWAY_ROLE), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE, STR_TOOLBAR_AIRCRAFT_RUNWAY_ROLE_TOOLTIP),
+		NWidget(WWT_TEXTBTN, Colours::DarkGreen, WID_AT_READY), SetFill(0, 1), SetToolbarMinimalSize(2), SetStringTip(STR_TOOLBAR_AIRCRAFT_READY, STR_TOOLBAR_AIRCRAFT_READY_TOOLTIP),
 		NWidget(WWT_PANEL, Colours::DarkGreen), SetToolbarSpacerMinimalSize(), SetFill(1, 1), EndContainer(),
 		NWidget(WWT_IMGBTN, Colours::DarkGreen, WID_AT_DEMOLISH), SetFill(0, 1), SetToolbarMinimalSize(1), SetSpriteTip(SPR_IMG_DYNAMITE, STR_TOOLTIP_DEMOLISH_BUILDINGS_ETC),
 	EndContainer(),

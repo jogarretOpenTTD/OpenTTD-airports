@@ -364,9 +364,10 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			};
 			/* North pair: arrivals on the outer runway, departures on the inner one. */
 			row(0, RWY); links(1); exits(1);
-			/* Between the north runways: one way each side of the middle, out to the end-arounds. */
-			ops.push_back({29, 2, L, 2, ONE_WAY});
-			ops.push_back({30, 2, R, 2, ONE_WAY});
+			/* Between the north runways: one way west, out to the west end-around. Traffic lands and takes off
+			 * towards the west (the template sets the wind), so the departures queue at the east end and the
+			 * landed aircraft come round the west end, away from them. */
+			ops.push_back({R, 2, L, 2, ONE_WAY});
 			links(3);
 			/* Departure lines: a taxiway right along each takeoff runway, where aircraft queue for the runway end
 			 * without blocking the lanes to and from the gates. */
@@ -391,9 +392,8 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			row(14, TWY); row(15, TWY);
 			ops.push_back({48, 13, 56, 13, DEICE});
 			row(16, TWY); row(17, RWY); links(18);
-			/* Between the south runways, like the north: one way each side of the middle. */
-			ops.push_back({29, 19, L, 19, ONE_WAY});
-			ops.push_back({30, 19, R, 19, ONE_WAY});
+			/* Between the south runways, like the north: one way west, to the west end-around. */
+			ops.push_back({R, 19, L, 19, ONE_WAY});
 			links(20);
 			auto plain_links = [&](uint8_t y) { for (uint8_t x : connectors) ops.push_back({x, y, x, y, TWY}); };
 			row(21, RWY); plain_links(22); row(23, TWY);
@@ -419,14 +419,14 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			row(30, RWY);
 			/* One-way end-around taxiways past the ends of the departure runways, like Atlanta's: aircraft that
 			 * landed on an outer runway reach the terminals without crossing a runway, and traffic never meets
-			 * head-on. North: both ends lead from the arrival side (row 2) down to the terminal lanes (row 6).
-			 * South: landed aircraft go west along row 23 and up the west end-around; the east end-around takes
-			 * departures down to the south runways. */
+			 * head-on. North: the west end leads from the arrival side (row 2) down to the terminal lanes (row 6),
+			 * clear of the departures queuing at the east end. South: landed aircraft go west along row 23 and up
+			 * the west end-around; the east end-around takes departures down to the fifth runway, whose
+			 * threshold is at its east end. */
 			ops.push_back({0, 2, 0, 6, ONE_WAY});
-			ops.push_back({59, 2, 59, 6, ONE_WAY});
-			ops.push_back({59, 15, 59, 28, ONE_WAY});
+			ops.push_back({59, 15, 59, 27, ONE_WAY}); // Ends beside the cargo apron, which leads on to the fifth runway.
 			ops.push_back({58, 23, 1, 23, ONE_WAY});
-			ops.push_back({58, 28, 1, 28, ONE_WAY});
+			ops.push_back({1, 28, 58, 28, ONE_WAY}); // Towards the fifth runway's threshold at the east end.
 			ops.push_back({0, 23, 0, 15, ONE_WAY});
 			/* Land on the south runway of the pair; the fifth runway, beyond the cargo complex, is for takeoffs:
 			 * departures reach it down the east end-around without crossing anything, and the freighters at the

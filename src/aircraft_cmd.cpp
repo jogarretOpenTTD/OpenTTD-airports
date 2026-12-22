@@ -2152,8 +2152,8 @@ static constexpr uint8_t MODULAR_HOLD_TO_SERVICE_PAD = 5;
 static constexpr uint8_t MODULAR_HOLD_AT_SERVICE_PAD = 6;
 static constexpr uint8_t MODULAR_HOLD_SERVICE_DONE = 7;
 static constexpr uint8_t MODULAR_HOLD_IN_HEAVY_CHECK = 8; ///< Inside the hangar for a heavy check.
-static constexpr uint MODULAR_SERVICE_PAD_DAYS = 4; ///< Least days parked by the hangar before a heavy check.
-static constexpr uint MODULAR_HEAVY_CHECK_DAYS = 2; ///< Days inside the hangar for a heavy check.
+static constexpr uint MODULAR_SERVICE_PAD_DAYS = 12; ///< Least days parked by the hangar before a heavy check.
+static constexpr uint MODULAR_HEAVY_CHECK_DAYS = 5; ///< Days inside the hangar for a heavy check.
 static constexpr uint MODULAR_SERVICE_PAD_RANGE = 8; ///< A holding ramp this close to a hangar (tiles) is a waiting area for it.
 static constexpr uint MODULAR_HOLD_FOR_INBOUND = 0; ///< Non-zero: departures also give up their gates for aircraft still in the air (more taxiing, tested worse).
 static constexpr uint8_t MODULAR_HEAVY_CHECK_EVERY = 5; ///< After this many services at the gate, an aircraft goes to a hangar for a heavy check. ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
@@ -3030,8 +3030,15 @@ static std::vector<TileIndex> PlanModularRoute(const Station *st, TileIndex from
 static uint ModularRouteLength(const Station *st, TileIndex from, TileIndex goal)
 {
 	if (from == goal) return 0;
-	std::vector<TileIndex> route = PlanModularRoute(st, from, goal);
-	return route.empty() ? UINT_MAX : static_cast<uint>(route.size());
+	/* Read it from the cached distances to the goal rather than planning the whole route: with a thousand aircraft
+	 * choosing runways and ramps, planning every candidate route was most of the game's time. */
+	const ModularDistanceCache *c;
+	const std::vector<uint16_t> &dist = ModularTaxiDistances(st, goal, c);
+	int x = static_cast<int>(TileX(from)) - static_cast<int>(TileX(c->origin));
+	int y = static_cast<int>(TileY(from)) - static_cast<int>(TileY(c->origin));
+	if (x < 0 || y < 0 || x >= static_cast<int>(c->w) || y >= static_cast<int>(c->h)) return UINT_MAX;
+	uint16_t d = dist[static_cast<size_t>(y) * c->w + x];
+	return d == UINT16_MAX ? UINT_MAX : d;
 }
 
 /**
@@ -3784,7 +3791,28 @@ static ModularRunwayRoles GetAutomaticModularRunwayRoles(const Station *st);
  * @param st The airport.
  * @return The roles.
  */
-static ModularRunwayRoles GetModularRunwayRoles(const Station *st)
+static ModularRunwayRoles ComputeModularRunwayRoles(const Station *st);
+
+/**
+ * The runway roles of an airport, worked out again when its layout changes, and once a day in case the player
+ * set a runway's use.
+ * @param st The airport.
+ * @return The roles.
+ */
+static const ModularRunwayRoles &GetModularRunwayRoles(const Station *st)
+{
+	struct Cached { uint32_t version = UINT32_MAX; uint64_t tick = 0; ModularRunwayRoles roles; };
+	static std::unordered_map<uint16_t, Cached> cache;
+	Cached &c = cache[st->index.base()];
+	if (c.version != st->airport.modular_layout_version || TimerGameTick::counter - c.tick >= Ticks::DAY_TICKS || TimerGameTick::counter < c.tick) {
+		c.version = st->airport.modular_layout_version;
+		c.tick = TimerGameTick::counter;
+		c.roles = ComputeModularRunwayRoles(st);
+	}
+	return c.roles;
+}
+
+static ModularRunwayRoles ComputeModularRunwayRoles(const Station *st)
 {
 	ModularRunwayRoles automatic = GetAutomaticModularRunwayRoles(st);
 	bool any_set = false;
@@ -3857,7 +3885,7 @@ static ModularRunwayRoles GetAutomaticModularRunwayRoles(const Station *st)
  */
 static uint CountModularDepartureRunways(const Station *st)
 {
-	ModularRunwayRoles roles = GetModularRunwayRoles(st);
+	const ModularRunwayRoles &roles = GetModularRunwayRoles(st);
 	return static_cast<uint>(std::max(roles.departures.size(), roles.arrivals.empty() ? size_t{0} : size_t{1}));
 }
 
@@ -3873,7 +3901,7 @@ static uint CountModularDepartureRunways(const Station *st)
 static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 {
 	uint need = GetModularRunwayNeed(v) + 1;
-	ModularRunwayRoles roles = GetModularRunwayRoles(st);
+	const ModularRunwayRoles &roles = GetModularRunwayRoles(st);
 
 	/* Departure runways without departure demand may take arrivals too. */
 	std::vector<ModularRunway> mixed = roles.arrivals;
@@ -3907,7 +3935,7 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 
 	const ModularRunway *chosen = nullptr;
 	uint best = UINT_MAX;
-	for (const std::vector<ModularRunway> *list : {&mixed, &roles.departures}) {
+	for (const std::vector<ModularRunway> *list : {static_cast<const std::vector<ModularRunway> *>(&mixed), &roles.departures}) {
 		for (const ModularRunway &rwy : *list) {
 			if (rwy.length < need) continue;
 			DiagDirection dir = GetRunwayFlowDir(st, rwy.axis);
@@ -3950,14 +3978,26 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex
 {
 	uint need = GetModularRunwayNeed(v) + 1;
 	uint full_run = GetModularRunwayNeed(v) * MODULAR_MAX_ROLL_FACTOR + 2; // Runway ahead needed at an intersection.
-	ModularRunwayRoles roles = GetModularRunwayRoles(st);
+	const ModularRunwayRoles &roles = GetModularRunwayRoles(st);
 	TileIndex here = TileVirtXY(v->x_pos, v->y_pos);
 
-	/* Who is queuing for which entry already? */
-	std::map<TileIndex, uint> queued;
-	for (const Aircraft *a : Aircraft::Iterate()) {
-		if (a == v || a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::TaxiOut)) continue;
-		if (IsValidTile(a->modular_runway)) queued[a->modular_runway]++;
+	/* Who is queuing for which entry already? Counted once a tick per airport: with a thousand aircraft, counting
+	 * for every aircraft that asks took a large part of the game's time. */
+	struct Queued { uint64_t tick = UINT64_MAX; std::map<TileIndex, uint> entries; };
+	static std::unordered_map<uint16_t, Queued> queued_cache;
+	Queued &qc = queued_cache[st->index.base()];
+	if (qc.tick != TimerGameTick::counter) {
+		qc.tick = TimerGameTick::counter;
+		qc.entries.clear();
+		for (const Aircraft *a : Aircraft::Iterate()) {
+			if (a->targetairport != st->index || a->modular_phase != to_underlying(ModularPhase::TaxiOut)) continue;
+			if (IsValidTile(a->modular_runway)) qc.entries[a->modular_runway]++;
+		}
+	}
+	std::map<TileIndex, uint> queued = qc.entries;
+	if (v->modular_phase == to_underlying(ModularPhase::TaxiOut) && IsValidTile(v->modular_runway)) {
+		auto self = queued.find(v->modular_runway);
+		if (self != queued.end() && self->second > 0) self->second--;
 	}
 
 	for (const std::vector<ModularRunway> *list : {&roles.departures, &roles.arrivals}) {
@@ -3997,7 +4037,10 @@ static bool ChooseModularTakeoffRunway(Aircraft *v, const Station *st, TileIndex
 				}
 			}
 		}
-		if (best != UINT_MAX) return true;
+		if (best != UINT_MAX) {
+			qc.entries[v->modular_runway]++; // Counts for the next ones choosing this tick.
+			return true;
+		}
 	}
 	return false;
 }
@@ -5386,7 +5429,7 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 				break;
 			}
 			if (v->modular_hold_state == MODULAR_HOLD_AT_SERVICE_PAD) {
-				if (TimerGameTick::counter - v->modular_hold_since < MODULAR_SERVICE_PAD_DAYS * Ticks::DAY_TICKS + (v->index.base() % 8) * Ticks::DAY_TICKS / 2) break;
+				if (TimerGameTick::counter - v->modular_hold_since < MODULAR_SERVICE_PAD_DAYS * Ticks::DAY_TICKS + (v->index.base() % 8) * Ticks::DAY_TICKS) break;
 				v->modular_hold_state = MODULAR_HOLD_SERVICE_DONE;
 				v->modular_hold_pad = INVALID_TILE;
 				v->modular_path.clear();

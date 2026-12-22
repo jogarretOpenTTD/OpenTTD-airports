@@ -3429,6 +3429,15 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 				st->airport.modular_hub = 0;
 				break;
 		}
+		/* Atlanta's taxiways are laid out for traffic landing and taking off towards the west (template -x): the
+		 * departures queue at the east end, and landed aircraft take the end-around past the west end, away from
+		 * that queue. With the wind the other way the two met at the west end and blocked each other. */
+		if (static_cast<AirportTemplate>(template_id) == AirportTemplate::AtlantaStyle) {
+			/* Wind N gives flow towards -x and -y, S towards +x (see GetRunwayFlowDir). Mirroring flips x after the
+			 * turn, so it only reverses the flow when the runways run along x. */
+			bool towards_plus = mirrored && !transposed;
+			st->airport.modular_wind = towards_plus ? Direction::S : Direction::N;
+		}
 		/* Fresh green grass between the runways instead of bare earth after the levelling. */
 		uint gx = std::max<uint>(TileX(tile), 1) - 1, gy = std::max<uint>(TileY(tile), 1) - 1;
 		for (TileIndex t : TileArea(TileXY(gx, gy), std::min<uint>(w + 3, Map::MaxX() - gx), std::min<uint>(h + 3, Map::MaxY() - gy))) {

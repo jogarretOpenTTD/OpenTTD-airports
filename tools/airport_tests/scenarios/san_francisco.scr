@@ -1,0 +1,8 @@
+# Map 256x256, seed 21. The ready-made San Francisco (end-around taxiway) with two regional airports; 40 planes and 10 freighters.
+dbg_airport_piece 20 20 20 20 112
+dbg_airport_piece 150 200 150 200 21
+dbg_airport_piece 150 165 150 165 21
+dbg_air_test 172 201 23 22 20
+dbg_air_test 172 201 23 22 5 MAIL
+dbg_air_test 172 166 23 22 20
+dbg_air_test 172 166 23 22 5 MAIL

@@ -116,7 +116,8 @@ VehicleTypeIndexArray<const StringID> _send_to_depot_msg_table = {
 std::tuple<CommandCost, VehicleID, uint, uint16_t, CargoArray> CmdBuildVehicle(DoCommandFlags flags, TileIndex tile, EngineID eid, bool use_free_vehicles, CargoType cargo, ClientID client_id)
 {
 	/* Elementary check for valid location. */
-	if (!IsDepotTile(tile) || (!IsTileOwner(tile, _current_company) && !IsMunicipalHangarTile(tile))) return { CMD_ERROR, VehicleID::Invalid(), 0, 0, {} };
+	/* Not in a municipal airport's hangar: those are for maintenance; an airline buys its aircraft in its own hangar. */
+	if (!IsDepotTile(tile) || !IsTileOwner(tile, _current_company)) return { CMD_ERROR, VehicleID::Invalid(), 0, 0, {} };
 
 	VehicleType type = GetDepotVehicleType(tile);
 

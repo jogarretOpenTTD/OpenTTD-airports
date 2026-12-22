@@ -789,6 +789,8 @@ struct DepotWindow : Window {
 
 		/* Setup disabled buttons. */
 		TileIndex tile(this->window_number);
+		/* A municipal airport's hangar is for maintenance only: no buying there, build your own hangar. */
+		this->SetWidgetsDisabledState(!IsTileOwner(tile, _local_company), WID_D_BUILD, WID_D_CLONE);
 		this->SetWidgetsDisabledState(!IsTileOwner(tile, _local_company) && !IsMunicipalHangarTile(tile),
 			WID_D_STOP_ALL,
 			WID_D_START_ALL,

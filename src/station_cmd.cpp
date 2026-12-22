@@ -3305,7 +3305,8 @@ bool IsMunicipalHangarTile(TileIndex tile)
 CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_t template_id)
 {
 	bool transposed = (template_id & AIRPORT_TEMPLATE_TRANSPOSED) != 0;
-	template_id &= ~AIRPORT_TEMPLATE_TRANSPOSED;
+	bool mirrored = (template_id & AIRPORT_TEMPLATE_MIRRORED) != 0;
+	template_id &= ~(AIRPORT_TEMPLATE_TRANSPOSED | AIRPORT_TEMPLATE_MIRRORED);
 	if (template_id >= to_underlying(AirportTemplate::End) || !IsValidTile(tile)) return CMD_ERROR;
 	uint w, h;
 	std::vector<AirportTemplateOp> ops = GetAirportTemplate(static_cast<AirportTemplate>(template_id), w, h);
@@ -3316,6 +3317,14 @@ CommandCost CmdBuildAirportTemplate(DoCommandFlags flags, TileIndex tile, uint8_
 			std::swap(op.x1, op.y1);
 			std::swap(op.x2, op.y2);
 			if ((op.piece & 0xFC) == AIRPORT_TEMPLATE_DIR_OP) op.piece = AIRPORT_TEMPLATE_DIR_OP | (3 - (op.piece & 3));
+		}
+	}
+	if (mirrored) {
+		/* Mirrored: x runs the other way, and the one-way directions along x with it (NE <-> SW). */
+		for (AirportTemplateOp &op : ops) {
+			op.x1 = static_cast<uint8_t>(w - 1 - op.x1);
+			op.x2 = static_cast<uint8_t>(w - 1 - op.x2);
+			if ((op.piece & 0xFC) == AIRPORT_TEMPLATE_DIR_OP && (op.piece & 1) == 0) op.piece ^= 2;
 		}
 	}
 	if (TileX(tile) + w >= Map::MaxX() || TileY(tile) + h >= Map::MaxY()) return CommandCost(STR_ERROR_TOO_CLOSE_TO_EDGE_OF_MAP);

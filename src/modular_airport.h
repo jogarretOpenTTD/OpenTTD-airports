@@ -81,6 +81,8 @@ enum class AirportTemplate : uint8_t {
 
 /** Flag on the template number of #CmdBuildAirportTemplate: build it turned a quarter, its rows becoming columns (x and y swapped). */
 static constexpr uint8_t AIRPORT_TEMPLATE_TRANSPOSED = 0x80;
+/** Flag on the template number of #CmdBuildAirportTemplate: build it mirrored, east and west swapped (after turning). */
+static constexpr uint8_t AIRPORT_TEMPLATE_MIRRORED = 0x40;
 
 /** One step of building a ready-made airport: a rectangle of pieces, relative to its north corner. */
 struct AirportTemplateOp {

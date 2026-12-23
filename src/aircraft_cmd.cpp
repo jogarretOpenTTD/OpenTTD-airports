@@ -2158,6 +2158,44 @@ static constexpr uint MODULAR_HEAVY_CHECK_DAYS = 5; ///< Days inside the hangar 
 static constexpr uint MODULAR_SERVICE_PAD_RANGE = 14; ///< A holding ramp this close to a hangar (tiles) is a waiting area for it.
 static constexpr uint MODULAR_HOLD_FOR_INBOUND = 0; ///< Non-zero: departures also give up their gates for aircraft still in the air (more taxiing, tested worse).
 static constexpr uint8_t MODULAR_HEAVY_CHECK_EVERY = 5; ///< After this many services at the gate, an aircraft goes to a hangar for a heavy check. ///< With this many aircraft circling, departure runways take landings too. ///< Departure metering: at most this many aircraft taxiing out per departure runway.
+
+/** The top-level group (airline) a group belongs to; DEFAULT_GROUP for ungrouped aircraft. */
+static GroupID ModularTopGroup(GroupID g)
+{
+	for (int depth = 0; depth < 16 && g != DEFAULT_GROUP && g != ALL_GROUP; depth++) {
+		const Group *grp = Group::GetIfValid(g);
+		if (grp == nullptr) return DEFAULT_GROUP;
+		if (grp->parent == GroupID::Invalid()) return g;
+		g = grp->parent;
+	}
+	return g;
+}
+
+/**
+ * The main airline at an airport: the top-level group with the most aircraft heading there. Worked out once a day.
+ * @param st The airport.
+ * @return That group, or DEFAULT_GROUP.
+ */
+static GroupID ModularHubAirline(const Station *st)
+{
+	static std::map<uint32_t, std::pair<uint64_t, GroupID>> cache;
+	auto &[when, main] = cache[st->index.base()];
+	uint64_t day = TimerGameTick::counter / Ticks::DAY_TICKS + 1;
+	if (when == day) return main;
+	when = day;
+	std::map<uint32_t, int> count;
+	for (const Aircraft *a : Aircraft::Iterate()) {
+		if (!a->IsNormalAircraft() || a->targetairport != st->index) continue;
+		GroupID g = ModularTopGroup(a->group_id);
+		if (g != DEFAULT_GROUP) count[g.base()]++;
+	}
+	main = DEFAULT_GROUP;
+	int best = 0;
+	for (const auto &[g, n] : count) {
+		if (n > best) { best = n; main = GroupID(g); }
+	}
+	return main;
+}
 static constexpr bool MODULAR_DEPARTURE_METERING = true; ///< Hold aircraft at the gate when the lines to the runways are long.
 static constexpr uint MODULAR_MAX_ROUTE = 4096;   ///< Longest taxi route considered.
 static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff needs this many times the runway an aircraft needs ahead of it (landing rolls are at most twice the need).
@@ -5153,7 +5191,9 @@ static void UpdateModularApronBuses(Station *st)
 				/* Passengers off after it parks, and on again before it leaves. */
 				want[key(t, Kind::Bus)] = {(p >= 0 && p < 110) || (p > 150 && p < 246), a};
 			}
-			if (cargo && p >= 8 && p <= 238) MarkTileDirtyByTile(t); // The main-deck loader lifts (drawn with the stand).
+			if (cargo && p >= 8 && p <= 238 && (TimerGameTick::counter + t.base() * 37) % MODULAR_LOADER_STEP_TICKS < 8) {
+				MarkTileDirtyByTile(t); // The main-deck loader moves its lift (drawn with the stand).
+			}
 			/* Bags (or freight) off, and later on. */
 			bool bags = cargo ? ((p >= 6 && p < 120) || (p > 132 && p < 236)) : ((p >= 6 && p < 100) || (p > 140 && p < 236));
 			want[key(t, cargo ? Kind::Cargo : Kind::Baggage)] = {bags, a};
@@ -5988,6 +6028,12 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 			/* Most servicing and fixing is done at the gate; every so often an aircraft goes to the hangar
 			 * for a heavy check instead of flying on. */
 			/* Only where it may use a hangar: its own airline's or the airport's, not another airline's. */
+			/* A hub's maintenance base is mostly its own airline's: other airlines' aircraft take a heavy check
+			 * there only about one time in four (otherwise elsewhere, or later). */
+			if (v->modular_line_checks >= MODULAR_HEAVY_CHECK_EVERY && st->airport.modular_hub != 0 && ModularTopGroup(v->group_id) != ModularHubAirline(st) &&
+					(v->index.base() + TimerGameTick::counter / Ticks::DAY_TICKS) % 4 != 0) {
+				v->modular_line_checks = 1;
+			}
 			if (v->modular_line_checks >= MODULAR_HEAVY_CHECK_EVERY && st->airport.HasHangar() && v->current_order.IsType(OT_GOTO_STATION) &&
 					ChooseModularHangar(v, st) != INVALID_TILE) {
 				v->modular_line_checks = 1;

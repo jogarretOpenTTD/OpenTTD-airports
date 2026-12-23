@@ -337,3 +337,17 @@
   (81). Locking only near the runway, or letting a long wait break the lock, did not help (9 squeezes each, ~155
   switches). Runway switches are back (~290 in 12000 ticks).
 - Baggage and cargo trains redraw where their carts were, too: moving carts left smears behind.
+
+## v36 — ATL north end, maintenance mostly the hub airline's, slower loader
+
+- ATL north end: cargo stands along the whole front of the north cargo buildings (x 8-30; the holding pads in front
+  of the building are gone), and the maintenance apron runs from x 32 right up to the hangar (x 45; the four cargo
+  stands out there had no building). Freighters waiting for a stand use the apron too.
+- At a hub, aircraft of other airlines than the hub's main one (the top-level group with most aircraft heading there,
+  worked out daily) take a heavy check there only about one time in four, so the maintenance apron is mostly the
+  hub airline's (about 80% Delta on the Delta save).
+- Main-deck loader: each lift step lasts 100 ticks (was 24, which looked frantic on fast forward), and its tile is
+  redrawn only when the lift moves.
+- Delta save (local fleet script, not committed): passenger aircraft cut by a quarter (155 -> 114: Delta 96 -> 68,
+  Delta Connection 12 -> 9, Southwest 15 -> 11, United and American 2 each fewer; international unchanged) and every
+  freighter doubled (23 -> 46).

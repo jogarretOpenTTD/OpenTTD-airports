@@ -4633,7 +4633,7 @@ static std::vector<ModularFireTruck> _modular_fire_trucks;
  */
 struct ModularApronBus {
 	enum class State : uint8_t { Out, Parked, Back };
-	enum class Kind : uint8_t { Bus, Baggage, Cargo }; ///< A bus, or a tug with baggage carts or cargo containers.
+	enum class Kind : uint8_t { Bus, Baggage, Cargo, Shuttle }; ///< A bus; a tug with baggage carts or cargo for an aircraft; or cargo moving between warehouse doors.
 	Kind kind = Kind::Bus;
 	StationID st;
 	TileIndex stand = INVALID_TILE; ///< The remote stand it serves.
@@ -4645,8 +4645,10 @@ struct ModularApronBus {
 	Direction dir = Direction::NE;
 	State state = State::Out;
 	std::deque<std::pair<int, int>> trail; ///< Where it drove, newest first, a point per pixel: the carts follow it.
+	uint8_t carts = 3; ///< Carts or dollies behind the tug.
+	uint8_t seed = 0; ///< Picks what each dolly carries.
+	bool loaded = true; ///< Cargo dollies carry something (else they are empty).
 };
-static constexpr int MODULAR_TRAIN_CARTS = 3; ///< Carts behind a baggage tug.
 static constexpr int MODULAR_TRAIN_SPACING = 4; ///< Pixels from one cart (or the tug) to the next.
 static std::vector<ModularApronBus> _modular_apron_buses;
 
@@ -4669,10 +4671,17 @@ static void CollectModularApronBuses(std::vector<ModularApronBusView> &out)
 			continue;
 		}
 		if (visible(b.x, b.y)) out.push_back({b.x / 256, b.y / 256, b.dir, ModularApronBusView::Sprite::Tug});
-		for (int k = 1; k <= MODULAR_TRAIN_CARTS; k++) {
+		for (int k = 1; k <= b.carts; k++) {
 			auto [pos, dir] = ModularTrainCart(b, k * MODULAR_TRAIN_SPACING);
 			if (!visible(pos.first, pos.second)) continue;
-			out.push_back({pos.first / 256, pos.second / 256, dir, b.kind == ModularApronBus::Kind::Cargo ? ModularApronBusView::Sprite::Container : ModularApronBusView::Sprite::Cart});
+			using S = ModularApronBusView::Sprite;
+			S spr = S::Cart;
+			if (b.kind != ModularApronBus::Kind::Baggage) {
+				/* Mostly containers, some netted pallets; now and then an empty dolly in a shuttle. */
+				uint r = (b.seed * 7 + k * 13) % 10;
+				spr = !b.loaded ? S::Empty : r < 6 ? S::Container : (r < 9 || b.kind == ModularApronBus::Kind::Cargo) ? S::Pallet : S::Empty;
+			}
+			out.push_back({pos.first / 256, pos.second / 256, dir, spr});
 		}
 	}
 }
@@ -4736,7 +4745,17 @@ static DiagDirection ModularBusTerminalSide(TileIndex t, StationID st, bool carg
  * @param to The tile to get to, or INVALID_TILE for the nearest terminal door.
  * @return The tiles, both ends included; empty if there is no way.
  */
-static std::vector<TileIndex> PlanModularBusRoute(StationID st, TileIndex from, TileIndex to, bool cargo = false)
+/** Is this an empty cargo stand: where a shuttle may drive (it keeps off taxiways and away from parked aircraft)? */
+static bool ModularShuttleCanDrive(TileIndex t, StationID st)
+{
+	if (!ModularBusCanDrive(t, st) || GetAirportPiece(t) != AirportPiece::Gate || GetGateType(t) != GateType::Cargo) return false;
+	for (const Vehicle *v : VehiclesOnTile(t)) {
+		if (v->type == VehicleType::Aircraft) return false;
+	}
+	return true;
+}
+
+static std::vector<TileIndex> PlanModularBusRoute(StationID st, TileIndex from, TileIndex to, bool cargo = false, bool shuttle = false)
 {
 	std::map<uint32_t, std::pair<int, TileIndex>> best; // tile -> (cost, came from)
 	using Item = std::pair<int, uint32_t>;
@@ -4752,7 +4771,7 @@ static std::vector<TileIndex> PlanModularBusRoute(StationID st, TileIndex from, 
 		if (to == INVALID_TILE ? ModularBusTerminalSide(t, st, cargo) != DiagDirection::Invalid : t == to) { found = t; break; }
 		for (DiagDirection d : EnumRange(DiagDirection::End)) {
 			TileIndex n = TileAddByDiagDir(t, d);
-			if (!ModularBusCanDrive(n, st)) continue;
+			if (shuttle ? !ModularShuttleCanDrive(n, st) : !ModularBusCanDrive(n, st)) continue;
 			int step = GetAirportPiece(n) == AirportPiece::Gate ? 2 : 6; // Keep off the taxiways.
 			auto it = best.find(n.base());
 			if (it != best.end() && it->second.first <= cost + step) continue;
@@ -4858,8 +4877,8 @@ static Direction ModularBusDirection(int dx, int dy, Direction old)
 /** Send a bus along a new airside route. @return false if there is no way. */
 static bool RouteModularBus(ModularApronBus &bus, TileIndex from, TileIndex to, bool into_terminal = false)
 {
-	bool cargo = bus.kind == ModularApronBus::Kind::Cargo;
-	std::vector<TileIndex> route = PlanModularBusRoute(bus.st, from, to, cargo);
+	bool cargo = bus.kind == ModularApronBus::Kind::Cargo || bus.kind == ModularApronBus::Kind::Shuttle;
+	std::vector<TileIndex> route = PlanModularBusRoute(bus.st, from, to, cargo, bus.kind == ModularApronBus::Kind::Shuttle);
 	if (route.size() < 2) return false;
 	std::pair<int, int> nudge(0, 0);
 	bool fresh = bus.x == 0 && bus.y == 0;
@@ -5007,7 +5026,7 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 		if (std::abs(o.x - bus.x) > 40 * 256 || std::abs(o.y - bus.y) > 40 * 256) continue;
 		keep_behind(o.x, o.y);
 		if (o.kind != ModularApronBus::Kind::Bus) {
-			for (int k = 1; k <= MODULAR_TRAIN_CARTS; k++) {
+			for (int k = 1; k <= o.carts; k++) {
 				auto p = ModularTrailPoint(o, k * MODULAR_TRAIN_SPACING);
 				keep_behind(p.first, p.second);
 			}
@@ -5087,6 +5106,7 @@ static void UpdateModularApronBuses(Station *st)
 				/* Passengers off after it parks, and on again before it leaves. */
 				want[key(t, Kind::Bus)] = {(p >= 0 && p < 110) || (p > 150 && p < 246), a};
 			}
+			if (cargo && p >= 8 && p <= 238) MarkTileDirtyByTile(t); // The main-deck loader lifts (drawn with the stand).
 			/* Bags (or freight) off, and later on. */
 			bool bags = cargo ? ((p >= 6 && p < 120) || (p > 132 && p < 236)) : ((p >= 6 && p < 100) || (p > 140 && p < 236));
 			want[key(t, cargo ? Kind::Cargo : Kind::Baggage)] = {bags, a};
@@ -5095,6 +5115,7 @@ static void UpdateModularApronBuses(Station *st)
 			ModularApronBus &bus = *it;
 			if (bus.st != st->index) { ++it; continue; }
 			if (!ModularBusCanDrive(bus.stop, st->index) || !ModularBusCanDrive(bus.stand, st->index)) { dirty_at(bus); it = _modular_apron_buses.erase(it); continue; } // The airport changed.
+			if (bus.kind == Kind::Shuttle) { ++it; continue; } // On its way from one warehouse door to another.
 			auto w = want.find(key(bus.stand, bus.kind));
 			bool wanted = w != want.end() && w->second.now;
 			const Aircraft *plane = w != want.end() ? w->second.a : nullptr;
@@ -5102,6 +5123,7 @@ static void UpdateModularApronBuses(Station *st)
 			if (!wanted && bus.state != ModularApronBus::State::Back) {
 				bool ok = bus.kind == Kind::Bus ? RouteModularBus(bus, TileVirtXY(bus.x / 256, bus.y / 256), bus.stop, true) : RouteModularTrain(bus, plane, false);
 				if (!ok) { dirty_at(bus); it = _modular_apron_buses.erase(it); continue; }
+				if (bus.kind == Kind::Cargo) bus.loaded = !bus.loaded; // What came off goes in; what went on leaves empty dollies.
 				bus.state = ModularApronBus::State::Back;
 			} else if (wanted && bus.state == ModularApronBus::State::Back && bus.kind == Kind::Bus) {
 				if (RouteModularBus(bus, TileVirtXY(bus.x / 256, bus.y / 256), bus.stand)) bus.state = ModularApronBus::State::Out;
@@ -5121,6 +5143,12 @@ static void UpdateModularApronBuses(Station *st)
 			bus.kind = kind;
 			bus.st = st->index;
 			bus.stand = stand;
+			bus.seed = static_cast<uint8_t>(stand.base() * 31 + TimerGameTick::counter / 8);
+			if (kind == Kind::Cargo) {
+				/* Empty dollies come to unload; loaded ones come to load. */
+				bus.loaded = GetModularServiceProgress(w.a) > 128;
+				bus.carts = ModularBusTerminalSide(stand, st->index, true) != DiagDirection::Invalid ? 2 : 4; // At a building the main-deck loader takes the rest of the side.
+			}
 			if (kind != Kind::Bus && ModularBusTerminalSide(stand, st->index, kind == Kind::Cargo) != DiagDirection::Invalid) {
 				bus.stop = stand; // Straight out of the building beside the aircraft.
 			} else {
@@ -5132,6 +5160,48 @@ static void UpdateModularApronBuses(Station *st)
 			bool ok = kind == Kind::Bus ? RouteModularBus(bus, bus.stop, stand) : RouteModularTrain(bus, w.a, true);
 			if (!ok) { no_way[k] = TimerGameTick::counter + 2000; continue; }
 			_modular_apron_buses.push_back(std::move(bus));
+		}
+	}
+
+	/* Cargo shuttles: dollies of containers and pallets moving between warehouse doors along empty cargo stands, so
+	 * a cargo apron has some life between flights. About one for every ten warehouse doors, five at most. */
+	if (TimerGameTick::counter % 32 == st->index.base() % 32) {
+		static std::map<uint32_t, std::pair<uint64_t, std::vector<TileIndex>>> doors_cache; // station -> (when, cargo doors)
+		auto &[when, doors] = doors_cache[st->index.base()];
+		if (when == 0 || TimerGameTick::counter - when > 512) {
+			when = std::max<uint64_t>(1, TimerGameTick::counter);
+			doors.clear();
+			for (TileIndex t : st->airport) {
+				if (IsModularAirportTileOf(t, st->index) && GetAirportPiece(t) == AirportPiece::Gate && GetGateType(t) == GateType::Cargo &&
+						ModularBusTerminalSide(t, st->index, true) != DiagDirection::Invalid) {
+					doors.push_back(t);
+				}
+			}
+		}
+		int have = 0;
+		for (const auto &b : _modular_apron_buses) if (b.st == st->index && b.kind == Kind::Shuttle) have++;
+		int max = std::min<int>(5, (static_cast<int>(doors.size()) + 5) / 10);
+		if (have < max && doors.size() >= 2) {
+			TileIndex a = doors[InteractiveRandomRange(static_cast<uint32_t>(doors.size()))];
+			std::vector<TileIndex> near;
+			for (TileIndex t : doors) {
+				uint dist = DistanceManhattan(a, t);
+				if (dist >= 3 && dist <= 14 && (TileX(a) == TileX(t) || TileY(a) == TileY(t))) near.push_back(t); // Along the same row of stands.
+			}
+			TileIndex b = near.empty() ? a : near[InteractiveRandomRange(static_cast<uint32_t>(near.size()))];
+			if (b != a && ModularShuttleCanDrive(a, st->index) && ModularShuttleCanDrive(b, st->index)) {
+				ModularApronBus bus;
+				bus.kind = Kind::Shuttle;
+				bus.st = st->index;
+				bus.stop = a;
+				bus.stand = b;
+				bus.carts = 4 + InteractiveRandomRange(2);
+				bus.seed = static_cast<uint8_t>(InteractiveRandom());
+				bus.loaded = InteractiveRandomRange(5) != 0;
+				bus.state = ModularApronBus::State::Back; // Into the building at the far door, and gone.
+				bool routed = RouteModularBus(bus, a, b, true);
+				if (routed) _modular_apron_buses.push_back(std::move(bus));
+			}
 		}
 	}
 

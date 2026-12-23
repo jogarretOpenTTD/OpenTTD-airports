@@ -3101,7 +3101,14 @@ void DrawModularApronBuses(const TileInfo *ti)
 	for (const ModularApronBusView &b : buses) {
 		if (b.sprite != ModularApronBusView::Sprite::Bus) {
 			/* Baggage tug and carts: our own small sprites, drawn about their middle. */
-			SpriteID spr = b.sprite == ModularApronBusView::Sprite::Tug ? SPR_MODAIRPORT_BAGGAGE_TUG : b.sprite == ModularApronBusView::Sprite::Cart ? SPR_MODAIRPORT_BAGGAGE_CART : SPR_MODAIRPORT_CONTAINER_DOLLY;
+			SpriteID spr;
+			switch (b.sprite) {
+				case ModularApronBusView::Sprite::Tug: spr = SPR_MODAIRPORT_BAGGAGE_TUG; break;
+				case ModularApronBusView::Sprite::Cart: spr = SPR_MODAIRPORT_BAGGAGE_CART; break;
+				case ModularApronBusView::Sprite::Pallet: spr = SPR_MODAIRPORT_PALLET_DOLLY; break;
+				case ModularApronBusView::Sprite::Empty: spr = SPR_MODAIRPORT_EMPTY_DOLLY; break;
+				default: spr = SPR_MODAIRPORT_CONTAINER_DOLLY; break;
+			}
 			AddSortableSpriteToDraw(spr + to_underlying(b.dir), PAL_NONE, b.x - 8, b.y - 8, GetSlopePixelZ(b.x, b.y), SpriteBounds{{7, 7, 0}, {2, 2, 3}, {-7, -7, 0}});
 			continue;
 		}
@@ -3121,6 +3128,82 @@ void DrawModularApronBuses(const TileInfo *ti)
  * around at this gate. They are scenery: they drive up after it parks and leave before pushback.
  * @param ti The gate tile.
  */
+/** The way a vehicle faces when driving along (dx, dy), an axis. */
+static Direction ModularAxisDirection(int dx, int dy)
+{
+	if (dx < 0) return Direction::NE;
+	if (dx > 0) return Direction::SW;
+	if (dy < 0) return Direction::NW;
+	return Direction::SE;
+}
+
+/** The side of a cargo stand its warehouse is on, if it has one next to it. */
+static std::optional<DiagDirection> ModularCargoBuildingSide(TileIndex t)
+{
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(t, d);
+		if (IsValidTile(n) && IsAirportTile(n) && GetStationIndex(n) == GetStationIndex(t) && GetAirportPiece(n) == AirportPiece::Terminal &&
+				GetTerminalStyle(n) == TerminalStyle::CargoBuilding) {
+			return d;
+		}
+	}
+	return std::nullopt;
+}
+
+/**
+ * Cargo waiting on some of the empty cargo stands beside a warehouse: a short row of two or three dollies with
+ * containers, netted pallets or nothing. Only about a third of the stands, so the apron doesn't look cluttered;
+ * which ones changes now and then, as cargo goes in and out.
+ */
+static void DrawModularCargoBuildUp(const TileInfo *ti)
+{
+	auto side = ModularCargoBuildingSide(ti->tile);
+	if (!side.has_value()) return;
+	int fx = TileIndexDiffCByDiagDir(*side).x, fy = TileIndexDiffCByDiagDir(*side).y; // Towards the building.
+	int ax = fy, ay = -fx; // Along the building.
+	if (ax + ay < 0) { ax = -ax; ay = -ay; }
+	Direction face = ModularAxisDirection(-ax, -ay);
+	int cx = TileX(ti->tile) * TILE_SIZE + TILE_SIZE / 2, cy = TileY(ti->tile) * TILE_SIZE + TILE_SIZE / 2;
+	uint32_t base = ti->tile.base() * 2654435761u;
+	/* Only about a third of the empty stands have anything on them, and then a short group, changing now and then. */
+	uint32_t epoch = static_cast<uint32_t>((TimerGameTick::counter + (base >> 9) % 6000) / 6000);
+	uint32_t h = (base ^ (epoch * 40503u)) * 2246822519u;
+	h ^= h >> 15;
+	if (h % 3 != 0) return;
+	int count = 2 + static_cast<int>((h >> 8) % 2);
+	int start = -6 + static_cast<int>((h >> 12) % 2) * 4;
+	for (int slot = 0; slot < count; slot++) {
+		uint r = (h >> (16 + slot * 3)) % 8;
+		SpriteID spr = r < 4 ? SPR_MODAIRPORT_CONTAINER_DOLLY : r < 7 ? SPR_MODAIRPORT_PALLET_DOLLY : SPR_MODAIRPORT_EMPTY_DOLLY;
+		int along = start + slot * 4;
+		int x = cx - fx * 3 + ax * along, y = cy - fy * 3 + ay * along; // Clear of the lane by the building.
+		AddSortableSpriteToDraw(spr + to_underlying(face), PAL_NONE, x - 8, y - 8, ti->z, SpriteBounds{{7, 7, 0}, {2, 2, 3}, {-7, -7, 0}});
+	}
+}
+
+/**
+ * The main-deck loader beside a freighter at a cargo building: on the stand's side facing the viewer, by the
+ * building, its platform against the fuselage, lifting containers up to the door and lowering empty again.
+ */
+static void DrawModularDeckLoader(const TileInfo *ti, int progress)
+{
+	if (progress < 10 || progress > 236) return;
+	auto side = ModularCargoBuildingSide(ti->tile);
+	if (!side.has_value()) return;
+	int fx = TileIndexDiffCByDiagDir(*side).x, fy = TileIndexDiffCByDiagDir(*side).y;
+	int rx = fy, ry = -fx;
+	if (rx + ry < 0) { rx = -rx; ry = -ry; }
+	/* Drives in from the side when it comes and backs off when it goes. */
+	int away = progress < 18 ? (18 - progress) : (progress > 228 ? progress - 228 : 0);
+	int cx = TileX(ti->tile) * TILE_SIZE + TILE_SIZE / 2, cy = TileY(ti->tile) * TILE_SIZE + TILE_SIZE / 2;
+	int x = cx + fx * 6 + rx * (7 + away), y = cy + fy * 6 + ry * (7 + away);
+	/* Up, hold, down, wait: a container every ~100 ticks. */
+	uint phase = static_cast<uint>((TimerGameTick::counter + ti->tile.base() * 37) % 96) / 24;
+	uint lift = away > 0 ? 0 : (phase == 0 ? 1 : phase == 1 ? 2 : phase == 2 ? 1 : 0);
+	Direction face = ModularAxisDirection(-rx, -ry); // Platform end towards the aircraft.
+	AddSortableSpriteToDraw(SPR_MODAIRPORT_DECK_LOADER + lift * 8 + to_underlying(face), PAL_NONE, x - 8, y - 8, ti->z, SpriteBounds{{6, 6, 0}, {4, 4, 6}, {-6, -6, 0}});
+}
+
 static void DrawModularServiceVehicles(const TileInfo *ti)
 {
 	if (IsInvisibilitySet(TransparencyOption::Buildings)) return;
@@ -3133,7 +3216,9 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 		plane = Aircraft::From(v);
 		if (progress >= 0) break;
 	}
+	if (plane == nullptr && GetGateType(ti->tile) == GateType::Cargo) DrawModularCargoBuildUp(ti);
 	if (progress < 0) return;
+	if (GetGateType(ti->tile) == GateType::Cargo) DrawModularDeckLoader(ti, progress);
 
 	struct ServiceVehicle {
 		SpriteID sprite; ///< Sprite offset from SPR_MODAIRPORT_SERVICE.

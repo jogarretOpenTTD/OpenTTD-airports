@@ -1168,7 +1168,7 @@ def baggage_cart(direction):
 
 def container_dolly(direction):
     # A cargo dolly carrying one aircraft container (ULD): silver box, sloped on one side.
-    GREY, DARK, BLACK, SILVER, SIDE = (150, 152, 156), (96, 98, 104), (28, 28, 28), (214, 216, 220), (176, 180, 188)
+    GREY, DARK, BLACK, SILVER, SIDE = (150, 152, 156), (96, 98, 104), (28, 28, 28), (168, 172, 180), (122, 128, 140)
     boxes = [
         (6.4, 6.8, 0.0, 7.0, 9.2, 0.6, BLACK, BLACK),
         (9.0, 6.8, 0.0, 9.6, 9.2, 0.6, BLACK, BLACK),
@@ -1185,6 +1185,62 @@ for d_ in range(8):
 for d_ in range(8):
     sprites.append(container_dolly(d_))
 assert len(sprites) == 446, len(sprites)
+
+def pallet_dolly(direction):
+    # A cargo pallet on a dolly: boxes of different sizes under a dark net.
+    GREY, DARK, BLACK, ALU = (150, 152, 156), (96, 98, 104), (28, 28, 28), (190, 192, 196)
+    BROWN, KRAFT, WHITE, NET = (140, 100, 60), (184, 150, 104), (220, 220, 214), (40, 40, 44)
+    boxes = [
+        (6.4, 6.8, 0.0, 7.0, 9.2, 0.6, BLACK, BLACK),
+        (9.0, 6.8, 0.0, 9.6, 9.2, 0.6, BLACK, BLACK),
+        (6.1, 6.8, 0.4, 9.9, 9.2, 0.8, GREY, DARK),        # dolly
+        (6.2, 6.9, 0.8, 9.8, 9.1, 0.95, ALU, ALU),         # pallet
+        (6.4, 7.0, 0.95, 8.0, 8.1, 2.4, KRAFT, BROWN),     # boxes
+        (8.0, 7.0, 0.95, 9.6, 8.0, 2.0, WHITE, WHITE),
+        (6.4, 8.1, 0.95, 7.9, 9.0, 1.9, BROWN, BROWN),
+        (7.9, 8.0, 0.95, 9.6, 9.0, 2.6, KRAFT, BROWN),
+    ]
+    lines = [([(6.4, 9.0, 1.4), (9.6, 9.0, 1.4)], NET), ([(6.4, 9.0, 2.0), (9.6, 9.0, 2.0)], NET),
+             ([(8.0, 9.0, 0.95), (8.0, 9.0, 2.6)], NET), ([(5.3, 8.0, 0.5), (6.1, 8.0, 0.5)], BLACK)]
+    return vehicle_dir(boxes, lines, direction)
+
+def empty_dolly(direction):
+    # An empty container dolly: a low roller bed on four small wheels.
+    GREY, DARK, BLACK, ROLL = (150, 152, 156), (96, 98, 104), (28, 28, 28), (200, 200, 204)
+    boxes = [
+        (6.4, 6.8, 0.0, 7.0, 9.2, 0.6, BLACK, BLACK),
+        (9.0, 6.8, 0.0, 9.6, 9.2, 0.6, BLACK, BLACK),
+        (6.1, 6.8, 0.4, 9.9, 9.2, 0.8, GREY, DARK),
+    ]
+    lines = [([(6.6 + i * 0.7, 6.9, 0.85), (6.6 + i * 0.7, 9.1, 0.85)], ROLL) for i in range(5)]
+    lines.append(([(5.3, 8.0, 0.5), (6.1, 8.0, 0.5)], BLACK))
+    return vehicle_dir(boxes, lines, direction)
+
+def main_deck_loader(direction, h):
+    # A main-deck loader: low white chassis, scissor lift, platform at height h carrying a container.
+    WHITE, WHITE_S, BLACK, GREY, SILVER, SIDE, YEL = (226, 226, 222), (190, 190, 186), (28, 28, 28), (120, 122, 128), (214, 216, 220), (176, 180, 188), (226, 172, 28)
+    boxes = [
+        (4.6, 6.6, 0.0, 5.4, 9.4, 0.7, BLACK, BLACK),
+        (10.6, 6.6, 0.0, 11.4, 9.4, 0.7, BLACK, BLACK),
+        (4.0, 6.6, 0.4, 12.0, 9.4, 1.0, WHITE, WHITE_S),   # chassis
+        (11.0, 6.8, 1.0, 12.0, 9.2, 2.6, YEL, YEL),        # operator cab at the back
+        (4.0, 6.6, h, 11.0, 9.4, h + 0.3, GREY, GREY),     # platform
+        (5.2, 6.9, h + 0.3, 9.2, 9.1, h + 2.5, SILVER, SIDE),  # container on it
+    ]
+    lines = []
+    if h > 1.2:
+        lines += [([(4.6, 6.7, 1.0), (10.4, 6.7, h)], GREY), ([(10.4, 6.7, 1.0), (4.6, 6.7, h)], GREY),
+                  ([(4.6, 9.3, 1.0), (10.4, 9.3, h)], GREY), ([(10.4, 9.3, 1.0), (4.6, 9.3, h)], GREY)]
+    return vehicle_dir(boxes, lines, direction)
+
+for d_ in range(8):
+    sprites.append(pallet_dolly(d_))
+for d_ in range(8):
+    sprites.append(empty_dolly(d_))
+for h_ in (1.0, 2.4, 3.8):
+    for d_ in range(8):
+        sprites.append(main_deck_loader(d_, h_))
+assert len(sprites) == 486, len(sprites)
 
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""

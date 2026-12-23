@@ -298,3 +298,14 @@
   (MODULAR_QUEUE_PENALTY 12 -> 30). Measured on the Delta save over 24000 ticks against v30: no runway switches
   (798 before), takeoffs 277 (278), landings 248 (252), aircraft circling near ATL 16-22 (13-22). A plain lock with
   the old weighting left 24-37 circling, and locking only near the runway kept ~500 switches and did worse.
+
+## v33 — baggage trains at every gate
+
+- Every parked aircraft gets a baggage train (a yellow tug and three carts with bags under a blue canopy; freighters
+  get cargo containers on dollies): it comes out of the terminal (or cargo building) beside the aircraft, parks by
+  the hold while bags come off, goes back in, and comes again for loading. At gates on a building it stays on its
+  stand: out alongside the aircraft on the side facing the viewer, back round behind the tail. At remote stands it
+  drives airside from the nearest door like the buses. Carts follow the tug's track. Scenery only, not saved.
+- They replace the old static baggage/cargo train sprite next to the aircraft.
+- What is drawn on a tile is now listed once per tick (drawing had listed every bus and cart for every tile drawn).
+- Sprites 422-429 tug, 430-437 baggage cart, 438-445 container dolly, 8 directions each.

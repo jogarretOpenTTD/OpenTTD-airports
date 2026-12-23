@@ -89,8 +89,11 @@ void GenerateSavegameId()
 	_game_session_stats.savegame_id = GenerateUid("OpenTTD Savegame ID");
 }
 
+void ResetModularApronScenery();
+
 void InitializeGame(uint size_x, uint size_y, bool reset_date, bool reset_settings)
 {
+	ResetModularApronScenery(); // Airports fork: apron buses are not saved.
 	/* Make sure there isn't any window that can influence anything
 	 * related to the new game we're about to start/load. */
 	UnInitWindowSystem();

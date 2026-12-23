@@ -2164,7 +2164,7 @@ static constexpr uint MODULAR_MAX_ROLL_FACTOR = 3; ///< An intersection takeoff 
 static constexpr uint MODULAR_TRAIL_TILES = 5;
 static constexpr uint MODULAR_CROSS_BEFORE_FINAL = 6; ///< Aircraft may cross a runway while the one landing is at least this far out. ///< The next aircraft may start its final approach when the one ahead is this close to its exit.
 static constexpr size_t MODULAR_RESERVE_AHEAD = 6; ///< Taxiing aircraft reserve this many tiles ahead (more to get off a runway or past oncoming traffic).
-static constexpr uint16_t MODULAR_WAIT_REROUTE = 600;  ///< Watchdog: ticks waiting before trying another gate, hangar or runway.
+static constexpr uint16_t MODULAR_WAIT_REROUTE = 600; ///< Watchdog: ticks waiting before trying another gate, hangar or runway.
 static constexpr uint16_t MODULAR_WAIT_GHOST = 2400;   ///< Watchdog: ticks waiting before squeezing past other aircraft, if the airport is jammed.
 static constexpr uint16_t MODULAR_WAIT_GHOST_ALWAYS = 10000; ///< Watchdog: ticks waiting before squeezing past other aircraft, even at a busy airport.
 static constexpr uint16_t MODULAR_WAIT_DEADLOCK = 150; ///< Watchdog: ticks everyone in a circle must have waited before it counts as a deadlock.
@@ -2927,6 +2927,29 @@ static bool IsModularLeftLane(const Station *st, TileIndex t, DiagDirection dir)
  * @param[out] cache The cache, for indexing the result.
  * @return Distance of every tile in the airport area, indexed by (y - origin y) * w + (x - origin x).
  */
+static constexpr uint MODULAR_DEPARTURE_LINE_COST = 6; ///< Extra cost per tile for driving along a departure line, on the way to a gate.
+
+/**
+ * Is driving from \a n to \a t a step along a departure line: a two-way taxiway right beside a runway, going the way
+ * the runway runs?
+ * @param st The airport.
+ * @param n Tile driven from.
+ * @param t Tile driven to.
+ * @param dir Direction from \a t to \a n (the search runs back from the goal).
+ */
+static bool IsModularDepartureLineStep(const Station *st, TileIndex n, TileIndex t, DiagDirection dir)
+{
+	if (GetAirportPiece(n) != AirportPiece::Taxiway || GetAirportPiece(t) != AirportPiece::Taxiway) return false;
+	if (IsOneWayTaxiway(n) || IsOneWayTaxiway(t)) return false; // A lane laid out for this.
+	Axis along = DiagDirToAxis(dir);
+	for (DiagDirection side : EnumRange(DiagDirection::End)) {
+		if (DiagDirToAxis(side) == along) continue;
+		TileIndex r = TileAddByDiagDir(n, side);
+		if (IsValidTile(r) && IsModularAirportTileOf(r, st->index) && GetAirportPiece(r) == AirportPiece::Runway && !IsRunwayCrossing(r) && GetRunwayAxis(r) == along) return true;
+	}
+	return false;
+}
+
 static const std::vector<uint16_t> &ModularTaxiDistances(const Station *st, TileIndex goal, const ModularDistanceCache *&cache)
 {
 	ModularDistanceCache &c = _modular_distances[st->index.base()];
@@ -2952,6 +2975,7 @@ static const std::vector<uint16_t> &ModularTaxiDistances(const Station *st, Tile
 
 	int gi = index(goal);
 	if (gi < 0) return dist;
+	const bool goal_is_runway = GetAirportPiece(goal) == AirportPiece::Runway;
 	using Entry = std::pair<uint, uint32_t>;
 	std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
 	dist[gi] = 0;
@@ -2979,6 +3003,10 @@ static const std::vector<uint16_t> &ModularTaxiDistances(const Station *st, Tile
 			/* Keep right: on a two-lane taxiway, driving in the left lane costs extra, so the two
 			 * directions use different lanes and don't meet head-on. */
 			if (IsModularLeftLane(st, n, ReverseDiagDir(dir))) step += MODULAR_LEFT_LANE_COST;
+			/* On the way to a gate or hangar, keep off the departure lines: driving along a taxiway right beside
+			 * a runway, where departures queue for it, costs extra, so arrivals cross it to the next lane rather
+			 * than join the line and crawl along at the takeoff rate (they jammed the crossings at ATL). */
+			if (!goal_is_runway && IsModularDepartureLineStep(st, n, t, dir)) step += MODULAR_DEPARTURE_LINE_COST;
 			uint nd = std::min<uint>(UINT16_MAX - 1, d + step);
 			if (nd < dist[ni]) {
 				dist[ni] = static_cast<uint16_t>(nd);
@@ -5035,6 +5063,9 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 	if (bus.speed < target) bus.speed = std::min(target, bus.speed + ACCEL);
 	else bus.speed = std::max(target, bus.speed - BRAKE);
 	int ox = bus.x, oy = bus.y;
+	/* Where the carts are before the step: they have to be redrawn there too, or they leave smears behind. */
+	std::array<std::pair<int, int>, 8> old_carts{};
+	for (int k = 1; k <= bus.carts && k <= 8; k++) old_carts[k - 1] = ModularTrailPoint(bus, k * MODULAR_TRAIN_SPACING);
 	int step = bus.speed;
 	while (step > 0 && bus.next < bus.path.size()) {
 		int gx = bus.path[bus.next].first, gy = bus.path[bus.next].second;
@@ -5068,6 +5099,13 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 		};
 		dirty(ox, oy);
 		dirty(bus.x, bus.y);
+		if (bus.kind != ModularApronBus::Kind::Bus) {
+			for (int k = 1; k <= bus.carts && k <= 8; k++) {
+				dirty(old_carts[k - 1].first, old_carts[k - 1].second);
+				auto p = ModularTrailPoint(bus, k * MODULAR_TRAIN_SPACING);
+				dirty(p.first, p.second);
+			}
+		}
 	}
 	return bus.next >= bus.path.size() && bus.speed <= 24;
 }
@@ -5086,8 +5124,17 @@ static void UpdateModularApronBuses(Station *st)
 	last = TimerGameTick::counter;
 
 	auto dirty_at = [](const ModularApronBus &bus) {
-		Point pt = RemapCoords(bus.x / 256, bus.y / 256, GetSlopePixelZ(bus.x / 256, bus.y / 256));
-		MarkAllViewportsDirty(pt.x - 48, pt.y - 32, pt.x + 48, pt.y + 24);
+		auto one = [](int x, int y) {
+			Point pt = RemapCoords(x / 256, y / 256, GetSlopePixelZ(x / 256, y / 256));
+			MarkAllViewportsDirty(pt.x - 48, pt.y - 32, pt.x + 48, pt.y + 24);
+		};
+		one(bus.x, bus.y);
+		if (bus.kind != ModularApronBus::Kind::Bus) {
+			for (int k = 1; k <= bus.carts; k++) {
+				auto p = ModularTrailPoint(bus, k * MODULAR_TRAIN_SPACING);
+				one(p.first, p.second);
+			}
+		}
 	};
 	using Kind = ModularApronBus::Kind;
 	auto key = [](TileIndex t, Kind k) { return (static_cast<uint64_t>(t.base()) << 2) | to_underlying(k); };
@@ -5962,11 +6009,10 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 					GetModularTraffic(st).tick = UINT64_MAX; // Rebuild the snapshot.
 				}
 			}
-			/* Once it has a runway it keeps it until take-off, however long the line: switching runways had queued
-			 * aircraft turn round and cross the others' lines. Only the wind (above) or there being no way at all to
-			 * this runway any more (the layout changed) sends it to another. */
-			if (v->modular_path.empty() && v->modular_wait > 0 && v->modular_wait % MODULAR_WAIT_REROUTE == 0 && GetAircraftRunway(v).has_value() &&
-					ModularRouteLength(st, TileVirtXY(v->x_pos, v->y_pos), v->modular_runway) == UINT_MAX) {
+			/* Watchdog: stuck for a while on the way to this runway? Try another one. (Keeping every departure on its
+			 * first runway was tried in v32: it stopped the switching but left deadlocks in place for good, and with
+			 * arrivals kept off the departure lines the jams went from 19 to none in 12000 ticks without it.) */
+			if (v->modular_path.empty() && v->modular_wait > 0 && v->modular_wait % MODULAR_WAIT_REROUTE == 0 && GetAircraftRunway(v).has_value()) {
 				TileIndex current = v->modular_runway;
 				DiagDirection current_dir = v->modular_runway_dir;
 				if (!ChooseModularTakeoffRunway(v, st, current)) {

@@ -324,3 +324,16 @@
   stand was far too busy.)
 - Containers drawn darker with an orange stripe so they show on the white stand markings.
 - Sprites 446-453 pallet dolly, 454-461 empty dolly, 462-485 main-deck loader at three lift heights.
+
+## v35 — arrivals keep off the departure lines; runway lock taken out again
+
+- The ATL jams (aircraft piling up at the midfield crossing of the north departure runway, some sitting there for
+  10000 ticks): arrivals crossing the departure runway turned along the taxiway right beside it - the departure
+  line - and crawled along with the queue at the takeoff rate, so the crossing behind them filled up. On the way to
+  a gate or hangar, driving along a two-way taxiway right beside a runway now costs extra in the route planner
+  (MODULAR_DEPARTURE_LINE_COST), so arrivals cross it to the next lane. Departures (goal: a runway) are unaffected.
+- The v32 runway lock is out again. On the Delta save over 12000 ticks (from day 200): lock + this fix 19 aircraft
+  squeezing past a deadlock, 22 close pairs; no lock + this fix none and 1, with landings 100 (97) and takeoffs 81
+  (81). Locking only near the runway, or letting a long wait break the lock, did not help (9 squeezes each, ~155
+  switches). Runway switches are back (~290 in 12000 ticks).
+- Baggage and cargo trains redraw where their carts were, too: moving carts left smears behind.

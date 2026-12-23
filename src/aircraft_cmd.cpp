@@ -3975,7 +3975,7 @@ static bool ChooseModularLandingRunway(Aircraft *v, const Station *st)
 }
 
 /** Departure choice: one aircraft already queuing for an entry counts as this many tiles of extra taxiing. */
-static constexpr uint MODULAR_QUEUE_PENALTY = 12;
+static constexpr uint MODULAR_QUEUE_PENALTY = 30; ///< Strong: with departures keeping their runway, the first choice has to share them out.
 
 /**
  * Choose where to take off: a departure runway in the wind direction, entered at its threshold or at an
@@ -5711,8 +5711,11 @@ static void ModularAirportGoToNextPosition(Aircraft *v, Station *st)
 					GetModularTraffic(st).tick = UINT64_MAX; // Rebuild the snapshot.
 				}
 			}
-			/* Watchdog: stuck for a while on the way to this runway? Try another one. */
-			if (v->modular_path.empty() && v->modular_wait > 0 && v->modular_wait % MODULAR_WAIT_REROUTE == 0 && GetAircraftRunway(v).has_value()) {
+			/* Once it has a runway it keeps it until take-off, however long the line: switching runways had queued
+			 * aircraft turn round and cross the others' lines. Only the wind (above) or there being no way at all to
+			 * this runway any more (the layout changed) sends it to another. */
+			if (v->modular_path.empty() && v->modular_wait > 0 && v->modular_wait % MODULAR_WAIT_REROUTE == 0 && GetAircraftRunway(v).has_value() &&
+					ModularRouteLength(st, TileVirtXY(v->x_pos, v->y_pos), v->modular_runway) == UINT_MAX) {
 				TileIndex current = v->modular_runway;
 				DiagDirection current_dir = v->modular_runway_dir;
 				if (!ChooseModularTakeoffRunway(v, st, current)) {

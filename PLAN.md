@@ -288,3 +288,13 @@
 - Sprite 414-421 stair truck in the 8 directions (406-413, a home-made bus, are no longer used).
 - Null video driver with 'render': OPENTTD_NULL_FRAMES=<prefix>,<every>,<from> writes screen frames, for checking
   motion in headless runs.
+
+## v32 — departures keep their runway
+
+- A departure keeps the runway (and entry) it was given until it takes off. The stuck-watchdog used to send queued
+  aircraft to another runway (about 800 switches in 24000 ticks at ATL), which had them turn round and cut across
+  other lines. Now only a wind change, or there being no way at all to the runway, changes it.
+- To keep the lines even without switching, the first choice weighs the aircraft already queuing more heavily
+  (MODULAR_QUEUE_PENALTY 12 -> 30). Measured on the Delta save over 24000 ticks against v30: no runway switches
+  (798 before), takeoffs 277 (278), landings 248 (252), aircraft circling near ATL 16-22 (13-22). A plain lock with
+  the old weighting left 24-37 circling, and locking only near the runway kept ~500 switches and did worse.

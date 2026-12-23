@@ -1135,6 +1135,57 @@ for d_ in range(8):
     sprites.append(stair_truck(d_))
 assert len(sprites) == 422, len(sprites)
 
+def baggage_tug(direction):
+    # A low baggage tug: yellow body, a small dark cab with a white roof at the back, a tow bar behind.
+    YELLOW, YEL_T, BLACK, CAB, ROOF = (226, 172, 28), (244, 200, 64), (28, 28, 28), (52, 56, 64), (232, 232, 228)
+    boxes = [
+        (6.2, 6.8, 0.0, 7.0, 9.2, 0.9, BLACK, BLACK),      # front wheels
+        (8.8, 6.8, 0.0, 9.6, 9.2, 0.9, BLACK, BLACK),      # rear wheels
+        (6.0, 7.0, 0.4, 9.8, 9.0, 1.4, YEL_T, YELLOW),     # body
+        (8.0, 7.1, 1.4, 9.6, 8.9, 2.6, CAB, CAB),          # cab
+        (7.9, 7.0, 2.6, 9.7, 9.0, 2.9, ROOF, ROOF),        # roof
+    ]
+    return vehicle_dir(boxes, [([(9.8, 8.0, 0.6), (10.6, 8.0, 0.6)], BLACK)], direction)
+
+def baggage_cart(direction):
+    # A baggage cart: grey frame on small wheels, a pile of bags, a blue canopy over them; tow bar in front.
+    GREY, DARK, BLACK, BLUE, BLUE_T = (150, 152, 156), (96, 98, 104), (28, 28, 28), (40, 84, 160), (64, 112, 190)
+    RED, NAVY, GREEN, TAN = (176, 46, 40), (36, 44, 90), (44, 110, 60), (170, 130, 80)
+    boxes = [
+        (6.4, 6.9, 0.0, 7.0, 9.1, 0.6, BLACK, BLACK),
+        (9.0, 6.9, 0.0, 9.6, 9.1, 0.6, BLACK, BLACK),
+        (6.2, 6.9, 0.4, 9.8, 9.1, 0.8, GREY, DARK),        # frame
+        (6.4, 7.1, 0.8, 7.9, 8.0, 1.9, RED, RED),          # bags
+        (8.0, 7.1, 0.8, 9.6, 8.0, 1.6, NAVY, NAVY),
+        (6.4, 8.0, 0.8, 8.2, 8.9, 1.5, TAN, TAN),
+        (8.2, 8.0, 0.8, 9.6, 8.9, 1.8, GREEN, GREEN),
+        (6.2, 6.9, 2.3, 9.8, 9.1, 2.5, BLUE_T, BLUE),      # canopy
+    ]
+    lines = [([(6.3, 6.95, 0.8), (6.3, 6.95, 2.3)], DARK), ([(9.7, 6.95, 0.8), (9.7, 6.95, 2.3)], DARK),
+             ([(6.3, 9.05, 0.8), (6.3, 9.05, 2.3)], DARK), ([(9.7, 9.05, 0.8), (9.7, 9.05, 2.3)], DARK),
+             ([(5.4, 8.0, 0.5), (6.2, 8.0, 0.5)], BLACK)]
+    return vehicle_dir(boxes, lines, direction)
+
+def container_dolly(direction):
+    # A cargo dolly carrying one aircraft container (ULD): silver box, sloped on one side.
+    GREY, DARK, BLACK, SILVER, SIDE = (150, 152, 156), (96, 98, 104), (28, 28, 28), (214, 216, 220), (176, 180, 188)
+    boxes = [
+        (6.4, 6.8, 0.0, 7.0, 9.2, 0.6, BLACK, BLACK),
+        (9.0, 6.8, 0.0, 9.6, 9.2, 0.6, BLACK, BLACK),
+        (6.1, 6.8, 0.4, 9.9, 9.2, 0.8, GREY, DARK),        # dolly
+        (6.3, 7.0, 0.8, 9.7, 8.4, 3.0, SILVER, SIDE),      # container
+        (6.3, 8.4, 0.8, 9.7, 9.0, 2.2, SILVER, SIDE),      # its sloped side
+    ]
+    return vehicle_dir(boxes, [([(5.3, 8.0, 0.5), (6.1, 8.0, 0.5)], BLACK)], direction)
+
+for d_ in range(8):
+    sprites.append(baggage_tug(d_))
+for d_ in range(8):
+    sprites.append(baggage_cart(d_))
+for d_ in range(8):
+    sprites.append(container_dolly(d_))
+assert len(sprites) == 446, len(sprites)
+
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""
     out = bytearray()

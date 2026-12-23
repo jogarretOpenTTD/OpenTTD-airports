@@ -380,7 +380,7 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 422;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 446;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
@@ -418,6 +418,9 @@ static const SpriteID SPR_MODAIRPORT_AIRLINE_AREA = SPR_MODAIRPORT_BASE + 337; /
 static const SpriteID SPR_MODAIRPORT_JETWAY_NARROW = SPR_MODAIRPORT_BASE + 338; ///< Jet bridge docked at a narrowbody's door; + NE, SE, SW, NW.
 static const SpriteID SPR_MODAIRPORT_APRON_BUS = SPR_MODAIRPORT_BASE + 406; ///< Apron bus, + Direction it heads.
 static const SpriteID SPR_MODAIRPORT_STAIR_TRUCK = SPR_MODAIRPORT_BASE + 414; ///< Stair truck, + Direction it heads.
+static const SpriteID SPR_MODAIRPORT_BAGGAGE_TUG = SPR_MODAIRPORT_BASE + 422; ///< Baggage tug, + Direction it heads.
+static const SpriteID SPR_MODAIRPORT_BAGGAGE_CART = SPR_MODAIRPORT_BASE + 430; ///< Baggage cart, + Direction it heads.
+static const SpriteID SPR_MODAIRPORT_CONTAINER_DOLLY = SPR_MODAIRPORT_BASE + 438; ///< Cargo container on a dolly, + Direction it heads.
 static const SpriteID SPR_MODAIRPORT_WAREHOUSE = SPR_MODAIRPORT_BASE + 342; ///< Cargo hub without a truck yard; + front DiagDirection * 16 + joined neighbour mask.
 static const SpriteID SPR_MODAIRPORT_MAIN_TERMINAL = SPR_MODAIRPORT_BASE + 77; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): main terminal building.
 static const SpriteID SPR_MODAIRPORT_SERVICE = SPR_MODAIRPORT_BASE + 46; ///< Service vehicles: fuel truck X/Y, baggage train X/Y, catering X/Y.

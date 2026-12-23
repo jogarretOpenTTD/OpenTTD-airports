@@ -3093,15 +3093,18 @@ static void DrawModularFireTrucks(const TileInfo *ti)
  */
 void DrawModularApronBuses(const TileInfo *ti)
 {
-	static std::vector<ModularApronBusView> buses;
-	buses.clear();
-	GetModularApronBuses(buses);
+	const std::vector<ModularApronBusView> &buses = GetModularApronBusesAt(ti->tile);
 	if (buses.empty()) return;
 	/* The game's own Foster MkII Superbus, in apron white. */
 	static constexpr SpriteID BUS_SPRITE = 0xD94;
 	PaletteID pal = GetColourPalette(Colours::White);
 	for (const ModularApronBusView &b : buses) {
-		if (TileVirtXY(b.x, b.y) != ti->tile) continue;
+		if (b.sprite != ModularApronBusView::Sprite::Bus) {
+			/* Baggage tug and carts: our own small sprites, drawn about their middle. */
+			SpriteID spr = b.sprite == ModularApronBusView::Sprite::Tug ? SPR_MODAIRPORT_BAGGAGE_TUG : b.sprite == ModularApronBusView::Sprite::Cart ? SPR_MODAIRPORT_BAGGAGE_CART : SPR_MODAIRPORT_CONTAINER_DOLLY;
+			AddSortableSpriteToDraw(spr + to_underlying(b.dir), PAL_NONE, b.x - 8, b.y - 8, GetSlopePixelZ(b.x, b.y), SpriteBounds{{7, 7, 0}, {2, 2, 3}, {-7, -7, 0}});
+			continue;
+		}
 		/* Bounding boxes as a road vehicle of full length has them. */
 		SpriteBounds bounds{{-1, -1, 0}, {3, 3, 6}, {0, 0, 0}};
 		switch (b.dir) {
@@ -3140,17 +3143,14 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 	};
 	static const ServiceVehicle passenger_vehicles[] = {
 		{0, true, 2, -5, 0},  // Fuel truck by the wing.
-		{3, false, -5, 1, 12}, // Baggage train by the hold.
 		{5, false, 6, 2, 24},  // Catering truck at the rear door.
 	};
 	static const ServiceVehicle cargo_vehicles[] = {
 		{0, true, 2, -5, 0},   // Fuel truck by the wing.
-		{3, false, -5, 1, 8},  // Cargo train at the front hold.
-		{3, false, 6, 2, 20},  // Cargo train at the rear hold.
 	};
-	const auto &vehicles = GetGateType(ti->tile) == GateType::Cargo ? cargo_vehicles : passenger_vehicles;
+	std::span<const ServiceVehicle> vehicles = GetGateType(ti->tile) == GateType::Cargo ? std::span<const ServiceVehicle>(cargo_vehicles) : std::span<const ServiceVehicle>(passenger_vehicles);
 	/* Remote stand (no building next to it): a stair truck at the front door, on the aircraft's left. It drives up
-	 * after the aircraft parks and pulls away just before it leaves. The apron buses come by road. */
+	 * after the aircraft parks and pulls away just before it leaves. Buses and baggage trains drive (aircraft_cmd.cpp). */
 	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && plane != nullptr && progress < 248) {
 		static const int8_t head[8][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}, {1, 0}, {1, -1}, {0, -1}}; // N, NE, ... NW
 		int hx = head[to_underlying(plane->direction)][0], hy = head[to_underlying(plane->direction)][1];

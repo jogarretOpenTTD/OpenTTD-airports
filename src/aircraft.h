@@ -61,6 +61,8 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query = false);
 /** Where an airport fire truck is: world pixel position and heading. */
 struct ModularFireTruckView { int x, y; bool along_x; bool positive; };
 void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
+static constexpr uint MODULAR_LOADER_STEP_TICKS = 100; ///< Ticks between steps of a main-deck loader's lift.
+
 struct ModularApronBusView {
 	enum class Sprite : uint8_t { Bus, Tug, Cart, Container, Pallet, Empty };
 	int x, y;

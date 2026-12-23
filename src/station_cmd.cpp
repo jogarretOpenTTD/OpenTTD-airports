@@ -3197,8 +3197,8 @@ static void DrawModularDeckLoader(const TileInfo *ti, int progress)
 	int away = progress < 18 ? (18 - progress) : (progress > 228 ? progress - 228 : 0);
 	int cx = TileX(ti->tile) * TILE_SIZE + TILE_SIZE / 2, cy = TileY(ti->tile) * TILE_SIZE + TILE_SIZE / 2;
 	int x = cx + fx * 6 + rx * (7 + away), y = cy + fy * 6 + ry * (7 + away);
-	/* Up, hold, down, wait: a container every ~100 ticks. */
-	uint phase = static_cast<uint>((TimerGameTick::counter + ti->tile.base() * 37) % 96) / 24;
+	/* Up, hold, down, wait: a container every 400 ticks or so (quicker looked frantic on fast forward). */
+	uint phase = static_cast<uint>((TimerGameTick::counter + ti->tile.base() * 37) % (4 * MODULAR_LOADER_STEP_TICKS)) / MODULAR_LOADER_STEP_TICKS;
 	uint lift = away > 0 ? 0 : (phase == 0 ? 1 : phase == 1 ? 2 : phase == 2 ? 1 : 0);
 	Direction face = ModularAxisDirection(-rx, -ry); // Platform end towards the aircraft.
 	AddSortableSpriteToDraw(SPR_MODAIRPORT_DECK_LOADER + lift * 8 + to_underlying(face), PAL_NONE, x - 8, y - 8, ti->z, SpriteBounds{{6, 6, 0}, {4, 4, 6}, {-6, -6, 0}});

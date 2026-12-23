@@ -459,7 +459,7 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			 * starts at the link up from the terminals, so arrivals that turn off north further west keep to the
 			 * cargo taxiway. */
 			ops.push_back({35, 3, 58, 3, ONE_WAY});
-			ops.push_back({12, 1, 24, 1, CARGO_STAND});
+			ops.push_back({8, 1, 30, 1, CARGO_STAND}); // The whole front of the cargo buildings.
 			ops.push_back({8, 0, 30, 0, CARGO_BLDG});
 			ops.push_back({2, 2, 2, 6, ONE_WAY});
 			/* Second lanes on the west end-arounds, outside the first: arrivals coming round the runway ends no
@@ -491,12 +491,10 @@ std::vector<AirportTemplateOp> GetAirportTemplate(AirportTemplate t, uint &width
 			 * turn inside. Mixing the base into the
 			 * west end sent all its traffic down the arrivals' end-around. */
 			ops.push_back({46, 0, 57, 1, HGR});
-			/* The maintenance apron, west of the hangar like Delta's at Atlanta: aircraft due a heavy check park here
-			 * for a couple of weeks, then take the lane round to the hangar doors. */
-			ops.push_back({36, 1, 44, 1, HOLDPAD});
-			ops.push_back({32, 1, 35, 1, CARGO_STAND});
-			/* Holding ramps beside the cargo taxiway, just before the stands, where freighters wait for a stand. */
-			ops.push_back({26, 1, 30, 1, HOLDPAD});
+			/* The maintenance apron, west of the hangar like Delta's at Atlanta, right up to its end: aircraft due a
+			 * heavy check park here for a couple of weeks, then take the lane round to the hangar doors. (Cargo stands
+			 * out here had no building, and freighters now wait on these too rather than in front of the warehouses.) */
+			ops.push_back({32, 1, 45, 1, HOLDPAD});
 			break;
 		}
 

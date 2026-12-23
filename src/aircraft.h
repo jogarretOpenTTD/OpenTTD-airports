@@ -61,6 +61,8 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query = false);
 /** Where an airport fire truck is: world pixel position and heading. */
 struct ModularFireTruckView { int x, y; bool along_x; bool positive; };
 void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
+struct ModularApronBusView { int x, y; Direction dir; };
+void GetModularApronBuses(std::vector<ModularApronBusView> &out);
 
 /** Operations of a player-built airport over the last 30 days. */
 struct ModularAirportStats {

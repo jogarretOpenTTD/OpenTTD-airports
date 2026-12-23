@@ -1041,7 +1041,99 @@ for k, idx in enumerate([30, 31, 32, 33]):
 for front in range(4):
     for mask in range(16):
         sprites.append(make_cargo_hub(mask, front, 0, with_yard=False))
-assert len(sprites) == 406, len(sprites)
+
+# 406-413 apron bus, 414-421 stair truck: each in the 8 OpenTTD directions (N, NE, E, SE, S, SW, W, NW = the way
+# it is heading), so they can turn corners smoothly like road vehicles. Centred on world (8, 8).
+def vehicle_dir(boxes, lines, direction):
+    """Like vehicle(), but the model (front at the low-x end, heading NE) is turned to face the given OpenTTD
+    direction, in steps of 45 degrees. Faces are lit by which way they face."""
+    import math
+    from PIL import Image, ImageDraw
+    th = -math.radians((direction - 1) * 45)
+    c, s_ = math.cos(th), math.sin(th)
+    def rot(x, y):
+        x, y = x - 8, y - 8
+        return (x * c - y * s_ + 8, x * s_ + y * c + 8)
+    def scr(x, y, z):
+        return (2 * (y - x) + 48, (x + y) - z + 48)
+    img = Image.new('RGB', (96, 96), (0, 0, 0))
+    al = Image.new('L', (96, 96), 0)
+    d, a = ImageDraw.Draw(img), ImageDraw.Draw(al)
+    def poly(pts, col):
+        d.polygon(pts, fill=col); a.polygon(pts, fill=255)
+    def shade(col, f):
+        return tuple(max(0, min(255, int(v * f))) for v in col)
+    order = []
+    for b in boxes:
+        x0, y0, z0, x1, y1, z1, top, side = b
+        cx, cy = rot((x0 + x1) / 2, (y0 + y1) / 2)
+        order.append((z1 > 1.5, cx + cy, z0, b))  # Wheels first: the body sits on them.
+    order.sort(key=lambda o: (o[0], o[1], o[2]))
+    for _, _, _, (x0, y0, z0, x1, y1, z1, top, side) in order:
+        corners = [rot(x0, y0), rot(x1, y0), rot(x1, y1), rot(x0, y1)]
+        for i in range(4):
+            p, q = corners[i], corners[(i + 1) % 4]
+            # Outward normal of this side (corners go round the box one way).
+            nx, ny = (q[1] - p[1]), -(q[0] - p[0])
+            mx, my = (p[0] + q[0]) / 2 - (corners[0][0] + corners[2][0]) / 2, (p[1] + q[1]) / 2 - (corners[0][1] + corners[2][1]) / 2
+            if nx * mx + ny * my < 0: nx, ny = -nx, -ny
+            if nx + ny <= 0: continue  # Facing away from the viewer.
+            ln = math.hypot(nx, ny) or 1
+            f = 0.72 + 0.22 * (ny / ln) - 0.06 * (nx / ln)
+            poly([scr(p[0], p[1], z0), scr(q[0], q[1], z0), scr(q[0], q[1], z1), scr(p[0], p[1], z1)], shade(side, f))
+        poly([scr(x, y, z1) for x, y in corners], top)
+    for pts, col in lines:
+        q = [scr(*rot(x, y), z) for x, y, z in pts]
+        d.line(q, fill=col); a.line(q, fill=255)
+    px, ap = img.load(), al.load()
+    xs = [x for x in range(96) for y in range(96) if ap[x, y] > 127]
+    ys = [y for x in range(96) for y in range(96) if ap[x, y] > 127]
+    bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = bx1 - bx0 + 1, by1 - by0 + 1
+    data = bytearray(w * h)
+    for y in range(h):
+        for x in range(w):
+            if ap[bx0 + x, by0 + y] > 127:
+                data[y * w + x] = to_index(px[bx0 + x, by0 + y])
+    return (w, h, bx0 - 48, by0 - 48, bytes(data))
+
+def apron_bus(direction):
+    # A low-floor airside bus, about half the length of a regional jet: white, a band of blue windows all round, a
+    # grey roof, black wheels.
+    WHITE, ROOF, BLACK, GLASS = (240, 240, 238), (196, 198, 204), (28, 28, 28), (64, 104, 166)
+    boxes = [
+        (4.8, 6.5, 0.0, 5.8, 9.5, 1.0, BLACK, BLACK),      # front wheels
+        (10.2, 6.5, 0.0, 11.2, 9.5, 1.0, BLACK, BLACK),    # rear wheels
+        (4.0, 6.4, 0.5, 12.0, 9.6, 2.3, WHITE, WHITE),     # lower body
+        (4.0, 6.4, 2.3, 12.0, 9.6, 3.7, GLASS, GLASS),     # windows
+        (4.0, 6.4, 3.7, 12.0, 9.6, 4.5, ROOF, WHITE),      # roof
+    ]
+    return vehicle_dir(boxes, [], direction)
+
+def stair_truck(direction):
+    # A small yellow truck with white stairs rising forward over its cab to an aircraft's door, handrails each side.
+    YELLOW, YEL_T, WHITE, BLACK, GLASS, RAIL = (232, 180, 30), (246, 204, 70), (236, 236, 232), (28, 28, 28), (70, 110, 170), (200, 200, 204)
+    boxes = [
+        (4.6, 6.4, 0.0, 5.8, 9.6, 1.2, BLACK, BLACK),      # front wheels
+        (10.4, 6.4, 0.0, 11.6, 9.6, 1.2, BLACK, BLACK),    # rear wheels
+        (4.0, 6.6, 0.6, 12.4, 9.4, 1.8, YEL_T, YELLOW),    # chassis
+        (9.6, 6.6, 1.8, 12.4, 9.4, 4.2, YEL_T, YELLOW),    # cab at the back
+    ]
+    # Stairs: steps climbing from the back of the bed to the front, over the cab's line, up to the door.
+    for k in range(6):
+        x1 = 9.4 - k * 1.0
+        boxes.append((x1 - 1.0, 7.0, 1.8, x1, 9.0, 2.6 + k * 1.0, WHITE, WHITE))
+    lines = [
+        ([(9.6, 6.8, 4.4), (3.4, 6.8, 8.6)], RAIL), ([(9.6, 9.2, 4.4), (3.4, 9.2, 8.6)], RAIL),
+        ([(12.4, 7.2, 3.0), (12.4, 8.8, 3.0)], GLASS),     # rear window of the cab
+    ]
+    return vehicle_dir(boxes, lines, direction)
+
+for d_ in range(8):
+    sprites.append(apron_bus(d_))
+for d_ in range(8):
+    sprites.append(stair_truck(d_))
+assert len(sprites) == 422, len(sprites)
 
 def compress(data):
     """TTD sprite compression using literal runs only (always valid)."""

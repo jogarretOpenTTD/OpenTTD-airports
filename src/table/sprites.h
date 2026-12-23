@@ -380,7 +380,7 @@ static const SpriteID SPR_BRIDGE_DECKS_ROAD = SPR_BRIDGE_DECKS_BASE + 18;
 /** Airports fork: sprites for player-built airports, loaded from airports_fork.grf.
  * @{ */
 static const SpriteID SPR_MODAIRPORT_BASE = SPR_BRIDGE_DECKS_BASE + BRIDGE_DECKS_SPRITE_COUNT;
-static const uint16_t MODAIRPORT_SPRITE_COUNT = 406;
+static const uint16_t MODAIRPORT_SPRITE_COUNT = 422;
 static const SpriteID SPR_MODAIRPORT_TAXILINE = SPR_MODAIRPORT_BASE + 0;   ///< + DiagDirection: half centre line towards that edge.
 static const SpriteID SPR_MODAIRPORT_HOLDSHORT = SPR_MODAIRPORT_BASE + 4;  ///< + DiagDirection: hold-short bars near that edge.
 static const SpriteID SPR_MODAIRPORT_TYRE_MARKS = SPR_MODAIRPORT_BASE + 8; ///< + Axis: tyre marks on a runway.
@@ -416,6 +416,8 @@ static const SpriteID SPR_MODAIRPORT_FIRE_TRUCK_BACK = SPR_MODAIRPORT_BASE + 207
 static const SpriteID SPR_MODAIRPORT_CARGO_HUB = SPR_MODAIRPORT_BASE + 209; ///< + (front DiagDirection * 16 + neighbour mask) * 2 + pattern: joined cargo warehouse with a truck yard behind.
 static const SpriteID SPR_MODAIRPORT_AIRLINE_AREA = SPR_MODAIRPORT_BASE + 337; ///< Airline area marker on a gate (company colours, recoloured per area).
 static const SpriteID SPR_MODAIRPORT_JETWAY_NARROW = SPR_MODAIRPORT_BASE + 338; ///< Jet bridge docked at a narrowbody's door; + NE, SE, SW, NW.
+static const SpriteID SPR_MODAIRPORT_APRON_BUS = SPR_MODAIRPORT_BASE + 406; ///< Apron bus, + Direction it heads.
+static const SpriteID SPR_MODAIRPORT_STAIR_TRUCK = SPR_MODAIRPORT_BASE + 414; ///< Stair truck, + Direction it heads.
 static const SpriteID SPR_MODAIRPORT_WAREHOUSE = SPR_MODAIRPORT_BASE + 342; ///< Cargo hub without a truck yard; + front DiagDirection * 16 + joined neighbour mask.
 static const SpriteID SPR_MODAIRPORT_MAIN_TERMINAL = SPR_MODAIRPORT_BASE + 77; ///< + mask of joined neighbours (1 NE, 2 SE, 4 SW, 8 NW): main terminal building.
 static const SpriteID SPR_MODAIRPORT_SERVICE = SPR_MODAIRPORT_BASE + 46; ///< Service vehicles: fuel truck X/Y, baggage train X/Y, catering X/Y.

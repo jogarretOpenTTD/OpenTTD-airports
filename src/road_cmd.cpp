@@ -1711,8 +1711,11 @@ static void DrawRoadBits(TileInfo *ti)
 }
 
 /** @copydoc DrawTileProc */
+void DrawModularApronBuses(const TileInfo *ti);
+
 static void DrawTile_Road(TileInfo *ti)
 {
+	DrawModularApronBuses(ti);
 	BridgePillarFlags blocked_pillars{};
 	switch (GetRoadTileType(ti->tile)) {
 		case RoadTileType::Normal:

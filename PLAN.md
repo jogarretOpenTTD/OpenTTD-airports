@@ -277,12 +277,14 @@
 - Stair trucks: at a remote passenger stand (no building beside it) a yellow stair truck stands at the aircraft's
   front door on its left, facing the fuselage; it drives up after the aircraft parks and backs away just before it
   leaves. Drawn with the gate, like the other service vehicles. Replaces the old bus that appeared beside the stand.
-- Apron buses (scenery, not real vehicles): when an aircraft parks at a remote stand with a road beside it, a bus
-  leaves the airport's nearest drive-through bus stop, drives the airport's own roads to the kerb by the stand, waits
-  while passengers get off, goes back, and comes again for boarding (service progress 0-110 and 150-246). They keep
-  to the lane on the side traffic drives on, cut corners on the diagonal, accelerate and brake smoothly, queue behind
-  each other and never use a taxiway. Not saved: they come back after loading a game. Remote stands without a road
-  beside them get stairs only.
-- Sprites 406-413 apron bus and 414-421 stair truck, each in the 8 directions (drawn turned in 45 degree steps).
+- Apron buses (scenery, not real vehicles): when a passenger aircraft parks at a remote stand, a bus comes out of
+  the nearest terminal or concourse door and drives airside along the back edge of the stand rows (the apron
+  service road behind the aircraft noses) to a bay beside the aircraft, waits while passengers get off, goes back in
+  at the door, and comes again for boarding (service progress 0-110 and 150-246). They never use a public road; they
+  use a taxiway only where there is no other way (at ATL, the one tile at the terminal corner). They keep to a lane
+  by the edge of the apron, cut corners on the diagonal, slow for turns, ease in and out of stops and queue behind
+  each other. They are drawn with the game's own Foster MkII Superbus sprites, recoloured white. Not saved: they
+  come back after loading a game.
+- Sprite 414-421 stair truck in the 8 directions (406-413, a home-made bus, are no longer used).
 - Null video driver with 'render': OPENTTD_NULL_FRAMES=<prefix>,<every>,<from> writes screen frames, for checking
   motion in headless runs.

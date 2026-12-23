@@ -3096,10 +3096,20 @@ void DrawModularApronBuses(const TileInfo *ti)
 	static std::vector<ModularApronBusView> buses;
 	buses.clear();
 	GetModularApronBuses(buses);
+	if (buses.empty()) return;
+	/* The game's own Foster MkII Superbus, in apron white. */
+	static constexpr SpriteID BUS_SPRITE = 0xD94;
+	PaletteID pal = GetColourPalette(Colours::White);
 	for (const ModularApronBusView &b : buses) {
 		if (TileVirtXY(b.x, b.y) != ti->tile) continue;
-		/* The sprite is centred on (8, 8) of its own tile; a small box round the middle sorts it. */
-		AddSortableSpriteToDraw(SPR_MODAIRPORT_APRON_BUS + to_underlying(b.dir), PAL_NONE, b.x - 8, b.y - 8, ti->z, SpriteBounds{{6, 6, 0}, {4, 4, 6}, {-6, -6, 0}});
+		/* Bounding boxes as a road vehicle of full length has them. */
+		SpriteBounds bounds{{-1, -1, 0}, {3, 3, 6}, {0, 0, 0}};
+		switch (b.dir) {
+			case Direction::NE: case Direction::SW: bounds = {{-3, -1, 0}, {8, 3, 6}, {1, 0, 0}}; break;
+			case Direction::NW: case Direction::SE: bounds = {{-1, -3, 0}, {3, 8, 6}, {0, 1, 0}}; break;
+			default: break;
+		}
+		AddSortableSpriteToDraw(BUS_SPRITE + to_underlying(b.dir), pal, b.x, b.y, GetSlopePixelZ(b.x, b.y), bounds);
 	}
 }
 
@@ -4123,7 +4133,6 @@ static bool IsModularWidebodyAtGate(TileIndex gate)
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
-	if (IsAnyRoadStop(ti->tile)) DrawModularApronBuses(ti); // Apron buses at an airport's bus stop.
 	const NewGRFSpriteLayout *layout = nullptr;
 	SpriteLayoutProcessor processor; // owns heap, borrowed by tmp_layout and t
 	DrawTileSpriteSpan tmp_layout;

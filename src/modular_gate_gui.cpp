@@ -271,7 +271,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_modular_gate_board_w
 };
 
 static WindowDesc _modular_gate_board_desc(
-	WindowPosition::Automatic, "modular_gate_board", 0, 0,
+	WindowPosition::Automatic, {}, 0, 0,
 	WindowClass::ModularGateBoard, WindowClass::None,
 	{},
 	_nested_modular_gate_board_widgets
@@ -476,7 +476,7 @@ static constexpr std::initializer_list<NWidgetPart> _nested_modular_airport_boar
 };
 
 static WindowDesc _modular_airport_board_desc(
-	WindowPosition::Automatic, "modular_airport_board", 0, 0,
+	WindowPosition::Automatic, {}, 0, 0,
 	WindowClass::ModularAirportBoard, WindowClass::None,
 	{},
 	_nested_modular_airport_board_widgets

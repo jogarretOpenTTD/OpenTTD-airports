@@ -4624,16 +4624,18 @@ struct ModularFireTruck {
 static std::vector<ModularFireTruck> _modular_fire_trucks;
 
 /**
- * Apron buses: scenery that carries passengers between the terminal's bus stop and the remote stands, on the
- * airport's own roads only (never on a taxiway). A bus drives out when an aircraft parks at a remote stand, waits
- * beside it while the passengers get off, goes back, and comes again for boarding. They drive in the road's lane,
- * cut the corners on the diagonal and ease in and out of their stops, like road vehicles.
+ * Apron buses: scenery that carries passengers between the terminal and the remote stands. They stay airside: they
+ * come out of the terminal onto the apron and drive along the back of the stand rows (the apron service road, behind
+ * the aircraft noses), never on a public road and only on a taxiway where there is no other way. A bus drives out
+ * when an aircraft parks at a remote stand, waits in the bay beside it while the passengers get off, goes back, and
+ * comes again for boarding. They come out of and go back in at a terminal door. They look like the game's own buses,
+ * keep to their lane, cut corners on the diagonal and ease in and out of their stops, like road vehicles.
  */
 struct ModularApronBus {
 	enum class State : uint8_t { Out, Parked, Back };
 	StationID st;
-	TileIndex stand; ///< The remote stand it serves.
-	TileIndex stop; ///< The bus stop it came from.
+	TileIndex stand = INVALID_TILE; ///< The remote stand it serves.
+	TileIndex stop = INVALID_TILE; ///< The apron tile at the terminal door it came from.
 	std::vector<std::pair<int, int>> path; ///< Lane points to drive through, in world pixels * 256.
 	size_t next = 1;
 	int x = 0, y = 0; ///< Position, world pixels * 256.
@@ -4648,73 +4650,135 @@ void GetModularApronBuses(std::vector<ModularApronBusView> &out)
 	for (const ModularApronBus &b : _modular_apron_buses) out.push_back({b.x / 256, b.y / 256, b.dir});
 }
 
-/** Is this a tile buses drive on: a road, or a drive-through bus stop? */
-static RoadBits ModularBusRoadBits(TileIndex t)
+/** Forget all apron scenery, for a new or loaded game. */
+void ResetModularApronScenery()
 {
-	if (!IsValidTile(t)) return {};
-	if (IsTileType(t, TileType::Road) && IsNormalRoad(t)) return GetAnyRoadBits(t, RoadTramType::Road);
-	if (IsTileType(t, TileType::Station) && IsDriveThroughStopTile(t)) return GetAnyRoadBits(t, RoadTramType::Road);
-	return {};
+	_modular_apron_buses.clear();
+}
+
+/** Can an apron bus drive on this tile of this airport: a stand or apron/taxiway, never a runway or building? */
+static bool ModularBusCanDrive(TileIndex t, StationID st)
+{
+	if (!IsValidTile(t) || !IsModularAirportTileOf(t, st)) return false;
+	AirportPiece p = GetAirportPiece(t);
+	return p == AirportPiece::Gate || p == AirportPiece::Taxiway;
+}
+
+/** The side of a terminal or concourse this apron tile touches, or DiagDirection::Invalid if it is not at a terminal door. */
+static DiagDirection ModularBusTerminalSide(TileIndex t, StationID st)
+{
+	for (DiagDirection d : EnumRange(DiagDirection::End)) {
+		TileIndex n = TileAddByDiagDir(t, d);
+		if (!IsValidTile(n) || !IsModularAirportTileOf(n, st)) continue;
+		AirportPiece p = GetAirportPiece(n);
+		if (p == AirportPiece::Concourse || (p == AirportPiece::Terminal && GetTerminalStyle(n) == TerminalStyle::Terminal)) return d;
+	}
+	return DiagDirection::Invalid;
 }
 
 /**
- * The road tiles from one tile to another, by road.
+ * The airside way between two apron tiles: along stands where it can, over taxiways only if it must.
+ * @param to The tile to get to, or INVALID_TILE for the nearest terminal door.
  * @return The tiles, both ends included; empty if there is no way.
  */
-static std::vector<TileIndex> PlanModularBusRoute(TileIndex from, TileIndex to)
+static std::vector<TileIndex> PlanModularBusRoute(StationID st, TileIndex from, TileIndex to)
 {
-	std::map<uint32_t, TileIndex> came;
-	std::deque<TileIndex> open{from};
-	came[from.base()] = INVALID_TILE;
-	while (!open.empty() && came.size() < 2000) {
-		TileIndex t = open.front();
-		open.pop_front();
-		if (t == to) break;
-		RoadBits here = ModularBusRoadBits(t);
+	std::map<uint32_t, std::pair<int, TileIndex>> best; // tile -> (cost, came from)
+	using Item = std::pair<int, uint32_t>;
+	std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+	best[from.base()] = {0, INVALID_TILE};
+	open.push({0, from.base()});
+	TileIndex found = INVALID_TILE;
+	while (!open.empty() && best.size() < 4000) {
+		auto [cost, tb] = open.top();
+		open.pop();
+		TileIndex t{tb};
+		if (cost != best[tb].first) continue;
+		if (to == INVALID_TILE ? (t != from && ModularBusTerminalSide(t, st) != DiagDirection::Invalid) : t == to) { found = t; break; }
 		for (DiagDirection d : EnumRange(DiagDirection::End)) {
-			if (!here.Any(DiagDirToRoadBits(d))) continue;
 			TileIndex n = TileAddByDiagDir(t, d);
-			if (came.contains(n.base()) || !ModularBusRoadBits(n).Any(DiagDirToRoadBits(ReverseDiagDir(d)))) continue;
-			came[n.base()] = t;
-			open.push_back(n);
+			if (!ModularBusCanDrive(n, st)) continue;
+			int step = GetAirportPiece(n) == AirportPiece::Gate ? 2 : 6; // Keep off the taxiways.
+			auto it = best.find(n.base());
+			if (it != best.end() && it->second.first <= cost + step) continue;
+			best[n.base()] = {cost + step, t};
+			open.push({cost + step, n.base()});
 		}
 	}
-	if (!came.contains(to.base())) return {};
+	if (found == INVALID_TILE) return {};
 	std::vector<TileIndex> route;
-	for (TileIndex t = to; t != INVALID_TILE; t = came[t.base()]) route.push_back(t);
+	for (TileIndex t = found; t != INVALID_TILE; t = best[t.base()].second) route.push_back(t);
 	std::reverse(route.begin(), route.end());
 	return route;
 }
 
 /**
- * Lane points for a route of road tiles: in the lane on the side of the road traffic keeps to, with the corners cut
- * on the diagonal.
+ * Lane points for an airside route. Each straight piece keeps to the edge of the apron (the side away from the
+ * other apron tiles, where the service road runs behind the stands): the bus with that edge on the side traffic
+ * keeps to drives next to it, the other way a lane further in. Corners are cut on the diagonal. The bus finishes
+ * pulled in to the edge (the bay by a stand, or the kerb at the terminal door).
  */
-static std::vector<std::pair<int, int>> ModularBusLanePath(const std::vector<TileIndex> &route)
+static std::vector<std::pair<int, int>> ModularBusLanePath(StationID st, const std::vector<TileIndex> &route, std::pair<int, int> start_nudge)
 {
 	std::vector<std::pair<int, int>> pts;
-	if (route.size() < 2) return pts;
-	int side = _settings_game.vehicle.road_side == RoadVehicleDrivingSide::Right ? 1 : -1; // Which side traffic keeps to.
-	auto centre = [](TileIndex t) { return std::pair<int, int>(TileX(t) * TILE_SIZE + TILE_SIZE / 2, TileY(t) * TILE_SIZE + TILE_SIZE / 2); };
-	auto dirv = [](TileIndex a, TileIndex b) { return std::pair<int, int>(TileX(b) > TileX(a) ? 1 : TileX(b) < TileX(a) ? -1 : 0, TileY(b) > TileY(a) ? 1 : TileY(b) < TileY(a) ? -1 : 0); };
-	/* The right of heading (hx, hy) is (hy, -hx) in world coordinates. */
-	auto lane = [side](std::pair<int, int> c, std::pair<int, int> h, int along) {
-		return std::pair<int, int>((c.first + side * h.second * 4 + h.first * along) * 256, (c.second - side * h.first * 4 + h.second * along) * 256);
+	size_t n = route.size();
+	if (n < 2) return pts;
+	int side = _settings_game.vehicle.road_side == RoadVehicleDrivingSide::Right ? 1 : -1;
+	using V = std::pair<int, int>;
+	auto dirv = [](TileIndex a, TileIndex b) { return V(TileX(b) > TileX(a) ? 1 : TileX(b) < TileX(a) ? -1 : 0, TileY(b) > TileY(a) ? 1 : TileY(b) < TileY(a) ? -1 : 0); };
+	auto blocked = [st](TileIndex t, V e) {
+		TileIndex o = TileAddWrap(t, e.first, e.second);
+		return o == INVALID_TILE || !ModularBusCanDrive(o, st);
 	};
-	for (size_t i = 0; i < route.size(); i++) {
-		auto c = centre(route[i]);
-		auto in = i > 0 ? dirv(route[i - 1], route[i]) : dirv(route[0], route[1]);
-		auto out = i + 1 < route.size() ? dirv(route[i], route[i + 1]) : in;
-		if (in == out) {
-			pts.push_back(lane(c, in, 0));
+	/* Per piece of route (between tile j and j + 1): its heading, the edge it keeps to, and how far over. */
+	std::vector<V> head(n - 1), edge(n - 1);
+	std::vector<int> off(n - 1);
+	for (size_t j = 0; j + 1 < n; j++) {
+		V h = dirv(route[j], route[j + 1]);
+		V r(h.second, -h.first); // Right of the heading.
+		int score_r = blocked(route[j], r) + blocked(route[j + 1], r);
+		int score_l = blocked(route[j], V(-r.first, -r.second)) + blocked(route[j + 1], V(-r.first, -r.second));
+		V e;
+		if (score_r != score_l) {
+			e = score_r > score_l ? r : V(-r.first, -r.second);
+		} else if (j > 0 && (edge[j - 1].first * h.first + edge[j - 1].second * h.second) == 0) {
+			e = edge[j - 1]; // Keep to the same edge round a straight bit with apron on both sides.
 		} else {
-			/* A corner: the two lanes cross at c + right(in) * 4 + right(out) * 4; turn on the diagonal from a
-			 * little before that point to a little after it. */
-			int cx = c.first + side * (in.second + out.second) * 4, cy = c.second - side * (in.first + out.first) * 4;
-			std::pair<int, int> a((cx - in.first * 3) * 256, (cy - in.second * 3) * 256);
-			std::pair<int, int> b((cx + out.first * 3) * 256, (cy + out.second * 3) * 256);
-			pts.push_back(a);
-			pts.push_back(b);
+			e = V(r.first * side, r.second * side);
+		}
+		head[j] = h;
+		edge[j] = e;
+		bool near = e == V(r.first * side, r.second * side); // The edge is on the side traffic keeps to.
+		off[j] = near ? 5 : 2;
+	}
+	auto centre = [](TileIndex t) { return V(TileX(t) * TILE_SIZE + TILE_SIZE / 2, TileY(t) * TILE_SIZE + TILE_SIZE / 2); };
+	auto px = [](int x, int y) { return V(x * 256, y * 256); };
+	{
+		V c = centre(route[0]);
+		pts.push_back(px(c.first + start_nudge.first, c.second + start_nudge.second));
+	}
+	for (size_t i = 0; i < n; i++) {
+		V c = centre(route[i]);
+		size_t jin = i > 0 ? i - 1 : 0, jout = i + 1 < n ? i : n - 2;
+		V hin = head[jin], hout = head[jout];
+		V lin(c.first + edge[jin].first * off[jin], c.second + edge[jin].second * off[jin]);
+		V lout(c.first + edge[jout].first * off[jout], c.second + edge[jout].second * off[jout]);
+		if (i == n - 1) {
+			/* Pull in to the edge and stop. */
+			pts.push_back(px(lin.first - hin.first * 4, lin.second - hin.second * 4));
+			pts.push_back(px(c.first + edge[jin].first * 7, c.second + edge[jin].second * 7));
+		} else if (hin == hout) {
+			pts.push_back(px(lin.first, lin.second));
+			if (lout != lin) pts.push_back(px(lout.first + hout.first * 4, lout.second + hout.second * 4));
+		} else if (hin.first == -hout.first && hin.second == -hout.second) {
+			pts.push_back(px(lin.first, lin.second)); // Turning round (only at the very start).
+			pts.push_back(px(lout.first, lout.second));
+		} else {
+			/* Where the two lanes cross, from a little before to a little after. */
+			int kx = c.first + edge[jin].first * off[jin] + edge[jout].first * off[jout];
+			int ky = c.second + edge[jin].second * off[jin] + edge[jout].second * off[jout];
+			pts.push_back(px(kx - hin.first * 3, ky - hin.second * 3));
+			pts.push_back(px(kx + hout.first * 3, ky + hout.second * 3));
 		}
 	}
 	return pts;
@@ -4736,32 +4800,34 @@ static Direction ModularBusDirection(int dx, int dy, Direction old)
 	return table[sx + 1][sy + 1];
 }
 
-/** Send a bus along a new route of road tiles. @return false if there is no way. */
-static bool RouteModularBus(ModularApronBus &bus, TileIndex from, TileIndex to)
+/** Send a bus along a new airside route. @return false if there is no way. */
+static bool RouteModularBus(ModularApronBus &bus, TileIndex from, TileIndex to, bool into_terminal = false)
 {
-	std::vector<TileIndex> route = PlanModularBusRoute(from, to);
+	std::vector<TileIndex> route = PlanModularBusRoute(bus.st, from, to);
 	if (route.size() < 2) return false;
-	bus.path = ModularBusLanePath(route);
+	std::pair<int, int> nudge(0, 0);
+	if (bus.x == 0 && bus.y == 0) {
+		/* Out of the terminal door. */
+		DiagDirection d = ModularBusTerminalSide(route[0], bus.st);
+		if (d != DiagDirection::Invalid) nudge = {TileIndexDiffCByDiagDir(d).x * 7, TileIndexDiffCByDiagDir(d).y * 7};
+	}
+	bus.path = ModularBusLanePath(bus.st, route, nudge);
 	if (bus.x == 0 && bus.y == 0) {
 		bus.x = bus.path[0].first;
 		bus.y = bus.path[0].second;
-		bus.next = 1;
 	} else {
-		/* Carry on from where it is: across into the new lane (turning round if it has to, like a bus does). */
-		bus.path.insert(bus.path.begin(), std::pair<int, int>(bus.x, bus.y));
-		bus.next = 1;
+		bus.path[0] = {bus.x, bus.y}; // Carry on from where it is.
 	}
+	if (into_terminal) {
+		/* In at the terminal door rather than pulling in at the edge. */
+		DiagDirection d = ModularBusTerminalSide(route.back(), bus.st);
+		if (d != DiagDirection::Invalid) {
+			int cx = TileX(route.back()) * TILE_SIZE + TILE_SIZE / 2, cy = TileY(route.back()) * TILE_SIZE + TILE_SIZE / 2;
+			bus.path.back() = {(cx + TileIndexDiffCByDiagDir(d).x * 7) * 256, (cy + TileIndexDiffCByDiagDir(d).y * 7) * 256};
+		}
+	}
+	bus.next = 1;
 	return true;
-}
-
-/** The road tile beside a remote stand that a bus can park on, or INVALID_TILE. */
-static TileIndex ModularBusKerb(TileIndex stand)
-{
-	for (DiagDirection d : EnumRange(DiagDirection::End)) {
-		TileIndex n = TileAddByDiagDir(stand, d);
-		if (IsValidTile(n) && IsTileType(n, TileType::Road) && IsNormalRoad(n)) return n;
-	}
-	return INVALID_TILE;
 }
 
 /** Move one bus a tick. @return true when it reached the end of its path. */
@@ -4773,11 +4839,20 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 	for (size_t i = bus.next + 1; i < bus.path.size(); i++) {
 		left += std::abs(static_cast<int64_t>(bus.path[i].first) - bus.path[i - 1].first) + std::abs(static_cast<int64_t>(bus.path[i].second) - bus.path[i - 1].second);
 	}
-	constexpr int MAX = 384, ACCEL = 12, BRAKE = 16; // 1.5 px/tick at most.
+	constexpr int MAX = 320, ACCEL = 8, BRAKE = 12; // 1.25 px/tick at most.
 	int target = MAX;
 	/* Brake to stop at the end: v^2 = 2 a d. */
 	int stop_speed = static_cast<int>(std::sqrt(2.0 * BRAKE * static_cast<double>(left)));
-	target = std::min(target, std::max(32, stop_speed));
+	target = std::min(target, std::max(24, stop_speed));
+	/* Slow down for corners: a sharp change of heading at the next point. */
+	if (bus.next + 1 < bus.path.size() && bus.next > 0) {
+		int ax = bus.path[bus.next].first - bus.path[bus.next - 1].first, ay = bus.path[bus.next].second - bus.path[bus.next - 1].second;
+		int bx = bus.path[bus.next + 1].first - bus.path[bus.next].first, by = bus.path[bus.next + 1].second - bus.path[bus.next].second;
+		if (static_cast<int64_t>(ax) * bx + static_cast<int64_t>(ay) * by <= 0) {
+			int64_t d = std::abs(static_cast<int64_t>(bus.path[bus.next].first) - bus.x) + std::abs(static_cast<int64_t>(bus.path[bus.next].second) - bus.y);
+			target = std::min(target, std::max(160, static_cast<int>(std::sqrt(2.0 * BRAKE * static_cast<double>(d))) + 160));
+		}
+	}
 	/* Keep behind another bus ahead in the same lane. */
 	int hx = 0, hy = 0;
 	{
@@ -4789,7 +4864,7 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 		int ox = (o.x - bus.x) / 256, oy = (o.y - bus.y) / 256;
 		int ahead = ox * hx + oy * hy;
 		int across = std::abs(ox * hy - oy * hx);
-		if (ahead > 0 && ahead < 14 && across < 4) target = 0;
+		if (ahead > 0 && ahead < 13 && across < 2) target = 0;
 	}
 	if (bus.speed < target) bus.speed = std::min(target, bus.speed + ACCEL);
 	else bus.speed = std::max(target, bus.speed - BRAKE);
@@ -4799,17 +4874,11 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 		int gx = bus.path[bus.next].first, gy = bus.path[bus.next].second;
 		int dx = gx - bus.x, dy = gy - bus.y;
 		int dist = std::abs(dx) + std::abs(dy);
-		/* Face along the piece of lane it is on (not straight at the next point, which after a new route can
-		 * be off to one side), so it only turns where the lane does. */
-		if (bus.next > 0) {
-			bus.dir = ModularBusDirection(gx - bus.path[bus.next - 1].first, gy - bus.path[bus.next - 1].second, bus.dir);
-		} else {
-			bus.dir = ModularBusDirection(dx, dy, bus.dir);
-		}
+		/* Face along the piece of lane it is on, so it only turns where the lane does. */
+		bus.dir = ModularBusDirection(gx - bus.path[bus.next - 1].first, gy - bus.path[bus.next - 1].second, bus.dir);
 		if (dist <= step) {
 			bus.x = gx; bus.y = gy; step -= dist; bus.next++;
 		} else {
-			/* Along the segment, by Manhattan length so diagonals keep pace. */
 			bus.x += static_cast<int>(static_cast<int64_t>(dx) * step / dist);
 			bus.y += static_cast<int>(static_cast<int64_t>(dy) * step / dist);
 			step = 0;
@@ -4823,12 +4892,12 @@ static bool MoveModularApronBus(ModularApronBus &bus)
 		dirty(ox, oy);
 		dirty(bus.x, bus.y);
 	}
-	return bus.next >= bus.path.size() && bus.speed <= 32;
+	return bus.next >= bus.path.size() && bus.speed <= 24;
 }
 
 /**
  * Run the apron buses of one airport: send buses to aircraft at remote stands (for arrival and again for boarding),
- * move them, and take them off the road at their stop when they are back. Once per airport per tick.
+ * move them, and take them back in at the terminal door. Once per airport per tick.
  * @param st The airport.
  */
 static void UpdateModularApronBuses(Station *st)
@@ -4837,7 +4906,11 @@ static void UpdateModularApronBuses(Station *st)
 	uint64_t &last = checked[st->index.base()];
 	if (last == TimerGameTick::counter) return;
 	last = TimerGameTick::counter;
-	if (st->bus_stops == nullptr) return;
+
+	auto dirty_at = [](const ModularApronBus &bus) {
+		Point pt = RemapCoords(bus.x / 256, bus.y / 256, GetSlopePixelZ(bus.x / 256, bus.y / 256));
+		MarkAllViewportsDirty(pt.x - 40, pt.y - 32, pt.x + 40, pt.y + 24);
+	};
 
 	/* Every few ticks: which remote stands want a bus now? */
 	if (TimerGameTick::counter % 8 == st->index.base() % 8) {
@@ -4851,34 +4924,40 @@ static void UpdateModularApronBuses(Station *st)
 			/* Passengers off after it parks, and on again before it leaves. */
 			want[t.base()] = (p >= 0 && p < 110) || (p > 150 && p < 246);
 		}
-		for (auto &bus : _modular_apron_buses) {
-			if (bus.st != st->index) continue;
-			auto it = want.find(bus.stand.base());
-			bool wanted = it != want.end() && it->second;
-			if (it != want.end()) want.erase(it); // This stand has its bus.
-			if (!wanted && bus.state != ModularApronBus::State::Back) {
-				if (RouteModularBus(bus, TileVirtXY(bus.x / 256, bus.y / 256), bus.stop)) bus.state = ModularApronBus::State::Back;
-			} else if (wanted && bus.state == ModularApronBus::State::Back) {
-				TileIndex kerb = ModularBusKerb(bus.stand);
-				if (kerb != INVALID_TILE && RouteModularBus(bus, TileVirtXY(bus.x / 256, bus.y / 256), kerb)) bus.state = ModularApronBus::State::Out;
+		for (auto it = _modular_apron_buses.begin(); it != _modular_apron_buses.end(); ) {
+			ModularApronBus &bus = *it;
+			if (bus.st != st->index) { ++it; continue; }
+			if (!ModularBusCanDrive(bus.stop, st->index)) { dirty_at(bus); it = _modular_apron_buses.erase(it); continue; } // The airport changed.
+			{
+				auto w = want.find(bus.stand.base());
+				bool wanted = w != want.end() && w->second;
+				if (w != want.end()) want.erase(w); // This stand has its bus.
+				TileIndex here = TileVirtXY(bus.x / 256, bus.y / 256);
+				if (!wanted && bus.state != ModularApronBus::State::Back) {
+					if (RouteModularBus(bus, here, bus.stop, true)) {
+						bus.state = ModularApronBus::State::Back;
+					} else {
+						dirty_at(bus); it = _modular_apron_buses.erase(it); continue;
+					}
+				} else if (wanted && bus.state == ModularApronBus::State::Back) {
+					if (RouteModularBus(bus, here, bus.stand)) bus.state = ModularApronBus::State::Out;
+				}
 			}
+			++it;
 		}
-		for (const auto &[stand, wanted] : want) {
+		for (const auto &[stand_base, wanted] : want) {
 			if (!wanted) continue;
-			TileIndex kerb = ModularBusKerb(TileIndex{stand});
-			if (kerb == INVALID_TILE) continue; // No road beside it: the passengers walk.
-			/* From the nearest bus stop of the airport that has a road to it. */
-			TileIndex best = INVALID_TILE;
-			for (const RoadStop *rs = st->bus_stops; rs != nullptr; rs = rs->next) {
-				if (!IsDriveThroughStopTile(rs->xy)) continue;
-				if (best == INVALID_TILE || DistanceManhattan(rs->xy, kerb) < DistanceManhattan(best, kerb)) best = rs->xy;
-			}
-			if (best == INVALID_TILE) continue;
+			TileIndex stand{stand_base};
+			/* The nearest terminal door, airside. */
+			std::vector<TileIndex> way = PlanModularBusRoute(st->index, stand, INVALID_TILE);
+			if (way.size() < 2) continue; // No way to a terminal: the passengers walk.
+			TileIndex door = way.back();
+			/* A bus comes out of the terminal. */
 			ModularApronBus bus;
 			bus.st = st->index;
-			bus.stand = TileIndex{stand};
-			bus.stop = best;
-			if (!RouteModularBus(bus, best, kerb)) continue;
+			bus.stand = stand;
+			bus.stop = door;
+			if (!RouteModularBus(bus, door, stand)) continue;
 			_modular_apron_buses.push_back(std::move(bus));
 		}
 	}
@@ -4890,8 +4969,8 @@ static void UpdateModularApronBuses(Station *st)
 		bool arrived = MoveModularApronBus(bus);
 		if (arrived && bus.state == ModularApronBus::State::Out) bus.state = ModularApronBus::State::Parked;
 		if (arrived && bus.state == ModularApronBus::State::Back) {
-			Point pt = RemapCoords(bus.x / 256, bus.y / 256, GetSlopePixelZ(bus.x / 256, bus.y / 256));
-			MarkAllViewportsDirty(pt.x - 40, pt.y - 32, pt.x + 40, pt.y + 24);
+			/* Back in through the terminal door. */
+			dirty_at(bus);
 			it = _modular_apron_buses.erase(it);
 			continue;
 		}

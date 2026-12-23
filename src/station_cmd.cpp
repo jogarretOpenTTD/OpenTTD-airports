@@ -3088,6 +3088,22 @@ static void DrawModularFireTrucks(const TileInfo *ti)
 }
 
 /**
+ * Draw the apron buses that are on this tile (a road or a bus stop of an airport).
+ * @param ti The tile.
+ */
+void DrawModularApronBuses(const TileInfo *ti)
+{
+	static std::vector<ModularApronBusView> buses;
+	buses.clear();
+	GetModularApronBuses(buses);
+	for (const ModularApronBusView &b : buses) {
+		if (TileVirtXY(b.x, b.y) != ti->tile) continue;
+		/* The sprite is centred on (8, 8) of its own tile; a small box round the middle sorts it. */
+		AddSortableSpriteToDraw(SPR_MODAIRPORT_APRON_BUS + to_underlying(b.dir), PAL_NONE, b.x - 8, b.y - 8, ti->z, SpriteBounds{{6, 6, 0}, {4, 4, 6}, {-6, -6, 0}});
+	}
+}
+
+/**
  * Draw the service vehicles (fuel truck, baggage train, catering) around an aircraft being turned
  * around at this gate. They are scenery: they drive up after it parks and leave before pushback.
  * @param ti The gate tile.
@@ -3097,9 +3113,11 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 	if (IsInvisibilitySet(TransparencyOption::Buildings)) return;
 	DrawModularPushbackTug(ti);
 	int progress = -1;
+	const Aircraft *plane = nullptr;
 	for (const Vehicle *v : VehiclesOnTile(ti->tile)) {
 		if (v->type != VehicleType::Aircraft || !v->IsPrimaryVehicle()) continue;
 		progress = GetModularServiceProgress(Aircraft::From(v));
+		plane = Aircraft::From(v);
 		if (progress >= 0) break;
 	}
 	if (progress < 0) return;
@@ -3121,11 +3139,22 @@ static void DrawModularServiceVehicles(const TileInfo *ti)
 		{3, false, 6, 2, 20},  // Cargo train at the rear hold.
 	};
 	const auto &vehicles = GetGateType(ti->tile) == GateType::Cargo ? cargo_vehicles : passenger_vehicles;
-	/* Remote stand (no building next to it): a bus brings the passengers. It parks by the nose for the
-	 * first part of the turnaround and again before departure. */
-	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && (progress < 120 || progress > 150)) {
-		SpriteBounds bounds{{6, 6, 0}, {4, 4, 4}, {-6, -6, 0}};
-		AddSortableSpriteToDraw(SPR_MODAIRPORT_BUS + 0, PAL_NONE, ti->x - 6, ti->y + 2, ti->z, bounds);
+	/* Remote stand (no building next to it): a stair truck at the front door, on the aircraft's left. It drives up
+	 * after the aircraft parks and pulls away just before it leaves. The apron buses come by road. */
+	if (GetGateType(ti->tile) == GateType::Passenger && !HasModularBuildingNeighbour(ti->tile) && plane != nullptr && progress < 248) {
+		static const int8_t head[8][2] = {{-1, -1}, {-1, 0}, {-1, 1}, {0, 1}, {1, 1}, {1, 0}, {1, -1}, {0, -1}}; // N, NE, ... NW
+		int hx = head[to_underlying(plane->direction)][0], hy = head[to_underlying(plane->direction)][1];
+		int lx = -hy, ly = hx; // The aircraft's left.
+		/* Back off along the left while driving up or away. */
+		int away = progress < 12 ? (12 - progress) / 2 : (progress > 238 ? (progress - 238) : 0);
+		int x = plane->x_pos + hx * 4 + lx * (6 + away);
+		int y = plane->y_pos + hy * 4 + ly * (6 + away);
+		/* It faces the aircraft: heading towards its right, that is against our left. */
+		Direction face = Direction::NE;
+		for (int d = 0; d < 8; d++) {
+			if (head[d][0] == -lx && head[d][1] == -ly) face = static_cast<Direction>(d);
+		}
+		AddSortableSpriteToDraw(SPR_MODAIRPORT_STAIR_TRUCK + to_underlying(face), PAL_NONE, x - 8, y - 8, ti->z, SpriteBounds{{6, 6, 0}, {4, 4, 6}, {-6, -6, 0}});
 	}
 	for (const ServiceVehicle &sv : vehicles) {
 		/* Drive up during the first part of the turnaround, leave during the last part. */
@@ -4094,6 +4123,7 @@ static bool IsModularWidebodyAtGate(TileIndex gate)
 /** @copydoc DrawTileProc */
 static void DrawTile_Station(TileInfo *ti)
 {
+	if (IsAnyRoadStop(ti->tile)) DrawModularApronBuses(ti); // Apron buses at an airport's bus stop.
 	const NewGRFSpriteLayout *layout = nullptr;
 	SpriteLayoutProcessor processor; // owns heap, borrowed by tmp_layout and t
 	DrawTileSpriteSpan tmp_layout;
@@ -4154,6 +4184,7 @@ static void DrawTile_Station(TileInfo *ti)
 		}
 
 		DrawModularFireTrucks(ti);
+		DrawModularApronBuses(ti);
 		if (GetAirportPiece(ti->tile) == AirportPiece::Taxiway && IsDeicingPad(ti->tile) && !IsInvisibilitySet(TransparencyOption::Buildings)) {
 			for (const Vehicle *u : VehiclesOnTile(ti->tile)) {
 				if (u->type != VehicleType::Aircraft || !u->IsPrimaryVehicle() || Aircraft::From(u)->modular_deice_state != 2) continue;

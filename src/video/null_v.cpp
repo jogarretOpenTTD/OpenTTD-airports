@@ -8,6 +8,7 @@
 /** @file null_v.cpp The video driver that doesn't blit. */
 
 #include "../stdafx.h"
+#include "../core/string_consumer.hpp"
 #include "../gfx_func.h"
 #include "../landscape.h"
 #include "../map_func.h"
@@ -110,6 +111,24 @@ void VideoDriver_Null::MainLoop()
 			if (Map::Size() <= 256 * 256) MakeScreenshot(SC_WORLD, fmt::format("shot_{:06}", i)); // Whole-map shots of big maps take too much memory.
 		}
 		this->DrainCommandQueue(); // Airports fork: lets console screenshots work in headless test runs.
+		/* Airports fork: with 'render', frames of the screen every N ticks from tick M, for checking motion. */
+		if (this->render && !this->screen_buffer.empty()) {
+			static const char *frames = std::getenv("OPENTTD_NULL_FRAMES"); // "<path prefix>,<every>,<from>"
+			if (frames != nullptr) {
+				std::string spec = frames;
+				auto c1 = spec.find(','), c2 = spec.rfind(',');
+				uint every = c1 == std::string::npos ? 0 : ParseInteger<uint>(spec.substr(c1 + 1, c2 - c1 - 1)).value_or(0);
+				uint from = c2 == std::string::npos ? 0 : ParseInteger<uint>(spec.substr(c2 + 1)).value_or(0);
+				if (every != 0 && i >= from && (i - from) % every == 0) {
+					if (FILE *f = std::fopen(fmt::format("{}{:05}.raw", spec.substr(0, c1), i).c_str(), "wb"); f != nullptr) {
+						std::string header = fmt::format("{} {} {}\n", _screen.width, _screen.height, BlitterFactory::GetCurrentBlitter()->GetScreenDepth());
+						std::fwrite(header.data(), 1, header.size(), f);
+						std::fwrite(this->screen_buffer.data(), 1, this->screen_buffer.size(), f);
+						std::fclose(f);
+					}
+				}
+			}
+		}
 	}
 
 	/* Airports fork: with 'render', the screen as drawn, windows and all, for checking windows in headless runs. */

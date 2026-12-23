@@ -271,3 +271,18 @@
   boarding / loading / next bank / ready / delayed Nd) and ten arrivals (final approach, a few holding or approaching,
   a few landed with their gate, then the nearest en route). Click a flight for the aircraft. The station window is
   still a click on any other airport tile away.
+
+## v31 — apron buses and stair trucks at remote stands
+
+- Stair trucks: at a remote passenger stand (no building beside it) a yellow stair truck stands at the aircraft's
+  front door on its left, facing the fuselage; it drives up after the aircraft parks and backs away just before it
+  leaves. Drawn with the gate, like the other service vehicles. Replaces the old bus that appeared beside the stand.
+- Apron buses (scenery, not real vehicles): when an aircraft parks at a remote stand with a road beside it, a bus
+  leaves the airport's nearest drive-through bus stop, drives the airport's own roads to the kerb by the stand, waits
+  while passengers get off, goes back, and comes again for boarding (service progress 0-110 and 150-246). They keep
+  to the lane on the side traffic drives on, cut corners on the diagonal, accelerate and brake smoothly, queue behind
+  each other and never use a taxiway. Not saved: they come back after loading a game. Remote stands without a road
+  beside them get stairs only.
+- Sprites 406-413 apron bus and 414-421 stair truck, each in the 8 directions (drawn turned in 45 degree steps).
+- Null video driver with 'render': OPENTTD_NULL_FRAMES=<prefix>,<every>,<from> writes screen frames, for checking
+  motion in headless runs.

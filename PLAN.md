@@ -309,3 +309,18 @@
 - They replace the old static baggage/cargo train sprite next to the aircraft.
 - What is drawn on a tile is now listed once per tick (drawing had listed every bus and cart for every tile drawn).
 - Sprites 422-429 tug, 430-437 baggage cart, 438-445 container dolly, 8 directions each.
+
+## v34 — cargo apron life
+
+- Cargo shuttles: a tug with four or five dollies (containers, netted pallets, now and then an empty one) comes out
+  of a warehouse door, drives along the row of empty cargo stands in the lane by the building, and goes in at
+  another door in the same row. About one for every ten warehouse doors, five at most. They keep off taxiways and
+  away from parked aircraft.
+- Freighters at a warehouse: a main-deck loader at the stand on the side facing the viewer, lifting containers up to
+  the door and lowering again; the cargo train beside it is shorter (two dollies). Cargo trains arrive with empty
+  dollies to unload and leave loaded, and the other way round for loading.
+- Parked cargo: about a third of the empty cargo stands at a warehouse have a short group of two or three dollies
+  on the apron side, clear of the lane; which ones changes now and then. (A first try with two full rows on every
+  stand was far too busy.)
+- Containers drawn darker with an orange stripe so they show on the white stand markings.
+- Sprites 446-453 pallet dolly, 454-461 empty dolly, 462-485 main-deck loader at three lift heights.

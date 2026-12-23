@@ -62,7 +62,7 @@ bool ModularAircraftHoldsAtGate(const Aircraft *v, bool query = false);
 struct ModularFireTruckView { int x, y; bool along_x; bool positive; };
 void GetModularFireTrucks(std::vector<ModularFireTruckView> &out);
 struct ModularApronBusView {
-	enum class Sprite : uint8_t { Bus, Tug, Cart, Container };
+	enum class Sprite : uint8_t { Bus, Tug, Cart, Container, Pallet, Empty };
 	int x, y;
 	Direction dir;
 	Sprite sprite;

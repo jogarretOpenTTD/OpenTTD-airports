@@ -5164,7 +5164,8 @@ static void UpdateModularApronBuses(Station *st)
 	}
 
 	/* Cargo shuttles: dollies of containers and pallets moving between warehouse doors along empty cargo stands, so
-	 * a cargo apron has some life between flights. About one for every ten warehouse doors, five at most. */
+	 * a cargo apron has some life between flights. About one for every ten warehouse doors, three at most, and
+	 * only one to a row of stands. */
 	if (TimerGameTick::counter % 32 == st->index.base() % 32) {
 		static std::map<uint32_t, std::pair<uint64_t, std::vector<TileIndex>>> doors_cache; // station -> (when, cargo doors)
 		auto &[when, doors] = doors_cache[st->index.base()];
@@ -5180,16 +5181,23 @@ static void UpdateModularApronBuses(Station *st)
 		}
 		int have = 0;
 		for (const auto &b : _modular_apron_buses) if (b.st == st->index && b.kind == Kind::Shuttle) have++;
-		int max = std::min<int>(5, (static_cast<int>(doors.size()) + 5) / 10);
-		if (have < max && doors.size() >= 2) {
+		int max = std::min<int>(3, (static_cast<int>(doors.size()) + 5) / 10);
+		if (have < max && doors.size() >= 2 && InteractiveRandomRange(3) == 0) {
 			TileIndex a = doors[InteractiveRandomRange(static_cast<uint32_t>(doors.size()))];
+			/* One shuttle to a row of stands at a time: several nose to tail look like a wall of dollies. */
+			bool row_busy = false;
+			for (const auto &o : _modular_apron_buses) {
+				if (o.st == st->index && o.kind == Kind::Shuttle && (TileX(o.stop) == TileX(a) || TileY(o.stop) == TileY(a))) row_busy = true;
+			}
+			if (row_busy) a = INVALID_TILE;
 			std::vector<TileIndex> near;
 			for (TileIndex t : doors) {
+				if (a == INVALID_TILE) break;
 				uint dist = DistanceManhattan(a, t);
 				if (dist >= 3 && dist <= 14 && (TileX(a) == TileX(t) || TileY(a) == TileY(t))) near.push_back(t); // Along the same row of stands.
 			}
 			TileIndex b = near.empty() ? a : near[InteractiveRandomRange(static_cast<uint32_t>(near.size()))];
-			if (b != a && ModularShuttleCanDrive(a, st->index) && ModularShuttleCanDrive(b, st->index)) {
+			if (a != INVALID_TILE && b != a && ModularShuttleCanDrive(a, st->index) && ModularShuttleCanDrive(b, st->index)) {
 				ModularApronBus bus;
 				bus.kind = Kind::Shuttle;
 				bus.st = st->index;

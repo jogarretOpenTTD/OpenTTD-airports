@@ -314,8 +314,8 @@
 
 - Cargo shuttles: a tug with four or five dollies (containers, netted pallets, now and then an empty one) comes out
   of a warehouse door, drives along the row of empty cargo stands in the lane by the building, and goes in at
-  another door in the same row. About one for every ten warehouse doors, five at most. They keep off taxiways and
-  away from parked aircraft.
+  another door in the same row. About one for every ten warehouse doors, three at most, one to a row of stands (several
+  nose to tail looked like a wall of dollies). They keep off taxiways and away from parked aircraft.
 - Freighters at a warehouse: a main-deck loader at the stand on the side facing the viewer, lifting containers up to
   the door and lowering again; the cargo train beside it is shorter (two dollies). Cargo trains arrive with empty
   dollies to unload and leave loaded, and the other way round for loading.

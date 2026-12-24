@@ -1,3 +1,20 @@
+# OpenTTD Modular Airports (unofficial fork)
+
+This is a personal, unofficial fork of OpenTTD 16.0 that lets you build airports tile by tile: runways,
+taxiways, gates, concourses, terminals, remote stands, holding pads, hangars and cargo buildings, with aircraft
+that taxi them like a real airfield. It includes an Atlanta-style hub and other ready-made layouts.
+
+- Downloads (Windows) and the Atlanta save: see [Releases](https://github.com/jogarretOpenTTD/OpenTTD-airports/releases).
+- Recommended NewGRF: World Airliners Set, from the in-game online content.
+- Saves made with this fork don't load in regular OpenTTD.
+- It is not the official game and is not offered to the OpenTTD project; it was built with an AI coding assistant.
+  For the official game, go to [openttd.org](https://www.openttd.org).
+- What changed in each version: [PLAN.md](PLAN.md).
+
+The original OpenTTD README follows.
+
+---
+
 # OpenTTD
 
 ## Table of contents

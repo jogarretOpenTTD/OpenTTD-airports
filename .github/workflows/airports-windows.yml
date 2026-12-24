@@ -3,12 +3,19 @@ name: Airports fork - Windows build
 # Builds a ready-to-play Windows (x64) zip of this fork on every push to
 # master, and on demand from the Actions tab ("Run workflow").
 # Download it from the run's "Artifacts" section, unzip, run openttd.exe.
+# Pushing a tag vNN also publishes a GitHub release with the zip, the files in
+# release/ for that version (*vNN*.sav) and release/notes-vNN.md as its notes.
 
 on:
   push:
     branches:
     - master
+    tags:
+    - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -74,3 +81,19 @@ jobs:
         name: openttd-airports-windows-x64
         path: build/bundles/*.zip
         retention-days: 30
+
+    - name: Publish release
+      if: startsWith(github.ref, 'refs/tags/v')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tag="$GITHUB_REF_NAME"
+        zip="openttd-airports-${tag}-windows-x64.zip"
+        cp build/bundles/*.zip "$zip"
+        files=("$zip")
+        shopt -s nullglob
+        for f in release/*"${tag} "*.sav release/*"${tag}-"*.sav; do files+=("$f"); done
+        notes="release/notes-${tag}.md"
+        [ -f "$notes" ] || notes=/dev/null
+        gh release create "$tag" --title "OpenTTD Modular Airports ${tag}" --notes-file "$notes" "${files[@]}"
